@@ -268,25 +268,6 @@ test_that("tfd.data.frame reports duplicated (id, arg) pairs informatively (#311
   )))
   expect_no_match(msg, "padded")
 
-  # NA values duplicating an (id, arg) in regular data: NA rows are kept there,
-  # so these are reported, too (previously cryptic error or corrupt object)
-  na_dups <- list(
-    single = data.frame(id = 1, arg = c(0, 0, 1), value = c(NA, 1, 2)),
-    later_id = data.frame(
-      id = c("a", "a", "b", "b", "b"),
-      arg = c(0, 1, 0, 0, 1),
-      value = c(1, 2, NA, 3, 4)
-    ),
-    all_na = data.frame(id = 1, arg = c(0, 0, 1, 1), value = NA_real_)
-  )
-  for (d in na_dups) {
-    err <- tryCatch(tfd(d), error = identity)
-    expect_s3_class(err, "rlang_error")
-    msg <- cli::ansi_strip(conditionMessage(err))
-    expect_match(msg, "duplicated \\(id, arg\\) pairs")
-    expect_match(msg, "missing values")
-  }
-
   # many duplicated args for one id: listing is capped
   long <- data.frame(id = 1, arg = rep(1:8, 2), value = 1)
   msg <- cli::ansi_strip(conditionMessage(tryCatch(
@@ -335,4 +316,125 @@ test_that("duplicated (id, arg) error message (#311)", {
   expect_snapshot(tfd(dat$irreg), error = TRUE)
   expect_snapshot(tfd(dat$many), error = TRUE)
   expect_snapshot(tfd(dat$mixed), error = TRUE)
+})
+
+test_that("tfd.data.frame handles NA rows in regular data (#314)", {
+  # NA values at args not observed in all functions, incl. duplicated
+  # (id, arg) pairs (#311) and leading all-NA functions on another grid:
+  # previously cryptic errors or corrupt objects
+  cases <- list(
+    leading_all_na = list(
+      data.frame(
+        id = c(1, 1, 2, 2, 2),
+        arg = c(0, .5, 0, .7, 1),
+        value = c(NA, NA, 1, 2, 3)
+      ),
+      arg = c(0, .7, 1),
+      evals = list(NULL, c(1, 2, 3))
+    ),
+    # same grid length, different args
+    leading_all_na_same_length = list(
+      data.frame(
+        id = c(1, 1, 2, 2),
+        arg = c(0, .5, 0, 1),
+        value = c(NA, NA, 1, 2)
+      ),
+      arg = c(0, 1),
+      evals = list(NULL, c(1, 2))
+    ),
+    first_partial = list(
+      data.frame(
+        id = c(1, 1, 1, 2, 2),
+        arg = c(0, .5, 1, 0, 1),
+        value = c(1, NA, 2, 3, 4)
+      ),
+      arg = c(0, 1),
+      evals = list(c(1, 2), c(3, 4))
+    ),
+    later_partial = list(
+      data.frame(
+        id = c(1, 1, 2, 2, 2),
+        arg = c(0, 1, 0, .5, 1),
+        value = c(1, 2, 3, NA, 4)
+      ),
+      arg = c(0, 1),
+      evals = list(c(1, 2), c(3, 4))
+    ),
+    dup_single = list(
+      data.frame(id = 1, arg = c(0, 0, 1), value = c(NA, 1, 2)),
+      arg = c(0, 1),
+      evals = list(c(1, 2))
+    ),
+    dup_later_id = list(
+      data.frame(
+        id = c("a", "a", "b", "b", "b"),
+        arg = c(0, 1, 0, 0, 1),
+        value = c(1, 2, NA, 3, 4)
+      ),
+      arg = c(0, 1),
+      evals = list(c(1, 2), c(3, 4))
+    ),
+    # NA at an arg shared by all functions: kept as before
+    shared_na = list(
+      data.frame(
+        id = rep(1:2, each = 3),
+        arg = rep(c(0, .5, 1), 2),
+        value = c(1, NA, 2, 3, NA, 4)
+      ),
+      arg = c(0, .5, 1),
+      evals = list(c(1, NA, 2), c(3, NA, 4))
+    )
+  )
+  for (case in cases) {
+    f <- suppressWarnings(tfd(case[[1]]))
+    expect_s3_class(f, "tfd_reg")
+    expect_no_error(validate_tf(f))
+    expect_equal(tf_arg(f), case$arg)
+    expect_equal(tf_domain(f), range(case[[1]]$arg))
+    expect_equal(unname(unclass(f)), case$evals, ignore_attr = TRUE)
+    # round trip on the observed values
+    back <- suppressWarnings(tfd(
+      as.data.frame(f, unnest = TRUE),
+      domain = tf_domain(f)
+    ))
+    expect_equal(tf_evaluations(back), tf_evaluations(f))
+    expect_equal(tf_arg(back), tf_arg(f))
+  }
+  expect_warning(tfd(cases$leading_all_na[[1]]), "1 `NA` entry")
+
+  # NA at the end of the grid: grid and domain kept
+  f <- tfd(data.frame(id = 1, arg = 0:2, value = c(1, 2, NA)))
+  expect_equal(tf_arg(f), 0:2)
+  expect_equal(tf_domain(f), c(0, 2))
+  # domain also kept if NA rows are dropped
+  f <- tfd(data.frame(id = 1, arg = c(0, 0, 1, 2), value = c(NA, 1, 2, NA)))
+  expect_equal(tf_arg(f), c(0, 1))
+  expect_equal(tf_domain(f), c(0, 2))
+
+  # order of functions doesn't change when leading NA rows are dropped
+  d <- data.frame(
+    id = factor(c("b", "a", "a", "a", "b", "b"), levels = c("a", "b", "x")),
+    arg = c(.5, 0, .5, 1, 0, 1),
+    value = c(NA, 1, NA, 2, 3, 4)
+  )
+  f <- tfd(d)
+  expect_equal(names(f), c("b", "a"))
+  expect_equal(unname(tf_evaluations(f)), list(c(3, 4), c(1, 2)))
+
+  # two observed values at one (id, arg) still error, also next to an NA row
+  expect_error(
+    tfd(data.frame(id = 1, arg = c(0, 0, 0, 1), value = c(1, 2, NA, 3))),
+    "duplicated \\(id, arg\\) pairs"
+  )
+
+  # all-NA data with duplicated (id, arg) pairs: valid NA function
+  expect_warning(
+    f <- tfd(data.frame(id = 1, arg = c(1, 0, 0, 1), value = NA_real_)),
+    "1 `NA` entry"
+  )
+  expect_equal(tf_arg(f), c(0, 1))
+  expect_no_error(validate_tf(f))
+  # ... but all-NA matrices keep their (duplicated) grid as before
+  f <- suppressWarnings(tfd(matrix(NA_real_, 2, 3), arg = c(0, 0, 1)))
+  expect_equal(dim(as.matrix(f)), c(2, 3))
 })

@@ -11,8 +11,11 @@
   aborts with an informative error naming the affected ids and `arg` values,
   telling exact duplicate rows apart from conflicting values, instead of a
   cryptic `purrr` index error from deep inside the constructor (#311).
-  For regular data this includes rows with missing values at a duplicated
-  `(id, arg)`, which previously could create corrupt `tfd_reg` objects.
+* `tfd.data.frame()` no longer creates corrupt `tfd_reg` objects from regular
+  data with `NA` values at `arg`s not shared by all functions (e.g. a leading
+  all-`NA` function on a different grid) or at duplicated `(id, arg)` pairs.
+  Such `NA` rows are now dropped, as for irregular data; the order of the
+  functions and the default domain don't change (#314).
 * `tfd(list())` returns the length-0 prototype instead of erroring with
   "subscript out of bounds" (#296).
 * `tf_evaluate()` on `tfb` objects (and hence `f[i, j]`) no longer errors when

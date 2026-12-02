@@ -87,7 +87,7 @@ new_tfd <- function(
     null_data <- vector("list", n)
     names(null_data) <- names(datalist)
     warn_na_entries_created(seq_len(n))
-    arg_attr <- if (regular) list(arg_list[[1]]) else numeric(0)
+    arg_attr <- if (regular) list(sort(arg_list[[1]])) else numeric(0)
     ret <- new_vctr(
       null_data,
       arg = arg_attr,
@@ -174,7 +174,9 @@ new_tfd <- function(
       warn_na_entries_created(which(nas))
     }
     datalist <- map_if(datalist, nas, \(x) NULL)
-    arg <- list(arg[[1]])
+    # shared grid: take it from a non-NA entry, NA entries' args may differ
+    # (all-NA input returned above, so there is one)
+    arg <- list(arg[[if (length(arg) > 1) which(!nas)[1] else 1]])
     class <- "tfd_reg"
   }
 
@@ -359,7 +361,6 @@ check_duplicated_id_arg <- function(
   n_other <- n_bad - length(shown)
   any_exact <- vec_size(dup_keys) > vec_size(conflicting_keys)
   any_conflict <- vec_size(conflicting_keys) > 0
-  any_na <- anyNA(dups$value)
   cli::cli_abort(
     c(
       "Can't create a {.cls tfd} from {.arg data}: duplicated (id, arg) pairs.",
@@ -381,12 +382,6 @@ check_duplicated_id_arg <- function(
         paste(
           "Rows with different values at the same (id, arg) must be",
           "aggregated first (e.g. averaged), or indicate an error in the data."
-        )
-      },
-      i = if (any_na) {
-        paste(
-          "Rows with missing values that duplicate an (id, arg) can usually",
-          "be dropped."
         )
       }
     ),
@@ -430,13 +425,29 @@ tfd.data.frame <- function(
     arg_ <- split(observed[[2]], factor(observed[[1]])) # drop missing id levels
     length(arg_) == 1 || all(duplicated(arg_)[-1])
   }
-  # (id, arg) pairs must be unique (#311). Irregular data drops rows with NA
-  # values later on, so these may share an (id, arg) with observed rows there;
-  # regular data keeps them, so all rows must have unique (id, arg) pairs.
-  check_duplicated_id_arg(if (regular) data else observed)
+  # (id, arg) pairs of observed values must be unique (#311). Rows with NA
+  # values are dropped (see below), so they may duplicate an (id, arg).
+  check_duplicated_id_arg(observed)
+  # make factor conversion explicit to avoid reordering; fix order and default
+  # domain before NA rows are dropped below
+  id_levels <- unique(data[[1]])
+  domain <- domain %||% if (nrow(data)) range(data[[2]])
+  if (regular) {
+    # NA rows must not break the shared grid (#314): if functions differ in
+    # their full grids (incl. NA rows) or repeat an (id, arg), use only the
+    # args observed in every function and drop the other NA rows. All-NA
+    # functions are kept (as NA entries) with distinct args.
+    has_obs <- vec_in(data[[1]], observed[[1]])
+    key <- new_data_frame(list(id = data[[1]], arg = data[[2]]))
+    full_args <- split(data[[2]][has_obs], factor(data[[1]][has_obs]))
+    same_grid <- length(full_args) <= 1 || all(duplicated(full_args)[-1])
+    if (!same_grid || vec_duplicate_any(key)) {
+      keep <- ifelse(has_obs, !is.na(data[[3]]), !duplicated(key))
+      data <- data[keep, , drop = FALSE]
+    }
+  }
 
-  # make factor conversion explicit to avoid reordering
-  id <- factor(data[[1]], levels = as.factor(unique(data[[1]])))
+  id <- factor(data[[1]], levels = as.factor(id_levels))
   datalist <- split(data[[3]], id)
   arg <- split(data[[2]], id)
 
