@@ -295,6 +295,83 @@ tfd.numeric <- function(
   do.call(tfd, args)
 }
 
+# Abort informatively if long data (columns id, arg, value -- in that order)
+# has more than one row for the same (id, arg) pair (#311).
+check_duplicated_id_arg <- function(
+  data,
+  max_ids = 5,
+  max_args = 5,
+  call = caller_env()
+) {
+  data <- as.data.frame(data)
+  names(data) <- c("id", "arg", "value")
+  rownames(data) <- NULL
+  key <- data[c("id", "arg")]
+  if (!vec_duplicate_any(key)) {
+    return(invisible(NULL))
+  }
+  dups <- data[vec_duplicate_detect(key), , drop = FALSE]
+  # (id, arg) pairs with more than one distinct value are conflicting,
+  # the rest are exact duplicate rows:
+  distinct_rows <- vec_unique(dups)
+  conflicting_keys <- vec_unique(
+    distinct_rows[
+      vec_duplicate_detect(distinct_rows[c("id", "arg")]),
+      c("id", "arg")
+    ]
+  )
+  conflicting <- vec_unique(conflicting_keys$id)
+  dup_keys <- vec_unique(dups[c("id", "arg")])
+  bad_ids <- vec_unique(dup_keys$id)
+  n_bad <- length(bad_ids)
+  shown <- bad_ids[seq_len(min(n_bad, max_ids))]
+  shown_ids <- if (is.factor(shown)) as.character(shown) else shown
+  shown_args <- map(seq_along(shown), \(i) {
+    cli::cli_vec(
+      sort(dup_keys$arg[vec_in(dup_keys$id, shown[i])]),
+      list("vec-trunc" = max_args)
+    )
+  })
+  shown_kind <- ifelse(
+    vec_in(shown, conflicting),
+    "with different values",
+    "in identical rows"
+  )
+  id_bullets <- sprintf(
+    "id {.val {shown_ids[%1$d]}} has {.arg arg} {.val {shown_args[[%1$d]]}} more than once (%2$s).",
+    seq_along(shown),
+    shown_kind
+  )
+  names(id_bullets) <- rep("x", length(id_bullets))
+  n_other <- n_bad - length(shown)
+  any_exact <- vec_size(dup_keys) > vec_size(conflicting_keys)
+  any_conflict <- vec_size(conflicting_keys) > 0
+  cli::cli_abort(
+    c(
+      "Can't create a {.cls tfd} from {.arg data}: duplicated (id, arg) pairs.",
+      id_bullets,
+      x = if (n_other > 0) "... and {n_other} other id{?s}.",
+      i = paste(
+        "Common cause: long data with repeated (\"padded\") rows, e.g. a",
+        "variable observed on a coarser grid than the others."
+      ),
+      i = if (any_exact) {
+        paste(
+          "Keep only distinct (id, arg, value) rows, e.g. with {.fn unique} or",
+          "{.fn dplyr::distinct} on these three columns."
+        )
+      },
+      i = if (any_conflict) {
+        paste(
+          "Rows with different values at the same (id, arg) must be",
+          "aggregated first (e.g. averaged), or indicate an error in the data."
+        )
+      }
+    ),
+    call = call
+  )
+}
+
 #' @description `tfd.data.frame` uses the first 3 columns of `data` for
 #'   `id` (function ID), `arg` (argument value) and `value` (function value)
 #'   by default.
@@ -321,6 +398,9 @@ tfd.data.frame <- function(
   # creates NA-functions and risks dropping entire id-levels!
   keep <- which(!(is.na(data[, id]) | is.na(data[, arg])))
   data <- data[keep, c(id, arg, value)]
+  # (id, arg) pairs must be unique among observed values (#311). Rows with NA
+  # values are dropped later on, so they may share an (id, arg) with others.
+  check_duplicated_id_arg(data[!is.na(data[[3]]), , drop = FALSE])
 
   # make factor conversion explicit to avoid reordering
   id <- factor(data[[1]], levels = as.factor(unique(data[[1]])))

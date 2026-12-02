@@ -196,3 +196,90 @@ test_that("tfd.list infers irregular when lengths differ but arg list matches (#
   expect_equal(tf_evaluations(f)[[1]], 1:3)
   expect_equal(tf_evaluations(f)[[2]], 1:5)
 })
+
+dup_id_arg_data <- function() {
+  list(
+    padded = data.frame(
+      id = rep(1:2, each = 4),
+      arg = rep(c(0, 0, 2, 2), 2),
+      value = c(1, 1, 3, 3, 5, 5, 7, 7)
+    ),
+    irreg = data.frame(
+      id = c("a", "a", "a", "b", "b", "b", "b"),
+      arg = c(0, 0.3, 1, 0, 0.5, 0.5, 1),
+      value = c(1, 2, 3, 1, 2, 2.5, 3)
+    ),
+    many = data.frame(
+      id = factor(rep(letters[1:8], each = 12)),
+      arg = rep(c(1:8, 1:4), 8),
+      value = rep(c(1:8, 11:14), 8)
+    )
+  )
+}
+
+test_that("tfd.data.frame reports duplicated (id, arg) pairs informatively (#311)", {
+  # regular, "padded" long data: every row repeated
+  padded <- dup_id_arg_data()$padded
+  expect_error(tfd(padded), "duplicated \\(id, arg\\) pairs")
+  # same data with custom column positions / names
+  swapped <- padded[c("value", "arg", "id")]
+  expect_error(
+    tfd(swapped, id = "id", arg = "arg", value = "value"),
+    "duplicated \\(id, arg\\) pairs"
+  )
+
+  # irregular, one bad id with conflicting values
+  irreg <- dup_id_arg_data()$irreg
+  err <- tryCatch(tfd(irreg), error = identity)
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(msg, "\"b\" has `arg` 0.5", fixed = TRUE)
+  expect_no_match(msg, "\"a\"", fixed = TRUE)
+  expect_match(msg, "aggregated first")
+  expect_no_match(msg, "distinct")
+
+  # exact duplicates only: hint at distinct(), not at aggregation
+  err <- tryCatch(tfd(padded), error = identity)
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(msg, "distinct")
+  expect_no_match(msg, "aggregated first")
+  expect_match(msg, "padded")
+
+  # many bad ids: listing is capped
+  many <- dup_id_arg_data()$many
+  err <- tryCatch(tfd(many), error = identity)
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(msg, "and 3 other ids")
+  expect_no_match(msg, "\"f\"", fixed = TRUE)
+})
+
+test_that("tfd.data.frame duplicate check has no false positives (#311)", {
+  arg <- c(0, 0.5, 1)
+  for (id in list(rep(1:3, each = 3), rep(c("x", "y", "z"), each = 3))) {
+    d <- data.frame(id = id, arg = rep(arg, 3), value = rnorm(9))
+    expect_no_error(tfd(d))
+    d$id <- factor(d$id, levels = rev(unique(d$id)))
+    expect_no_error(tfd(d))
+  }
+  # same arg in different ids is fine, also for irregular data
+  irreg <- data.frame(
+    id = c(1, 1, 2, 2, 2),
+    arg = c(0, 1, 0, 0.2, 1),
+    value = 1:5
+  )
+  expect_s3_class(tfd(irreg), "tfd_irreg")
+  # NA values sharing an (id, arg) with an observed value are dropped as before
+  with_na <- data.frame(
+    id = c(1, 1, 1, 2, 2, 2),
+    arg = c(0, 0, 1, 0, 0.5, 1),
+    value = c(NA, 5, 1, 1, 2, 3)
+  )
+  f <- tfd(with_na)
+  expect_equal(tf_evaluations(f)[[1]], c(5, 1))
+})
+
+test_that("duplicated (id, arg) error message (#311)", {
+  dat <- dup_id_arg_data()
+  expect_snapshot(tfd(dat$padded), error = TRUE)
+  expect_snapshot(tfd(dat$irreg), error = TRUE)
+  expect_snapshot(tfd(dat$many), error = TRUE)
+})
