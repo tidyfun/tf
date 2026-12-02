@@ -261,6 +261,40 @@ test_that("tfd.data.frame reports duplicated (id, arg) pairs informatively (#311
   expect_match(msg, "distinct")
   expect_match(msg, "aggregated first")
 
+  # conflicting values only: no hint at padding
+  msg <- cli::ansi_strip(conditionMessage(tryCatch(
+    tfd(irreg),
+    error = identity
+  )))
+  expect_no_match(msg, "padded")
+
+  # NA values duplicating an (id, arg) in regular data: NA rows are kept there,
+  # so these are reported, too (previously cryptic error or corrupt object)
+  na_dups <- list(
+    single = data.frame(id = 1, arg = c(0, 0, 1), value = c(NA, 1, 2)),
+    later_id = data.frame(
+      id = c("a", "a", "b", "b", "b"),
+      arg = c(0, 1, 0, 0, 1),
+      value = c(1, 2, NA, 3, 4)
+    ),
+    all_na = data.frame(id = 1, arg = c(0, 0, 1, 1), value = NA_real_)
+  )
+  for (d in na_dups) {
+    err <- tryCatch(tfd(d), error = identity)
+    expect_s3_class(err, "rlang_error")
+    msg <- cli::ansi_strip(conditionMessage(err))
+    expect_match(msg, "duplicated \\(id, arg\\) pairs")
+    expect_match(msg, "missing values")
+  }
+
+  # many duplicated args for one id: listing is capped
+  long <- data.frame(id = 1, arg = rep(1:8, 2), value = 1)
+  msg <- cli::ansi_strip(conditionMessage(tryCatch(
+    tfd(long),
+    error = identity
+  )))
+  expect_match(msg, "1, 2, 3, ..., 7, and 8", fixed = TRUE)
+
   # many bad ids: listing is capped
   many <- dup_id_arg_data()$many
   err <- tryCatch(tfd(many), error = identity)
@@ -270,6 +304,7 @@ test_that("tfd.data.frame reports duplicated (id, arg) pairs informatively (#311
 })
 
 test_that("tfd.data.frame duplicate check has no false positives (#311)", {
+  set.seed(1312)
   arg <- c(0, 0.5, 1)
   for (id in list(rep(1:3, each = 3), rep(c("x", "y", "z"), each = 3))) {
     d <- data.frame(id = id, arg = rep(arg, 3), value = rnorm(9))
