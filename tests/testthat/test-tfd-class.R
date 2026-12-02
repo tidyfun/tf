@@ -213,6 +213,11 @@ dup_id_arg_data <- function() {
       id = factor(rep(letters[1:8], each = 12)),
       arg = rep(c(1:8, 1:4), 8),
       value = rep(c(1:8, 11:14), 8)
+    ),
+    mixed = data.frame(
+      id = "a",
+      arg = c(0, 0, 1, 1),
+      value = c(1, 1, 2, 3)
     )
   )
 }
@@ -243,6 +248,18 @@ test_that("tfd.data.frame reports duplicated (id, arg) pairs informatively (#311
   expect_match(msg, "distinct")
   expect_no_match(msg, "aggregated first")
   expect_match(msg, "padded")
+
+  # mixed id: each duplicated arg is classified separately
+  mixed <- dup_id_arg_data()$mixed
+  err <- tryCatch(tfd(mixed), error = identity)
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(
+    msg,
+    "`arg` 1 more than once with different values, and `arg` 0 in identical rows",
+    fixed = TRUE
+  )
+  expect_match(msg, "distinct")
+  expect_match(msg, "aggregated first")
 
   # many bad ids: listing is capped
   many <- dup_id_arg_data()$many
@@ -282,4 +299,5 @@ test_that("duplicated (id, arg) error message (#311)", {
   expect_snapshot(tfd(dat$padded), error = TRUE)
   expect_snapshot(tfd(dat$irreg), error = TRUE)
   expect_snapshot(tfd(dat$many), error = TRUE)
+  expect_snapshot(tfd(dat$mixed), error = TRUE)
 })

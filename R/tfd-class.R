@@ -320,28 +320,39 @@ check_duplicated_id_arg <- function(
       c("id", "arg")
     ]
   )
-  conflicting <- vec_unique(conflicting_keys$id)
   dup_keys <- vec_unique(dups[c("id", "arg")])
+  key_conflicts <- vec_in(dup_keys, conflicting_keys)
   bad_ids <- vec_unique(dup_keys$id)
   n_bad <- length(bad_ids)
   shown <- bad_ids[seq_len(min(n_bad, max_ids))]
   shown_ids <- if (is.factor(shown)) as.character(shown) else shown
-  shown_args <- map(seq_along(shown), \(i) {
-    cli::cli_vec(
-      sort(dup_keys$arg[vec_in(dup_keys$id, shown[i])]),
-      list("vec-trunc" = max_args)
-    )
+  # classify each duplicated (id, arg) pair separately, so mixed ids show
+  # which args need aggregation and which only need deduplication:
+  args_of <- function(i, conflict) {
+    this <- vec_in(dup_keys$id, shown[i]) & key_conflicts == conflict
+    cli::cli_vec(sort(dup_keys$arg[this]), list("vec-trunc" = max_args))
+  }
+  diff_args <- map(seq_along(shown), args_of, conflict = TRUE)
+  same_args <- map(seq_along(shown), args_of, conflict = FALSE)
+  id_bullets <- map_chr(seq_along(shown), \(i) {
+    diff_txt <- sprintf("{.arg arg} {.val {diff_args[[%d]]}}", i)
+    same_txt <- sprintf("{.arg arg} {.val {same_args[[%d]]}}", i)
+    n_diff <- length(diff_args[[i]])
+    n_same <- length(same_args[[i]])
+    what <- if (n_diff > 0 && n_same > 0) {
+      paste(
+        diff_txt,
+        "more than once with different values, and",
+        same_txt,
+        "in identical rows."
+      )
+    } else if (n_diff > 0) {
+      paste(diff_txt, "more than once (with different values).")
+    } else {
+      paste(same_txt, "more than once (in identical rows).")
+    }
+    sprintf("id {.val {shown_ids[%d]}} has %s", i, what)
   })
-  shown_kind <- ifelse(
-    vec_in(shown, conflicting),
-    "with different values",
-    "in identical rows"
-  )
-  id_bullets <- sprintf(
-    "id {.val {shown_ids[%1$d]}} has {.arg arg} {.val {shown_args[[%1$d]]}} more than once (%2$s).",
-    seq_along(shown),
-    shown_kind
-  )
   names(id_bullets) <- rep("x", length(id_bullets))
   n_other <- n_bad - length(shown)
   any_exact <- vec_size(dup_keys) > vec_size(conflicting_keys)

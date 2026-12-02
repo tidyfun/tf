@@ -37,3 +37,15 @@
       i Common cause: long data with repeated ("padded") rows, e.g. a variable observed on a coarser grid than the others.
       i Rows with different values at the same (id, arg) must be aggregated first (e.g. averaged), or indicate an error in the data.
 
+---
+
+    Code
+      tfd(dat$mixed)
+    Condition
+      Error in `tfd()`:
+      ! Can't create a <tfd> from `data`: duplicated (id, arg) pairs.
+      x id "a" has `arg` 1 more than once with different values, and `arg` 0 in identical rows.
+      i Common cause: long data with repeated ("padded") rows, e.g. a variable observed on a coarser grid than the others.
+      i Keep only distinct (id, arg, value) rows, e.g. with `unique()` or `dplyr::distinct()` on these three columns.
+      i Rows with different values at the same (id, arg) must be aggregated first (e.g. averaged), or indicate an error in the data.
+
