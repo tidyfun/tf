@@ -48,3 +48,4 @@ attic/sim-registration-v1/
 # claude code
 /.claude
 AGENTS.md
+*.whl
