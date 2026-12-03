@@ -160,3 +160,21 @@ test_that("tf_fwise works componentwise for tf_mv", {
     )
   )
 })
+
+test_that("tf_crosscov/tf_crosscor recycle a single function for per-function args", {
+  set.seed(318)
+  x <- tf_rgp(3) |> tf_jiggle() |> tfd(evaluator = tf_approx_fill_extend)
+  y <- tf_rgp(3)
+  for (f in list(tf_crosscov, tf_crosscor)) {
+    expect_equal(
+      f(x, y[1]),
+      c(f(x[1], y[1]), f(x[2], y[1]), f(x[3], y[1])),
+      ignore_attr = TRUE
+    )
+    expect_equal(
+      f(y[1], x),
+      c(f(y[1], x[1]), f(y[1], x[2]), f(y[1], x[3])),
+      ignore_attr = TRUE
+    )
+  }
+})

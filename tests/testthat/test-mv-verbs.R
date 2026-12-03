@@ -487,6 +487,20 @@ test_that("tf_crosscov/tf_crosscor work between tf_mv and other tf (#274)", {
     tf_crosscov(fm$u, gm$a[1]),
     ignore_attr = TRUE
   )
+  # ... also for components with per-function grids
+  irreg <- function() {
+    tf_rgp(3) |> tf_jiggle() |> tfd(evaluator = tf_approx_fill_extend)
+  }
+  fi <- tfd_mv(list(u = irreg(), v = irreg()))
+  for (f in list(tf_crosscov, tf_crosscor)) {
+    expect_equal(
+      f(fi, gm[1])[, "v", "b"],
+      f(fi$v, gm$b[1]),
+      ignore_attr = TRUE
+    )
+    expect_equal(f(fi, gm[1])[2, , ], f(fi[2], gm[1])[1, , ])
+    expect_equal(f(fi[1], gm)[3, , ], f(fi[1], gm[3])[1, , ])
+  }
   expect_error(tf_crosscov(fm, gm[1:2]), "length")
   other_domain <- tfd_mv(list(a = tf_rgp(3, arg = seq(0, 2, length.out = 51))))
   expect_error(tf_crosscov(fm, other_domain), "domain")

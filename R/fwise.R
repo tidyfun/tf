@@ -284,6 +284,11 @@ fwise_cross_moments <- function(x, y, arg, variances = FALSE) {
   assert_arg(arg = arg, x = x)
   assert_true(identical(tf_domain(x), tf_domain(y)))
   arg <- ensure_list(arg)
+  # recycle a single function in `y` so it can be evaluated on per-function
+  # `arg`s of `x`
+  if (length(y) == 1 && length(arg) > 1) {
+    y <- unname(y)[rep(1, length(arg))]
+  }
   # set up common args &
   # cast to tfd to avoid repeatedly casting back to tfb
   center <- function(f) {

@@ -12,6 +12,8 @@
 
 ## Bug fixes
 
+* `tf_crosscov()` and `tf_crosscor()` no longer fail if `y` is a single function
+  and `x` has per-function `arg`s, i.e. is irregular (#318).
 * `tfd.data.frame()` now detects duplicated `(id, arg)` pairs up front and
   aborts with an informative error naming the affected ids and `arg` values,
   telling exact duplicate rows apart from conflicting values, instead of a
