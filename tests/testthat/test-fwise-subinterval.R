@@ -69,3 +69,18 @@ test_that("function-wise summaries on a sub-interval of the domain", {
     )
   }
 })
+
+test_that("tf_integrate() of tfb with `arg` on a sub-interval uses the limits", {
+  x <- tfd(rbind(sin(2 * pi * fw_arg), fw_arg), arg = fw_arg)
+  xb <- tfb_spline(x, k = 8, verbose = FALSE)
+  sub <- fw_arg[5:15]
+  grid <- c(0, sub, 1)
+  expect_equal(
+    tf_integrate(xb, arg = sub),
+    tf_integrate(tfd(xb, arg = grid))
+  )
+  expect_equal(
+    tf_integrate(xb, arg = sub, lower = 0.1, upper = 0.9),
+    tf_integrate(tfd(xb, arg = c(0.1, sub, 0.9)), lower = 0.1, upper = 0.9)
+  )
+})

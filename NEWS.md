@@ -57,6 +57,8 @@
   common grid whose rows were not sorted by `arg` within each function (#319).
 * `tfb_fpc()` with a custom `method` attached the scores to the wrong ids when
   the ids were not in sorted order (#319).
+* `tf_integrate()` of a `tfb` with an `arg` that doesn't reach the integration
+  limits evaluates the function at the limits instead of aborting (#319).
 * `tf_rebase()` of `tfb_mfpc` objects works for batches of new data that are
   all `NA`, and demoting a `tfb_mfpc` with `NA` curves (e.g. by arithmetic)
   no longer fails (#321).

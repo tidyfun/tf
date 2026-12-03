@@ -474,8 +474,11 @@ tf_integrate.tfb <- function(
   assert_limit(lower, f)
   assert_limit(upper, f)
   if (definite) {
+    # evaluate on `arg` and the limits: re-gridding keeps the domain, so the
+    # limits must be grid points if `arg` doesn't reach them (#319)
+    limit_args <- map_dbl(c(lower, upper), snap_to_grid, grid = arg)
     return(tf_integrate(
-      tfd(f, arg = arg),
+      tfd(f, arg = sort_unique(c(arg, limit_args))),
       lower = lower,
       upper = upper,
       arg = arg
