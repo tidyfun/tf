@@ -170,8 +170,9 @@ new_tf_mv <- function(
 }
 
 # normalize the `evaluator`/`basis` argument forwarding via rlang injection so
-# the univariate constructors' NSE-capture (`as_name(enexpr(evaluator))`) sees
-# the original expression rather than the local variable.
+# the univariate constructors' NSE-capture sees the original expression (for
+# `basis`) or the already resolved evaluator (see R/evaluator.R) rather than
+# the local variable.
 build_components <- function(data, constructor, arg, domain, dots, extra) {
   # `data` is a list whose elements are matrices/data.frames/numerics
   nms <- names(data) %||% paste0("v", seq_along(data))
@@ -272,7 +273,7 @@ tfd_mv.list <- function(
   if (all(map_lgl(data, is_tf))) {
     return(new_tf_mv(data, domain = domain))
   }
-  evaluator <- enexpr(evaluator)
+  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
   components <- build_components(
     data,
     constructor = tfd,
@@ -312,7 +313,7 @@ tfd_mv.array <- function(
     }
   ) |>
     setNames(comp_names)
-  evaluator <- enexpr(evaluator)
+  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
   components <- build_components(
     slices,
     constructor = tfd,
@@ -339,7 +340,7 @@ tfd_mv.data.frame <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  evaluator <- enexpr(evaluator)
+  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
   col_nm <- function(sel) if (is.character(sel)) sel else names(data)[sel]
   components <- map(value, function(v) {
     rlang::inject(
@@ -364,7 +365,7 @@ tfd_mv.tf_mv <- function(
   evaluator = NULL,
   ...
 ) {
-  evaluator <- enexpr(evaluator)
+  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
   components <- build_components(
     tf_components(data),
     constructor = tfd,

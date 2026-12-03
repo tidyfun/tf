@@ -216,7 +216,7 @@ tf_derive.tfd <- function(f, arg = tf_arg(f), order = 1, ...) {
 # domain and evaluator, with the NA entries reinserted
 derived_like <- function(f, data, arg, na_entries) {
   ret <- tfd(data, arg, domain = tf_domain(f))
-  tf_evaluator(ret) <- attr(f, "evaluator_name")
+  tf_evaluator(ret) <- stored_evaluator(f)
   restore_na_entries(ret, na_entries, names(f))
 }
 
@@ -455,7 +455,7 @@ tf_integrate.tfd <- function(
     data = data_list,
     arg = arg_out,
     domain = domain_out,
-    evaluator = !!attr(f, "evaluator_name")
+    evaluator = stored_evaluator(f)
   )
   restore_na_entries(ret, na_entries, names(f))
 }

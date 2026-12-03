@@ -134,7 +134,7 @@ tf_smooth.tfd <- function(
   tfd(
     x_smoothed,
     tf_arg(x),
-    evaluator = !!attr(x, "evaluator_name"),
+    evaluator = stored_evaluator(x),
     domain = tf_domain(x)
   )
 }

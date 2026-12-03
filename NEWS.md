@@ -104,6 +104,17 @@
 * `tfb_mfpc()` fits on the curves observed in all components and returns curves
   that are `NA` in any component as `NA` in all components, instead of
   aborting; `tfb_mv()` keeps component-specific `NA` functions (#321).
+* The `evaluator` of a `tfd` is resolved once, in the environment of the call
+  that creates the `tfd` (or of `tf_evaluator<-`), and all later operations
+  (arithmetic, `tf_derive()`, `tf_integrate()`, `mean()`, `tf_smooth()`,
+  `tf_zoom()`, `tfd(x, arg = ...)`, `tf_rebase()`, `tf_jiggle()`,
+  `tf_sparsify()`, registration, ...) re-use the stored function instead of
+  looking up its name again (#323). `evaluator` now also accepts `pkg::fn`,
+  anonymous functions and function values passed on by wrappers or
+  `do.call()` (labelled `"pkg::fn"` resp. `"<anonymous>"` in the printed
+  output); this also makes `tf_rebase(<tfb>, <tfd>, evaluator = fn)` work
+  (#261). Objects whose stored label does not match their stored function
+  now keep using the stored function.
 
 ## Bug fixes
 
@@ -145,6 +156,12 @@
 * `tf_rebase()` of `tfb_mfpc` objects works for batches of new data that are
   all `NA`, and demoting a `tfb_mfpc` with `NA` curves (e.g. by arithmetic)
   no longer fails (#321).
+* Evaluators defined inside a function can be used for `tfd()`, `as.tfd()`,
+  `tfd_mv()` and `tf_evaluator<-`, also after that function has returned;
+  before, construction or later operations failed with "object not found"
+  (#323).
+* `lines()` and `points()` of `tf` and `tf_mv` objects without any non-`NA`
+  function are a silent no-op instead of warning (#323).
 
 # tf 0.5.1
 

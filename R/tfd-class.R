@@ -50,20 +50,10 @@ new_tfd <- function(
   na_known = NULL,
   call = caller_env()
 ) {
-  # evaluator argument parsing needs to deal with indirection/lazy evals:
-  # 1) evaluator given as bare/quoted function name:
-  evaluator_f <- try(
-    get(evaluator, mode = "function", envir = parent.frame()),
-    silent = TRUE
-  )
-  if (!inherits(evaluator_f, "try-error")) {
-    # turn bare into quoted name if necessary
-    if (!is.character(evaluator)) evaluator <- deparse(evaluator)
-  } else {
-    # 2) given as string (x <- "tf_approx_bla") that's name of a function
-    evaluator <- get(evaluator, parent.frame())
-    evaluator_f <- get(evaluator, mode = "function", envir = parent.frame())
-  }
+  # `evaluator` is a resolved (function, label) pair, see R/evaluator.R:
+  # nothing is looked up by name here (#323)
+  evaluator <- evaluator %||% default_evaluator()
+  stopifnot(is_resolved_evaluator(evaluator))
   canon <- tf_canonicalize(
     arg,
     datalist,
@@ -73,7 +63,12 @@ new_tfd <- function(
     ids = ids,
     call = call
   )
-  new_tfd_from_canon(canon, evaluator_f, evaluator, na_known = na_known)
+  new_tfd_from_canon(
+    canon,
+    evaluator$fun,
+    evaluator$name,
+    na_known = na_known
+  )
 }
 
 # How missing values are handled -- the same for all constructors:
@@ -187,10 +182,20 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator, na_known = NULL) {
 #' and all-`NA` entries are `NA` functions and don't change the grid of the
 #' other functions.
 #'
-#' **`evaluator`**: must be the (quoted or bare) name of a
-#' function with signature `function(x, arg, evaluations)` that returns
-#' the functions' (approximated/interpolated) values at locations `x` based on
-#' the function `evaluations` available at locations `arg`.\cr
+#' **`evaluator`**: a function with signature `function(x, arg, evaluations)`
+#' that returns the functions' (approximated/interpolated) values at locations
+#' `x` based on the function `evaluations` available at locations `arg`. It can
+#' be given as a bare name (`evaluator = my_ev`), as `pkg::fn`, as a string
+#' naming a function (`evaluator = "my_ev"`), or as an anonymous function. It
+#' is resolved once, in the environment of the call that creates the `tfd`
+#' (so evaluators defined inside a function work), and the function itself is
+#' stored in the object (see [tf_evaluator()]) and re-used by all later
+#' operations. A short label for printing is stored as well: the name, the
+#' string, `"pkg::fn"`, or `"<anonymous>"`.
+#' Note that a function created inside another function keeps that function's
+#' environment (with all objects in it) alive as long as the `tfd` exists, and
+#' this environment is also written by `saveRDS()`/`save()`: define evaluators
+#' that would capture large objects at top level.\cr
 #' Available `evaluator`-functions:
 #' - `tf_approx_linear` for linear interpolation without extrapolation (i.e.,
 #' [zoo::na.approx()] with `na.rm = FALSE`)  -- this is the default,
@@ -243,7 +248,7 @@ tfd.matrix <- function(
   ...
 ) {
   assert_numeric(data)
-  evaluator <- as_name(enexpr(evaluator))
+  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
   raw <- canon_split_matrix(data, arg)
   # regular iff all non-NA rows are observed on the same grid (see new_tfd())
   new_tfd(raw$arg, raw$data, regular = TRUE, domain, evaluator)
@@ -258,7 +263,7 @@ tfd.numeric <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  evaluator <- as_name(enexpr(evaluator))
+  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
   if (!length(data)) {
     # no data: a length-0 prototype on the grid in `arg` (if any)
     return(new_tfd(arg, list(), regular = TRUE, domain, evaluator))
@@ -380,7 +385,7 @@ tfd.data.frame <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  evaluator <- as_name(enexpr(evaluator))
+  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
   raw <- canon_split_df(data, id = id, arg = arg, value = value)
   # (id, arg) pairs of observed values must be unique (#311), checked in
   # tf_canonicalize()
@@ -409,7 +414,7 @@ tfd.list <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  evaluator <- as_name(enexpr(evaluator))
+  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
   raw <- canon_split_list(data, arg)
   # regular iff all non-NA entries are observed on the same grid (new_tfd())
   new_tfd(
@@ -446,14 +451,11 @@ tfd.list <- function(
 #' ) |> lines()
 #' @rdname tfd
 tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
-  evaluator_name <- enexpr(evaluator)
-  evaluator <- if (is_tfd(data) && is.null(evaluator)) {
-    attr(data, "evaluator_name")
-  } else if (is.null(evaluator)) {
-    "tf_approx_linear"
-  } else {
-    as_name(evaluator_name)
-  }
+  # NULL: keep the stored evaluator of a tfd (its function, not a lookup of
+  # its label, #323), the default for tfb
+  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env()) %||%
+    stored_evaluator(data) %||%
+    default_evaluator()
   re_eval <- !is.null(arg)
   sentinel <- (is.numeric(domain) || is.logical(domain)) &&
     length(domain) == 2 &&
@@ -487,7 +489,7 @@ tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
 
   if (any(na_mask) && re_eval) {
     # process only non-NA entries, keep NULLs for NA entries
-    evaluator_f <- get(evaluator, mode = "function", envir = parent.frame())
+    evaluator_f <- evaluator$fun
     if (all(na_mask)) {
       evaluations <- vector("list", length(data))
       evaluations[] <- list(NULL)
@@ -504,7 +506,7 @@ tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
       evaluations[na_mask] <- list(NULL)
     }
   } else if (re_eval) {
-    evaluator_f <- get(evaluator, mode = "function", envir = parent.frame())
+    evaluator_f <- evaluator$fun
     evaluations <- tf_evaluate(data, arg = arg, evaluator = evaluator_f)
   } else {
     evaluations <- tf_evaluations(data)
@@ -584,7 +586,7 @@ tfd.default <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  evaluator <- as_name(enexpr(evaluator))
+  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
   if (!missing(data) && is.logical(data) && length(data) && allMissing(data)) {
     # logical NA (e.g. `tfd(NA)`): an NA function, like `tfd(NA_real_)`
     data <- if (is.matrix(data)) {

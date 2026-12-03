@@ -556,28 +556,31 @@ test_that("grid normalization of empty input depends on the entry point (#323)",
 
 # Custom evaluators --------------------------------------------------------------
 
-test_that("evaluators defined in a local scope are not found (#323)", {
+test_that("evaluators defined in a local scope are found (#323)", {
   local_ev_numeric <- function() {
     my_ev <- function(x, arg, evaluations) {
-      tf_approx_linear(x, arg, evaluations)
+      tf_approx_linear(x, arg, evaluations) + 100
     }
     tfd(c(1, NA, 3), evaluator = my_ev)
   }
   local_ev_df <- function() {
     my_ev <- function(x, arg, evaluations) {
-      tf_approx_linear(x, arg, evaluations)
+      tf_approx_linear(x, arg, evaluations) + 100
     }
     tfd(data.frame(id = 1, arg = 1:3, value = c(1, 2, 3)), evaluator = my_ev)
   }
   local_ev_tf <- function() {
     my_ev <- function(x, arg, evaluations) {
-      tf_approx_linear(x, arg, evaluations)
+      tf_approx_linear(x, arg, evaluations) + 100
     }
     tfd(tfd(1:3), evaluator = my_ev)
   }
-  # PIN-CHANGE(#323): resolve in the caller's environment at construction
+  # resolved in the caller's environment at construction, the function is
+  # stored and used later (here: linear interpolation + 100)
   for (f in list(local_ev_numeric, local_ev_df, local_ev_tf)) {
-    expect_cell_error(run_cell(f()), "object 'my_ev' not found")
+    x <- suppressWarnings(f())
+    expect_identical(attr(x, "evaluator_name"), "my_ev")
+    expect_equal(tf_evaluate(x, 1.5)[[1]], 1.5 + 100)
   }
   # names of package functions work, bare or quoted:
   x <- tfd(c(1, 2, 3), evaluator = "tf_approx_spline")

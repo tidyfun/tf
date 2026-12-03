@@ -686,7 +686,7 @@ test_that("tfd constructors give clear errors for unusable arg/domain (#314)", {
     list(1:2),
     list(c(NA_real_, NA_real_)),
     regular = FALSE,
-    evaluator = "tf_approx_linear"
+    evaluator = default_evaluator()
   ))
   expect_s3_class(f, "tfd_irreg")
   expect_no_error(validate_tf(f))

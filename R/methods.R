@@ -137,8 +137,12 @@ tf_evaluator <- function(f) {
 }
 
 #' @rdname tfmethods
-#' @param value **for `tf_evaluator<-`:** (bare or quoted) name of a function
-#'   that can be used to interpolate an `tfd`. Needs to accept vector arguments
+#' @param value **for `tf_evaluator<-`:** a function that can be used to
+#'   interpolate a `tfd`, or the name of one (a string), accepted in the same
+#'   forms as the `evaluator` argument of [tfd()]: the function is resolved
+#'   in the calling environment and stored in `x`, so locally defined
+#'   evaluators work (their enclosing environment is kept alive and saved
+#'   with `x`, see [tfd()]). Needs to accept vector arguments
 #'   `x`, `arg`, `evaluations` and return evaluations of the function defined by
 #'   `arg`, `evaluations` at `x`. \cr
 #'   **for `tf_arg<-`:** (list of) new `arg`-values. \cr
@@ -146,16 +150,21 @@ tf_evaluator <- function(f) {
 #'   the domain. \cr
 #' @export
 `tf_evaluator<-` <- function(x, value) {
-  value <- if (is.function(value)) {
-    deparse1(substitute(value))
-  } else {
-    as_name(enexpr(value))
+  # `value` arrives evaluated; its expression gives the label (#323)
+  evaluator <- as_resolved_evaluator(
+    value,
+    expr = substitute(value),
+    env = parent.frame()
+  )
+  if (is.null(evaluator)) {
+    cli::cli_abort(
+      "{.arg value} must be a function or the name of a function, not {.code NULL}."
+    )
   }
-  evaluator <- get(value, mode = "function", envir = parent.frame())
   assert_tfd(x)
-  assert_set_equal(formalArgs(evaluator), c("x", "arg", "evaluations"))
-  attr(x, "evaluator_name") <- value
-  attr(x, "evaluator") <- evaluator
+  assert_set_equal(formalArgs(evaluator$fun), c("x", "arg", "evaluations"))
+  attr(x, "evaluator_name") <- evaluator$name
+  attr(x, "evaluator") <- evaluator$fun
   x
 }
 

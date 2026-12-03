@@ -156,13 +156,13 @@ tf_align.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
     # For warps that go outside the domain (true affine warps), compute x(h(t))
     # The optimizer finds h such that x(h(s)) ~ template(s)
     # Create irregular tfd with only valid points, then re-evaluate on grid
-    evaluator_name <- attr(x, "evaluator_name") %||% "tf_approx_linear"
+    evaluator <- stored_evaluator(x) %||% default_evaluator()
     ret <- unwarp_non_domain_preserving(
       arg_list = arg_list,
       x_evals = x_evals,
       warp_evals = warp_evals,
       domain = domain,
-      evaluator_name = evaluator_name
+      evaluator = evaluator
     )
   } else {
     # Original approach for domain-preserving warps

@@ -72,6 +72,7 @@ Collate:
     'data.R'
     'depth.R'
     'evaluate.R'
+    'evaluator.R'
     'fda-connectors.R'
     'fwise.R'
     'geometry-mv.R'

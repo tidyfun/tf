@@ -179,6 +179,10 @@ linespoints_tf <- function(
   ...
 ) {
   assert_number(n_grid, na.ok = TRUE)
+  if (!length(x) || all(is.na(x))) {
+    # nothing to draw: a silent no-op (#323)
+    return(invisible(NULL))
+  }
   if (missing(arg)) {
     arg <- plotting_grid(x, n_grid)
   }

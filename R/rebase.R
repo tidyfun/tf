@@ -232,11 +232,18 @@ tf_rebase.tfb.tfd <- function(
   ...
 ) {
   assert_domain_x_in_to(x = object, to = basis_from)
+  # an `evaluator` in `...` is resolved where the user wrote it, otherwise the
+  # stored evaluator of `basis_from` is reused (#261, #323)
+  dots <- enquos(...)
+  evaluator <- if (!is.null(dots$evaluator)) {
+    resolve_evaluator(dots$evaluator, env = caller_env())
+  }
   tfd_args <- list(
     domain = tf_domain(basis_from),
-    evaluator = attr(basis_from, "evaluator_name")
+    evaluator = evaluator %||% stored_evaluator(basis_from)
   )
-  tfd_args <- modifyList(tfd_args, list(...))
+  other_dots <- map(dots[names(dots) != "evaluator"], eval_tidy)
+  tfd_args <- modifyList(tfd_args, other_dots)
   do.call(tfd, append(tfd_args, list(data = object, arg = arg)))
 }
 

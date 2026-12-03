@@ -136,6 +136,10 @@ lines.tf_mv <- function(x, ..., type = NULL) {
   comps <- tf_components(x)
   type <- mv_plot_type(type, comps)
   if (type == "trajectory" && length(comps) == 2) {
+    if (!length(x) || all(is.na(x))) {
+      # no curve with both components observed: a silent no-op (#323)
+      return(invisible(x))
+    }
     xy <- mv_paired_xy(x)
     draw_trajectory(xy$x, xy$y, list(...))
     return(invisible(x))
@@ -151,6 +155,10 @@ points.tf_mv <- function(x, ..., type = NULL) {
   comps <- tf_components(x)
   type <- mv_plot_type(type, comps)
   if (type == "trajectory" && length(comps) == 2) {
+    if (!length(x) || all(is.na(x))) {
+      # no curve with both components observed: a silent no-op (#323)
+      return(invisible(x))
+    }
     xy <- mv_paired_xy(x)
     draw_trajectory(xy$x, xy$y, list(...), mat_fun = graphics::matpoints)
     return(invisible(x))

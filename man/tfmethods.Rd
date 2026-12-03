@@ -98,8 +98,12 @@ is_tfb_mv(x)
 
 \item{x}{an \code{tf} object.}
 
-\item{value}{\strong{for \verb{tf_evaluator<-}:} (bare or quoted) name of a function
-that can be used to interpolate an \code{tfd}. Needs to accept vector arguments
+\item{value}{\strong{for \verb{tf_evaluator<-}:} a function that can be used to
+interpolate a \code{tfd}, or the name of one (a string), accepted in the same
+forms as the \code{evaluator} argument of \code{\link[=tfd]{tfd()}}: the function is resolved
+in the calling environment and stored in \code{x}, so locally defined
+evaluators work (their enclosing environment is kept alive and saved
+with \code{x}, see \code{\link[=tfd]{tfd()}}). Needs to accept vector arguments
 \code{x}, \code{arg}, \code{evaluations} and return evaluations of the function defined by
 \code{arg}, \code{evaluations} at \code{x}. \cr
 \strong{for \verb{tf_arg<-}:} (list of) new \code{arg}-values. \cr

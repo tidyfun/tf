@@ -180,7 +180,7 @@ tf_jiggle.default <- function(f, amount = 0.4, ...) {
   }
   f <- as.tfd_irreg(f)
   new_args <- map(tf_arg(f), tf_jiggle_args, amount = amount)
-  evaluator <- attr(f, "evaluator_name")
+  evaluator <- stored_evaluator(f)
   ret <- tfd(
     map2(new_args, tf_evaluations(f), cbind),
     domain = tf_domain(f),
@@ -247,7 +247,7 @@ tf_sparsify.default <- function(f, dropout = 0.5, ...) {
   tf_args <- map2(tf_args, nas, \(x, y) x[!y])
   ret <- tfd.list(tf_evals, tf_args, domain = tf_domain(f))
   if (is_tfd(f)) {
-    evaluator <- attr(f, "evaluator_name")
+    evaluator <- stored_evaluator(f)
     tf_evaluator(ret) <- evaluator
   }
   ret
