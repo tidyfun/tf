@@ -168,9 +168,9 @@ Fabian Scheipl, Claude Opus 4.6
 reg <- tf_register(pinch[1:5], method = "affine", type = "shift_scale")
 #> Warning: ℹ 29 evaluations were `NA`
 #> ✖ Returning irregular <tfd>.
-#> Warning: ℹ 24 evaluations were `NA`
+#> Warning: ℹ 23 evaluations were `NA`
 #> ✖ Returning irregular <tfd>.
-#> Warning: ℹ 24 evaluations were `NA`
+#> Warning: ℹ 23 evaluations were `NA`
 #> ✖ Returning irregular <tfd>.
 reg
 #> <tf_registration>
@@ -186,16 +186,16 @@ summary(reg)
 #> 
 #> Inverse warp deviations from identity (relative to domain length):
 #>     0%    10%    25%    50%    75%    90%   100% 
-#> 0.1061 0.1157 0.1300 0.1481 0.1524 0.2041 0.2385 
+#> 0.1064 0.1158 0.1298 0.1482 0.1531 0.2041 0.2382 
 #> 
 #> Inverse warp slopes (1 = identity):
-#>   overall range: [1.106, 1.291]
+#>   overall range: [1.105, 1.29]
 #>   per-curve slopes:
 #>    0%   10%   25%   50%   75%   90%  100% 
-#> 1.106 1.118 1.137 1.143 1.265 1.280 1.291 
+#> 1.105 1.117 1.137 1.154 1.264 1.279 1.290 
 #> 
 #> Domain coverage loss after alignment (fraction of original range):
 #>     0%    10%    25%    50%    75%    90%   100% 
-#> 0.0000 0.0000 0.0000 0.0200 0.0333 0.0773 0.1067 
+#> 0.0000 0.0000 0.0000 0.0200 0.0267 0.0747 0.1067 
 plot(reg)
 ```
