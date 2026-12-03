@@ -53,6 +53,8 @@
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
 <ul><li>
+<code><a href="../reference/tfd.html">tfd.data.frame()</a></code> now detects duplicated <code>(id, arg)</code> pairs up front and aborts with an informative error naming the affected ids and <code>arg</code> values, telling exact duplicate rows apart from conflicting values, instead of a cryptic <code>purrr</code> index error from deep inside the constructor (<a href="https://github.com/tidyfun/tf/issues/311" class="external-link">#311</a>). For regular data this includes rows with missing values at a duplicated <code>(id, arg)</code>, which previously could create corrupt <code>tfd_reg</code> objects.</li>
+<li>
 <code>tfd(list())</code> returns the length-0 prototype instead of erroring with “subscript out of bounds” (<a href="https://github.com/tidyfun/tf/issues/296" class="external-link">#296</a>).</li>
 <li>
 <code><a href="../reference/tf_evaluate.html">tf_evaluate()</a></code> on <code>tfb</code> objects (and hence <code>f[i, j]</code>) no longer errors when evaluating at a single <code>arg</code> value that is not on the original grid (<a href="https://github.com/tidyfun/tf/issues/302" class="external-link">#302</a>).</li>

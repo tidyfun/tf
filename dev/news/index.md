@@ -10,6 +10,14 @@
 
 ### Bug fixes
 
+- [`tfd.data.frame()`](https://tidyfun.github.io/tf/dev/reference/tfd.md)
+  now detects duplicated `(id, arg)` pairs up front and aborts with an
+  informative error naming the affected ids and `arg` values, telling
+  exact duplicate rows apart from conflicting values, instead of a
+  cryptic `purrr` index error from deep inside the constructor
+  ([\#311](https://github.com/tidyfun/tf/issues/311)). For regular data
+  this includes rows with missing values at a duplicated `(id, arg)`,
+  which previously could create corrupt `tfd_reg` objects.
 - `tfd(list())` returns the length-0 prototype instead of erroring with
   “subscript out of bounds”
   ([\#296](https://github.com/tidyfun/tf/issues/296)).
