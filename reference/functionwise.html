@@ -99,7 +99,13 @@ that does inter- and extrapolation for them beforehand.</p>
 <span></span>
 <span><span class="fu">tf_crosscov</span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, arg <span class="op">=</span> <span class="fu"><a href="tfmethods.html">tf_arg</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu">tf_crosscor</span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, arg <span class="op">=</span> <span class="fu"><a href="tfmethods.html">tf_arg</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">tf_crosscor</span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, arg <span class="op">=</span> <span class="fu"><a href="tfmethods.html">tf_arg</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># S3 method for class 'tf_mv'</span></span>
+<span><span class="fu">tf_crosscov</span><span class="op">(</span><span class="va">x</span>, y <span class="op">=</span> <span class="va">x</span>, arg <span class="op">=</span> <span class="fu"><a href="tfmethods.html">tf_arg</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># S3 method for class 'tf_mv'</span></span>
+<span><span class="fu">tf_crosscor</span><span class="op">(</span><span class="va">x</span>, y <span class="op">=</span> <span class="va">x</span>, arg <span class="op">=</span> <span class="fu"><a href="tfmethods.html">tf_arg</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -116,7 +122,14 @@ that does inter- and extrapolation for them beforehand.</p>
 
 
 <dt id="arg-arg">arg<a class="anchor" aria-label="anchor" href="#arg-arg"></a></dt>
-<dd><p>defaults to standard argument values of <code>x</code>.</p></dd>
+<dd><p>defaults to standard argument values of <code>x</code>: a numeric vector
+used for all functions, or a list with one vector per function of <code>x</code>.
+For vector-valued <code>x</code> (<code>tf_mv</code>), by default each component uses its own
+argument values; a list named by the component names of <code>x</code> gives
+separate <code>arg</code> for each component. A list whose names are the component
+names is always read as per-component, so use an unnamed list for
+per-function <code>arg</code>s if the names of the functions are the component
+names.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -134,13 +147,17 @@ that does inter- and extrapolation for them beforehand.</p>
 
 
 <dt id="arg-y">y<a class="anchor" aria-label="anchor" href="#arg-y"></a></dt>
-<dd><p>a <code>tf</code> object.</p></dd>
+<dd><p>a <code>tf</code> object. Defaults to <code>x</code> for vector-valued <code>x</code> (<code>tf_mv</code>).</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>a list (or vector) of the same length as <code>x</code> with the respective
-summaries.</p>
+summaries. For vector-valued functions (<code>tf_mv</code>), a matrix with one row
+per function and one column per component. <code>tf_crosscov</code> and
+<code>tf_crosscor</code> for <code>tf_mv</code> return an array with one matrix of
+cross-covariances/-correlations between components for each function:
+its dimensions are (functions, components of <code>x</code>, components of <code>y</code>).</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -164,15 +181,30 @@ and <code>values</code> internally, so the function/formula in <code>.f</code> g
 \(\tfrac{1}{|T|}\int_T x_i(t) dt\)</p></li>
 <li><p><code>tf_fmean(tf_mv)</code>: component-wise means of each vector-valued function</p></li>
 <li><p><code>tf_fvar()</code>: variance of each function:
-\(\tfrac{1}{|T|}\int_T (x_i(t) - \bar x(t))^2 dt\)</p></li>
+\(\tfrac{1}{|T|}\int_T (x_i(t) - \bar x_i)^2 dt\), where
+\(\bar x_i = \tfrac{1}{|T|}\int_T x_i(t) dt\) is the mean of function
+\(i\)</p></li>
 <li><p><code>tf_fvar(tf_mv)</code>: component-wise variances of each vector-valued function</p></li>
 <li><p><code>tf_fsd()</code>: standard deviation of each function:
-\(\sqrt{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x(t))^2 dt}\)</p></li>
+\(\sqrt{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x_i)^2 dt}\)</p></li>
 <li><p><code>tf_fsd(tf_mv)</code>: component-wise standard deviations of each vector-valued function</p></li>
 <li><p><code>tf_crosscov()</code>: cross-covariances between two functional vectors:
-\(\tfrac{1}{|T|}\int_T (x_i(t) - \bar x(t)) (y_i(t)-\bar y(t)) dt\)</p></li>
+\(\tfrac{1}{|T|}\int_T (x_i(t) - \bar x_i) (y_i(t)-\bar y_i) dt\).
+These are computed <em>within</em> each pair of functions \(x_i, y_i\), on the
+<code>arg</code> of <code>x</code>, not across the functions in <code>x</code> and <code>y</code>. An <code>x</code> or <code>y</code> of
+length 1 is recycled.
+For vector-valued functions (<code>tf_mv</code>), <code>tf_crosscov(x)</code> returns the
+cross-covariances between all pairs of components of each function, and
+<code>tf_crosscov(x, y)</code> those between the components of <code>x</code> and the
+components of <code>y</code>, see Value. Either of <code>x</code> and <code>y</code> can also be a
+univariate <code>tf</code>, which counts as a single component. Each pair of
+components is evaluated on the <code>arg</code> of the component of <code>x</code>, so entries
+<code>[, j, k]</code> and <code>[, k, j]</code> can differ if the two components have
+different <code>arg</code>s.</p></li>
 <li><p><code>tf_crosscor()</code>: cross-correlation between two functional vectors:
-<code>tf_crosscov(x, y) / (tf_fsd(x) * tf_fsd(y))</code></p></li>
+<code>tf_crosscov(x, y) / (tf_fsd(x) * tf_fsd(y))</code> for univariate <code>x</code> and <code>y</code>,
+with all three terms computed on the <code>arg</code> of <code>x</code>. Same interface as
+<code>tf_crosscov()</code>; not meaningful for (numerically) constant functions.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -193,7 +225,7 @@ and <code>values</code> internally, so the function/formula in <code>.f</code> g
 <span class="r-in"><span><span class="co"># standardize each function to have mean / integral 0 and sd 1:</span></span></span>
 <span class="r-in"><span><span class="va">x_std</span> <span class="op">&lt;-</span> <span class="op">(</span><span class="va">x</span> <span class="op">-</span> <span class="fu">tf_fmean</span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span> <span class="op">/</span> <span class="fu">tf_fsd</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu">tf_fvar</span><span class="op">(</span><span class="va">x_std</span><span class="op">)</span> <span class="op">==</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] FALSE  TRUE  TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] FALSE FALSE FALSE</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">x_std</span>, col <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">3</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="functionwise-1.png" alt="" width="700" height="433"></span>
 <span class="r-in"><span><span class="co"># Custom functions:</span></span></span>
@@ -210,6 +242,21 @@ and <code>values</code> internally, so the function/formula in <code>.f</code> g
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] -1 -1 -1</span>
 <span class="r-in"><span><span class="fu">tf_crosscov</span><span class="op">(</span><span class="va">x</span>, <span class="va">x</span><span class="op">)</span> <span class="op">==</span> <span class="fu">tf_fvar</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE TRUE TRUE</span>
+<span class="r-in"><span><span class="co"># vector-valued functions: (co)variances between components, per function</span></span></span>
+<span class="r-in"><span><span class="va">xy</span> <span class="op">&lt;-</span> <span class="fu"><a href="tfd_mv.html">tfd_mv</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">x</span>, y <span class="op">=</span> <span class="va">x</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">tf_crosscov</span><span class="op">(</span><span class="va">xy</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, , <span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            x          y</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x  0.5970898 -0.4878208</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> y -0.4878208  0.6292328</span>
+<span class="r-in"><span><span class="fu">tf_crosscor</span><span class="op">(</span><span class="va">xy</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span>, , <span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            x          y</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x  1.0000000 -0.7958565</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> y -0.7958565  1.0000000</span>
+<span class="r-in"><span><span class="fu">tf_crosscor</span><span class="op">(</span><span class="va">xy</span>, <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span><span class="op">[</span>, , <span class="fl">1</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           x          y</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.9572431 -0.5904598</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.8957888 -0.6191542</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.9622835  0.9953835</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

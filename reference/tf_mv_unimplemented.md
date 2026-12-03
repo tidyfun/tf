@@ -37,9 +37,4 @@ returns a meaningless `c(0, 0)`).
 
 Real component-wise semantics (joint vs. per-component, norm-based, ...)
 are being designed verb-by-verb in
-<https://github.com/tidyfun/tf/issues/255>;
-[`tf_crosscov()`](https://tidyfun.github.io/tf/reference/functionwise.md)
-/
-[`tf_crosscor()`](https://tidyfun.github.io/tf/reference/functionwise.md)
-remain blocked pending their joint design
-(<https://github.com/tidyfun/tf/issues/274>).
+<https://github.com/tidyfun/tf/issues/255>.

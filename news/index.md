@@ -7,6 +7,15 @@
 - New `gait_mv` dataset: the `gait` hip- and knee-angle trajectories as
   a single vector-valued `tfd_mv` curve per subject
   ([\#300](https://github.com/tidyfun/tf/issues/300)).
+- [`tf_crosscov()`](https://tidyfun.github.io/tf/reference/functionwise.md)
+  and
+  [`tf_crosscor()`](https://tidyfun.github.io/tf/reference/functionwise.md)
+  work for vector-valued functions: `tf_crosscov(x)` returns the
+  function-wise cross-covariances between all pairs of components of a
+  `tf_mv` as a (functions x components x components) array,
+  `tf_crosscov(x, y)` those between the components of `x` and the
+  components of `y`, where either can also be a univariate `tf`
+  ([\#274](https://github.com/tidyfun/tf/issues/274)).
 
 ### Changed behaviour
 
@@ -37,6 +46,45 @@
 
 ### Bug fixes
 
+- [`tf_crosscov()`](https://tidyfun.github.io/tf/reference/functionwise.md)
+  and
+  [`tf_crosscor()`](https://tidyfun.github.io/tf/reference/functionwise.md)
+  no longer fail if `y` is a single function and `x` has per-function
+  `arg`s, i.e. is irregular
+  ([\#318](https://github.com/tidyfun/tf/issues/318)).
+- [`tf_fmean()`](https://tidyfun.github.io/tf/reference/functionwise.md),
+  [`tf_fvar()`](https://tidyfun.github.io/tf/reference/functionwise.md),
+  [`tf_fsd()`](https://tidyfun.github.io/tf/reference/functionwise.md),
+  [`tf_crosscov()`](https://tidyfun.github.io/tf/reference/functionwise.md)
+  and
+  [`tf_crosscor()`](https://tidyfun.github.io/tf/reference/functionwise.md)
+  compute the means of a `tfb` on each function’s own `arg` if `arg` is
+  a list. Previously, all means (including those used for centering)
+  were computed on the first function’s `arg`, which biased the results
+  or failed with an error about integration limits; the latter also
+  happened for `arg` on a subinterval of the domain
+  ([\#318](https://github.com/tidyfun/tf/issues/318)).
+- Function-wise summaries of `tf_mv`
+  ([`tf_fmean()`](https://tidyfun.github.io/tf/reference/functionwise.md),
+  [`tf_fvar()`](https://tidyfun.github.io/tf/reference/functionwise.md),
+  [`tf_fsd()`](https://tidyfun.github.io/tf/reference/functionwise.md),
+  [`tf_fmax()`](https://tidyfun.github.io/tf/reference/functionwise.md),
+  [`tf_fmin()`](https://tidyfun.github.io/tf/reference/functionwise.md),
+  [`tf_fmedian()`](https://tidyfun.github.io/tf/reference/functionwise.md),
+  [`tf_frange()`](https://tidyfun.github.io/tf/reference/functionwise.md),
+  [`tf_fwise()`](https://tidyfun.github.io/tf/reference/functionwise.md))
+  use each component’s own `arg` by default. Previously, they silently
+  evaluated all functions on the `arg` of a single function if all
+  components were irregular with shared `arg`s and the names of the
+  functions were the component names
+  ([\#318](https://github.com/tidyfun/tf/issues/318)).
+- [`tf_crosscov()`](https://tidyfun.github.io/tf/reference/functionwise.md)
+  and
+  [`tf_crosscor()`](https://tidyfun.github.io/tf/reference/functionwise.md)
+  accept domains that differ only in storage type (integer vs. double),
+  and return empty results instead of failing if one input has length 0
+  and the other length 0 or 1 (with compatible domains and a valid
+  `arg`) ([\#318](https://github.com/tidyfun/tf/issues/318)).
 - [`tfd.data.frame()`](https://tidyfun.github.io/tf/reference/tfd.md)
   now detects duplicated `(id, arg)` pairs up front and aborts with an
   informative error naming the affected ids and `arg` values, telling

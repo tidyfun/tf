@@ -49,6 +49,12 @@ tf_fsd(x, arg = tf_arg(x))
 tf_crosscov(x, y, arg = tf_arg(x))
 
 tf_crosscor(x, y, arg = tf_arg(x))
+
+# S3 method for class 'tf_mv'
+tf_crosscov(x, y = x, arg = tf_arg(x))
+
+# S3 method for class 'tf_mv'
+tf_crosscor(x, y = x, arg = tf_arg(x))
 ```
 
 ## Arguments
@@ -65,7 +71,14 @@ tf_crosscor(x, y, arg = tf_arg(x))
 
 - arg:
 
-  defaults to standard argument values of `x`.
+  defaults to standard argument values of `x`: a numeric vector used for
+  all functions, or a list with one vector per function of `x`. For
+  vector-valued `x` (`tf_mv`), by default each component uses its own
+  argument values; a list named by the component names of `x` gives
+  separate `arg` for each component. A list whose names are the
+  component names is always read as per-component, so use an unnamed
+  list for per-function `arg`s if the names of the functions are the
+  component names.
 
 - ...:
 
@@ -83,12 +96,16 @@ tf_crosscor(x, y, arg = tf_arg(x))
 
 - y:
 
-  a `tf` object.
+  a `tf` object. Defaults to `x` for vector-valued `x` (`tf_mv`).
 
 ## Value
 
 a list (or vector) of the same length as `x` with the respective
-summaries.
+summaries. For vector-valued functions (`tf_mv`), a matrix with one row
+per function and one column per component. `tf_crosscov` and
+`tf_crosscor` for `tf_mv` return an array with one matrix of
+cross-covariances/-correlations between components for each function:
+its dimensions are (functions, components of `x`, components of `y`).
 
 ## Details
 
@@ -122,22 +139,36 @@ summaries.
 - `tf_fmean(tf_mv)`: component-wise means of each vector-valued function
 
 - `tf_fvar()`: variance of each function: \\\tfrac{1}{\|T\|}\int_T
-  (x_i(t) - \bar x(t))^2 dt\\
+  (x_i(t) - \bar x_i)^2 dt\\, where \\\bar x_i = \tfrac{1}{\|T\|}\int_T
+  x_i(t) dt\\ is the mean of function \\i\\
 
 - `tf_fvar(tf_mv)`: component-wise variances of each vector-valued
   function
 
 - `tf_fsd()`: standard deviation of each function:
-  \\\sqrt{\tfrac{1}{\|T\|}\int_T (x_i(t) - \bar x(t))^2 dt}\\
+  \\\sqrt{\tfrac{1}{\|T\|}\int_T (x_i(t) - \bar x_i)^2 dt}\\
 
 - `tf_fsd(tf_mv)`: component-wise standard deviations of each
   vector-valued function
 
 - `tf_crosscov()`: cross-covariances between two functional vectors:
-  \\\tfrac{1}{\|T\|}\int_T (x_i(t) - \bar x(t)) (y_i(t)-\bar y(t)) dt\\
+  \\\tfrac{1}{\|T\|}\int_T (x_i(t) - \bar x_i) (y_i(t)-\bar y_i) dt\\.
+  These are computed *within* each pair of functions \\x_i, y_i\\, on
+  the `arg` of `x`, not across the functions in `x` and `y`. An `x` or
+  `y` of length 1 is recycled. For vector-valued functions (`tf_mv`),
+  `tf_crosscov(x)` returns the cross-covariances between all pairs of
+  components of each function, and `tf_crosscov(x, y)` those between the
+  components of `x` and the components of `y`, see Value. Either of `x`
+  and `y` can also be a univariate `tf`, which counts as a single
+  component. Each pair of components is evaluated on the `arg` of the
+  component of `x`, so entries `[, j, k]` and `[, k, j]` can differ if
+  the two components have different `arg`s.
 
 - `tf_crosscor()`: cross-correlation between two functional vectors:
-  `tf_crosscov(x, y) / (tf_fsd(x) * tf_fsd(y))`
+  `tf_crosscov(x, y) / (tf_fsd(x) * tf_fsd(y))` for univariate `x` and
+  `y`, with all three terms computed on the `arg` of `x`. Same interface
+  as `tf_crosscov()`; not meaningful for (numerically) constant
+  functions.
 
 ## See also
 
@@ -158,7 +189,7 @@ plot(x_clamp, col = 1:3)
 # standardize each function to have mean / integral 0 and sd 1:
 x_std <- (x - tf_fmean(x)) / tf_fsd(x)
 tf_fvar(x_std) == c(1, 1, 1)
-#> [1] FALSE  TRUE  TRUE
+#> [1] FALSE FALSE FALSE
 plot(x_std, col = 1:3)
 
 # Custom functions:
@@ -175,4 +206,19 @@ tf_crosscor(x, -x)
 #> [1] -1 -1 -1
 tf_crosscov(x, x) == tf_fvar(x)
 #> [1] TRUE TRUE TRUE
+# vector-valued functions: (co)variances between components, per function
+xy <- tfd_mv(list(x = x, y = x^2))
+tf_crosscov(xy)[1, , ]
+#>            x          y
+#> x  0.5970898 -0.4878208
+#> y -0.4878208  0.6292328
+tf_crosscor(xy)[1, , ]
+#>            x          y
+#> x  1.0000000 -0.7958565
+#> y -0.7958565  1.0000000
+tf_crosscor(xy, exp(x))[, , 1]
+#>           x          y
+#> 1 0.9572431 -0.5904598
+#> 2 0.8957888 -0.6191542
+#> 3 0.9622835  0.9953835
 ```
