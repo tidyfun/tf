@@ -68,9 +68,7 @@ fit_unpenalized <- function(
 fit_unpenalized_ls <- function(data, spec_object, arg_u, regular) {
   eval_list <- split(data$value, data$id)
   if (regular) {
-    # unname: ids must not be matched to formals of cbind() (#322)
-    eval_matrix <- do.call(cbind, unname(eval_list))
-    colnames(eval_matrix) <- names(eval_list)
+    eval_matrix <- bind_list(eval_list, "cbind")
     qr_basis <- qr(spec_object$X)
     coef_list <- qr.coef(qr = qr_basis, y = eval_matrix)
     coef_list <- split(coef_list, col(coef_list))

@@ -128,8 +128,7 @@ test_that("evaluation on an empty arg is consistent across tf classes (#322)", {
     df_list <- f[, numeric(), matrix = FALSE]
     expect_named(df_list, names(x))
     for (d in df_list) {
-      expect_identical(dim(d), c(0L, 2L), info = nm)
-      expect_named(d, c("arg", "value"))
+      expect_identical(d, empty_df, info = nm)
     }
     # per-curve args mixing empty and non-empty grids: lengths & NA entry
     mixed <- tf_evaluate(f, arg = list(numeric(), c(0.2, 0.4), 0.5))
@@ -137,6 +136,26 @@ test_that("evaluation on an empty arg is consistent across tf classes (#322)", {
     expect_identical(lengths(mixed), c(a = 0L, b = 2L, c = 1L), info = nm)
     expect_identical(mixed$b, c(NA_real_, NA_real_), info = nm)
     expect_equal(mixed$c, tf_evaluate(f[3], arg = 0.5)[[1]], info = nm)
+    # evaluation vectors are never named, on any path
+    per_curve <- tf_evaluate(f, arg = list(c(0.2, 0.5), 0.3, c(0.1, 0.9)))
+    shared <- tf_evaluate(f, arg = c(0.2, 0.5))
+    for (e in c(mixed, per_curve, shared)) {
+      expect_null(names(e), info = nm)
+    }
+    expect_null(names(tf_evaluate(f[1], arg = c(0.2, 0.5))[[1]]), info = nm)
+    expect_null(names(tf_evaluate(f[1], arg = 0.5)[[1]]), info = nm)
+    if (is_tfb(f)) {
+      # independent reference: basis matrix %*% coefficients
+      ref <- drop(attr(f, "basis")(c(0.2, 0.5)) %*% coef(f)[[3]])
+      expect_equal(shared[[3]], unname(ref), info = nm)
+      expect_equal(
+        per_curve[[1]],
+        unname(drop(
+          attr(f, "basis")(c(0.2, 0.5)) %*% coef(f)[[1]]
+        )),
+        info = nm
+      )
+    }
   }
   # tfb: shared-arg path still returns unnamed vectors of the right length
   fb <- xs$tfb_spline
@@ -148,4 +167,38 @@ test_that("evaluation on an empty arg is consistent across tf classes (#322)", {
   expect_null(names(two$c))
   expect_identical(one$b, NA_real_)
   expect_equal(two$c[1], one$c)
+})
+
+test_that("empty arg with non-identity links and for prototypes (#322)", {
+  g <- seq(0, 1, length.out = 12)
+  x <- tfd(rbind(rep(c(0, 1), 6), rep(c(0, 0, 1), 4)), arg = g)
+  for (fam in list(binomial(), poisson())) {
+    b <- tfb_spline(x, k = 4, family = fam, verbose = FALSE) |>
+      suppressMessages() |>
+      suppressWarnings()
+    expect_identical(
+      tf_evaluate(b, numeric()),
+      list(`1` = numeric(0), `2` = numeric(0)),
+      info = fam$family
+    )
+    mixed <- tf_evaluate(b, list(numeric(), 0.5))
+    expect_identical(mixed[[1]], numeric(0), info = fam$family)
+    # independent reference: inverse link of basis matrix %*% coefficients
+    eta <- drop(attr(b, "basis")(0.5) %*% coef(b)[[2]])
+    expect_equal(mixed[[2]], unname(fam$linkinv(eta)), info = fam$family)
+    expect_identical(dim(b[, numeric()]), c(2L, 0L))
+  }
+  # length-0 prototypes evaluate like the tfd prototype
+  protos <- suppressWarnings(list(tfb(), tfb_spline(), tfb_fpc()))
+  for (proto in protos) {
+    expect_identical(
+      tf_evaluate(proto, arg = numeric()),
+      tf_evaluate(tfd(), arg = numeric())
+    )
+    expect_identical(
+      tf_evaluate(proto, arg = list()),
+      tf_evaluate(tfd(), arg = list())
+    )
+    expect_identical(proto[, numeric()], tfd()[, numeric()])
+  }
 })

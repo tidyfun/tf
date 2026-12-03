@@ -224,5 +224,25 @@ test_that("unnesting on an empty grid gives 0 rows for tfd and tfb (#322)", {
     expect_identical(nrow(df), 1L, info = nm)
     expect_identical(as.character(df$id), "2", info = nm)
     expect_true(is.na(df$arg) && is.na(df$value), info = nm)
+    # only NA functions: one placeholder row each, in order
+    all_na <- xs[[nm]]
+    all_na[1:3] <- NA
+    df <- tf_2_df(all_na, arg = numeric(), na_rows = TRUE)
+    expect_identical(dim(df), c(3L, 3L), info = nm)
+    expect_identical(as.character(df$id), c("1", "2", "3"), info = nm)
+    expect_identical(levels(df$id), c("1", "2", "3"), info = nm)
+    expect_true(all(is.na(df$arg)) && all(is.na(df$value)), info = nm)
+    expect_identical(dim(tf_2_df(all_na, arg = numeric())), c(0L, 3L))
+  }
+})
+
+test_that("unnested data frames have default row names 1..N (#322)", {
+  # (before #322, named tf gave row names "a.1", "a.2", ... from rbind())
+  x <- tfd(rbind(1:3, 4:6), arg = 1:3)
+  for (nms in list(NULL, c("a", "b"), c("deparse.level", "b"))) {
+    names(x) <- nms
+    df <- as.data.frame(x, unnest = TRUE)
+    expect_identical(attr(df, "row.names"), 1:6)
+    expect_identical(rownames(df), as.character(1:6))
   }
 })

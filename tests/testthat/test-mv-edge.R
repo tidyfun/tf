@@ -760,12 +760,18 @@ test_that("component names matching cbind() formals: summaries (#322)", {
     unname(tf_count(tfd_mv(list(a = x, b = y))))
   )
   expect_true(all(counts == 11L))
-  counts_irreg <- tf_count(tfd_mv(setNames(
-    list(tf_sparsify(x, 0.3), tf_sparsify(y, 0.3)),
-    nms
-  )))
-  expect_identical(dim(counts_irreg), c(3L, 2L))
-  expect_identical(colnames(counts_irreg), nms)
+  args <- list(c(0, 0.5, 1), c(0, 1), c(0, 0.2, 0.5, 1))
+  xi <- tfd(map(args, \(a) a^2), arg = args)
+  yi <- tfd(map(args[c(3, 1, 2)], \(a) a), arg = args[c(3, 1, 2)])
+  counts_irreg <- tf_count(tfd_mv(setNames(list(xi, yi), nms)))
+  expect_identical(
+    counts_irreg,
+    matrix(
+      c(3, 2, 4, 4, 3, 2),
+      ncol = 2,
+      dimnames = list(NULL, nms)
+    )
+  )
   means <- tf_fmean(mv)
   expect_identical(dim(means), c(3L, 2L))
   expect_identical(colnames(means), nms)

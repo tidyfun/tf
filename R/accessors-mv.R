@@ -305,7 +305,7 @@ tf_count.tf_mv <- function(f) {
     )
   }
   counts <- map(comps, tf_count)
-  mat <- do.call(cbind, unname(counts))
+  mat <- bind_list(counts, "cbind")
   colnames(mat) <- attr(f, "comp_names")
   mat
 }

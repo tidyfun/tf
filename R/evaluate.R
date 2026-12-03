@@ -101,6 +101,10 @@ tf_evaluate.tfb <- function(object, arg, ...) {
   }
   arg <- ensure_list(arg)
   assert_arg(arg, object, check_unique = FALSE)
+  if (!length(object)) {
+    # length-0 prototypes carry no basis/family: nothing to evaluate (as tfd)
+    return(list())
+  }
   if (length(arg) == 1) {
     arg <- unlist(arg, use.names = FALSE)
     na_entries <- is.na(object)
@@ -141,7 +145,9 @@ tf_evaluate.tfb <- function(object, arg, ...) {
     })
   }
   if (!is_tfb_fpc(object)) {
-    ret <- map(ret, attr(object, "family")$linkinv)
+    # some inverse links (e.g. logit's C code) reject zero-length input
+    linkinv <- attr(object, "family")$linkinv
+    ret <- map(ret, \(e) if (length(e)) linkinv(e) else e)
   }
   setNames(ret, names(object))
 }

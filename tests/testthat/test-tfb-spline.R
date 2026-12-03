@@ -352,15 +352,21 @@ test_that("tfb_spline inputs named like rbind()/cbind() formals (#322)", {
     verbose = FALSE
   )
   expect_named(from_irreg, nms)
-  expect_equal(
-    tf_evaluations(from_irreg)[[1]],
-    tf_evaluations(ref)[[1]],
-    tolerance = 1e-8
-  )
+  # independent reference: per-curve least squares fit on the fitted basis
+  ys <- list(vals[[1]], vals[[2]][-6])
+  ls_fit <- function(f, i) {
+    X <- attr(f, "basis")(args[[i]])
+    drop(X %*% qr.coef(qr(X), ys[[i]]))
+  }
+  for (i in 1:2) {
+    expect_equal(
+      tf_evaluate(from_irreg, arg = args[[i]])[[i]],
+      ls_fit(from_irreg, i),
+      tolerance = 1e-8
+    )
+  }
   # list of data.frames
-  dfs <- map2(args, list(vals[[1]], vals[[2]][-6]), \(a, v) {
-    data.frame(arg = a, value = v)
-  })
+  dfs <- map2(args, ys, \(a, v) data.frame(arg = a, value = v))
   from_dfs <- tfb_spline(
     setNames(dfs, nms),
     k = 4,
@@ -368,7 +374,13 @@ test_that("tfb_spline inputs named like rbind()/cbind() formals (#322)", {
     verbose = FALSE
   )
   expect_named(from_dfs, nms)
-  expect_equal(tf_evaluations(from_dfs), tf_evaluations(from_irreg))
+  for (i in 1:2) {
+    expect_equal(
+      tf_evaluate(from_dfs, arg = args[[i]])[[i]],
+      ls_fit(from_dfs, i),
+      tolerance = 1e-8
+    )
+  }
   # long data.frame with such ids (unpenalized least squares on a regular grid)
   long <- data.frame(
     id = rep(nms, each = 6),
@@ -403,4 +415,76 @@ test_that("tfb constructors abort on ids that collide as labels (#322)", {
   f <- tfb_spline(d, k = 4, penalized = FALSE, verbose = FALSE)
   expect_named(f, c("3", "1", "2"))
   expect_equal(tf_evaluations(f)[["2"]], arg, tolerance = 1e-8)
+})
+
+test_that("tfb_spline.list: names of matrix entries and empty lists (#322)", {
+  arg <- seq(0, 1, length.out = 6)
+  m1 <- rbind(sin(arg), cos(arg))
+  m2 <- rbind(arg + 0, arg^2)
+  ref <- tfb_spline(
+    rbind(m1, m2),
+    arg = arg,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  # list names are not used for matrix entries (as for rbind())
+  from_mats <- tfb_spline(
+    list(a = m1, b = m2),
+    arg = arg,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_length(from_mats, 4)
+  expect_named(from_mats, c("1", "2", "3", "4"))
+  expect_equal(tf_evaluations(from_mats), tf_evaluations(ref))
+  # ... their row names are
+  r1 <- matrix(sin(arg), nrow = 1, dimnames = list("r1", NULL))
+  r2 <- matrix(cos(arg), nrow = 1, dimnames = list("r2", NULL))
+  from_rows <- tfb_spline(
+    list(r1, r2),
+    arg = arg,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_named(from_rows, c("r1", "r2"))
+  expect_equal(
+    unname(tf_evaluations(from_rows)),
+    unname(tf_evaluations(ref)[1:2])
+  )
+  # empty lists give length-0 objects
+  for (empty in list(list(), setNames(list(), character(0)))) {
+    # (warns, as before #322)
+    expect_warning(e <- tfb_spline(empty, verbose = FALSE), "prototype")
+    expect_s3_class(e, "tfb_spline")
+    expect_length(e, 0)
+  }
+})
+
+test_that("tfb_spline.list keeps curves with NA names (#322)", {
+  arg <- seq(0, 1, length.out = 6)
+  args <- list(arg, arg[-6], arg[-1])
+  vals <- map(args, \(a) sin(2 * a))
+  f <- tfb_spline(
+    setNames(vals, c("a", NA, "c")),
+    arg = args,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_length(f, 3)
+  expect_identical(names(f)[c(1, 3)], c("a", "c"))
+  ref <- tfb_spline(vals, arg = args, k = 4, penalized = FALSE, verbose = FALSE)
+  expect_equal(unname(tf_evaluations(f)), unname(tf_evaluations(ref)))
+  # names come from `data`, not from `arg`
+  g <- tfb_spline(
+    vals,
+    arg = setNames(args, c("x", "y", "z")),
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_named(g, c("1", "2", "3"))
 })

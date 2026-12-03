@@ -10,7 +10,9 @@ summarize_tf <- function(..., op = NULL, eval = FALSE, verbose = TRUE) {
   op_args <- dots[!funs]
   funs <- dots[funs]
   op_call <- function(x) do.call(op, c(list(x), op_args))
-  funs <- do.call(c, funs)
+  # unname: names of tf operands (e.g. `sum(x, recursive = y)`) must not be
+  # matched to formals of c() (#322)
+  funs <- do.call(c, unname(funs))
   # setting interpolate = TRUE would return more useful results for tfd_irreg
   # - not done here for transparency reasons.
   m <- suppressWarnings(as.matrix(funs))

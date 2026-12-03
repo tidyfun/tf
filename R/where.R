@@ -186,11 +186,7 @@ tf_where_impl <- function(f, cond_quo, return, arg) {
       return(data.frame(begin = numeric(0), end = numeric(0)))
     }
     where_at <- map(where_at, range)
-    # unname: curve names like "deparse.level" must not be matched to formals
-    # of rbind() (#322); they become the row names below
-    ranges <- do.call(rbind, unname(where_at))
-    rownames(ranges) <- names(where_at)
-    where_at <- ranges |>
+    where_at <- bind_list(where_at) |>
       as.data.frame() |>
       setNames(c("begin", "end"))
     return(where_at)

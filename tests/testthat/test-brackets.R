@@ -111,9 +111,10 @@ test_that("x[i, j] with names matching rbind() formals (#322)", {
     expect_identical(dim(m), c(2L, 3L))
     expect_identical(rownames(m), names(y))
     expect_identical(colnames(m), c("1", "2", "3"))
-    evals <- tf_evaluate(f, arg = 1:3)
-    expect_equal(unname(m[1, ]), evals[[1]])
-    expect_equal(unname(m[2, ]), evals[[2]])
+    # same values as for the unnamed object
+    m_ref <- setNames(f, NULL)[, 1:3]
+    expect_null(rownames(m_ref))
+    expect_identical(unname(m), unname(m_ref))
   }
   expect_equal(
     unname(y[, 1:3]),
@@ -125,8 +126,10 @@ test_that("x[i, j] with names matching rbind() formals (#322)", {
   at <- mv[cbind(1:2, c(0, 0.5))]
   expect_identical(dim(at), c(2L, 2L))
   expect_identical(colnames(at), c("deparse.level", "make.row.names"))
-  expect_equal(
-    at[, "make.row.names"],
-    tf_component(mv, "make.row.names")[cbind(1:2, c(0, 0.5))]
-  )
+  mv_ref <- tfd_mv(setNames(tf_components(mv), c("u", "v")))
+  at_ref <- mv_ref[cbind(1:2, c(0, 0.5))]
+  expect_identical(colnames(at_ref), c("u", "v"))
+  expect_identical(unname(at), unname(at_ref))
+  expect_identical(at[, "deparse.level"], at_ref[, "u"])
+  expect_identical(at[, "make.row.names"], at_ref[, "v"])
 })

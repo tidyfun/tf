@@ -3,19 +3,30 @@
 ## Bug fixes
 
 * Curve, component and argument names that match formal arguments of
-  `rbind()`, `cbind()` or `data.frame()` (e.g. `"deparse.level"`,
-  `"make.row.names"`, `".size"`) no longer break or silently corrupt
-  `as.data.frame(unnest = TRUE)`, `x[i, j]`, `tf_where(return = "range")`,
-  `tf_combine()`, the `tfb_spline()` list and data frame methods, `tfb_mfpc()`
-  and `tf_mv` summaries and conversions (#322).
-* Evaluating `tfb` objects on an empty grid (`arg = numeric()`) via
-  `tf_evaluate()`, `x[, numeric()]` or `tf_2_df()` now returns empty
-  evaluations like for `tfd` instead of failing; `tf_evaluate()` on `tfb_fpc`
-  with per-curve `arg` lists no longer returns named evaluation vectors (#322).
+  `rbind()`, `cbind()`, `c()`, `rbind.data.frame()` or `vctrs::data_frame()`
+  (e.g. `"deparse.level"`, `"make.row.names"`, `"recursive"`, `".size"`) no
+  longer break or silently corrupt `as.data.frame(unnest = TRUE)`, `x[i, j]`,
+  `tf_where(return = "range")`, `tf_combine()`, `tf_integrate(definite =
+  FALSE)`, `sum()`, `max()` and the other `Summary` methods, the `tfb_spline()`
+  list and data frame methods, `tfb()` and `tfb_fpc()` from `tfd`,
+  `tfb_mfpc()`, and `tf_mv` summaries and conversions (#322).
+* `as.data.frame(unnest = TRUE)` now always has row names 1..N; for named
+  `tf` vectors these used to be derived from the names (`"a.1"`, `"a.2"`, ...)
+  (#322).
+* `tfb_spline(<list>, arg = <list>)` now takes curve names from `data` only (as
+  `tfd()` does), not from `arg`; curves with `NA` names are kept instead of
+  being dropped (#322).
+* Evaluating `tfb` objects on an empty grid, e.g. `tf_evaluate(x, numeric())`,
+  `x[, numeric()]` or `as.matrix(x, arg = numeric())`, now returns empty
+  evaluations as for `tfd` instead of failing, also for non-identity links
+  (e.g. `binomial()`) and for length-0 prototypes such as `tfb()` (#322).
+* `tf_evaluate()` on `tfb_fpc` no longer returns evaluation vectors named by
+  the grid values (for per-curve grids and for a single curve on a shared
+  grid) (#322).
 * `tfd()`, `tfd_mv()`, `tfb_spline()`, `tfb_fpc()` and `fpc_wsvd()` data frame
-  methods now abort informatively if distinct numeric ids have the same
-  character label (e.g. `1` and `1 + 1e-15`), instead of failing with a
-  cryptic error or silently merging the functions (#322).
+  methods now abort informatively for distinct ids that collapse to the same
+  character label (e.g. numeric `1` and `1 + 1e-15`), instead of failing with
+  a cryptic error or silently merging the functions (#322).
 
 # tf 0.5.1
 

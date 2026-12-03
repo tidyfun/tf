@@ -59,3 +59,22 @@ test_that("unique_id replaces empty strings after coercion", {
   expect_true(all(nzchar(ids)))
   expect_false(anyDuplicated(ids) > 0)
 })
+
+test_that("bind_list() is do.call(rbind/cbind) without formal matching (#322)", {
+  x <- list(1:2, 3:4, 5:6)
+  for (nms in list(NULL, c("a", "b", "c"), c("", "", ""), c("a", "", "a"))) {
+    names(x) <- nms
+    expect_identical(bind_list(x), do.call(rbind, x))
+    expect_identical(bind_list(x, "cbind"), do.call(cbind, x))
+  }
+  names(x) <- c("deparse.level", "deparse.level_", "c")
+  expect_identical(
+    bind_list(x),
+    matrix(1:6, nrow = 3, byrow = TRUE, dimnames = list(names(x), NULL))
+  )
+  expect_identical(
+    bind_list(x, "cbind"),
+    matrix(1:6, nrow = 2, dimnames = list(NULL, names(x)))
+  )
+  expect_null(bind_list(list()))
+})

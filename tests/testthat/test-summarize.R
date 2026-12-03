@@ -268,3 +268,37 @@ test_that("fivenum(na.rm = TRUE) on an all-NA vector returns NA entries", {
     c("min", "lower_hinge", "median", "upper_hinge", "max")
   )
 })
+
+test_that("Summary ops ignore names of tf operands (#322)", {
+  set.seed(322)
+  x <- tf_rgp(3, arg = 11L)
+  y <- tf_rgp(3, arg = 11L)
+  ref_sum <- sum(x, y)
+  expect_equal(
+    unname(tf_evaluations(ref_sum)),
+    list(unname(colSums(rbind(as.matrix(x), as.matrix(y)))))
+  )
+  expect_identical(sum(x, recursive = y), ref_sum)
+  expect_identical(sum(x, use.names = y), ref_sum)
+  expect_identical(sum(a = x, b = y), ref_sum)
+  expect_identical(max(a = x, b = y), max(x, y))
+  expect_identical(prod(x, deparse.level = y), prod(x, y))
+  # control arguments still work
+  x_na <- x
+  x_na[2] <- NA
+  expect_identical(sum(a = x_na, na.rm = TRUE), sum(x_na, na.rm = TRUE))
+  expect_identical(
+    tf_evaluations(sum(x_na, na.rm = TRUE)),
+    tf_evaluations(sum(x[c(1, 3)]))
+  )
+  # tf_mv
+  mv <- tfd_mv(list(u = x, v = y))
+  ref_mv <- sum(mv, mv)
+  expect_identical(tf_component(ref_mv, "v"), sum(y, y))
+  expect_identical(sum(mv, recursive = mv), ref_mv)
+  expect_identical(sum(a = mv, b = mv), ref_mv)
+  expect_identical(sum(mv, use.names = mv), ref_mv)
+  mv_na <- mv
+  suppressWarnings(mv_na[2] <- NA)
+  expect_identical(sum(a = mv_na, na.rm = TRUE), sum(mv_na, na.rm = TRUE))
+})

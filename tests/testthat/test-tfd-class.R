@@ -296,6 +296,12 @@ test_that("tfd.data.frame aborts on ids that collide as labels (#322)", {
   expect_match(msg, "distinct as labels", fixed = TRUE)
   expect_match(msg, "2 different id values collapse to the label \"1\"")
   expect_match(msg, "unambiguous ids")
+  expect_match(msg, "match(id, unique(id))", fixed = TRUE)
+  expect_match(
+    msg,
+    "Converting them with `as.character()` does not help",
+    fixed = TRUE
+  )
   # also when the colliding ids are not adjacent, and via tfd_mv()
   sums <- data.frame(id = c(0.1 + 0.2, 2, 0.3), arg = 0, value = 1:3)
   expect_error(tfd(sums), "label \"0.3\"")
@@ -329,7 +335,14 @@ test_that("assert_unambiguous_ids() checks labels, not values (#322)", {
   expect_silent(assert_unambiguous_ids(factor(c("b", "a", "b"))))
   expect_silent(assert_unambiguous_ids(c(1, NA, NA)))
   expect_silent(assert_unambiguous_ids(integer(0)))
+  expect_identical(assert_unambiguous_ids(c(3L, NA, 3L)), c(3L, NA, 3L))
+  expect_identical(assert_unambiguous_ids(c(TRUE, NA)), c(TRUE, NA))
   expect_error(assert_unambiguous_ids(c(1, 1 + 1e-15)), "label \"1\"")
+  expect_error(assert_unambiguous_ids(c(NA, 1, 1 + 1e-15, NA)), "label \"1\"")
+  # as.character() would merge the colliding ids silently, as the message says
+  noisy <- data.frame(id = c(1, 1 + 1e-15), arg = c(0, 1), value = 1:2)
+  noisy$id <- as.character(noisy$id)
+  expect_length(tfd(noisy), 1)
 })
 
 test_that("tfd.data.frame duplicate check has no false positives (#311)", {

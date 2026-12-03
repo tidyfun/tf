@@ -108,26 +108,33 @@ df_2_mat <- function(data, binning = FALSE, maxbins = 1000) {
 # factor() ("duplicated levels") or be silently merged into one function.
 # Abort instead of guessing which was meant (#322).
 assert_unambiguous_ids <- function(id, call = rlang::caller_env()) {
-  if (is.factor(id) || is.character(id)) {
+  # labels of these are injective
+  injective <- is.factor(id) ||
+    is.character(id) ||
+    (!is.object(id) && (is.integer(id) || is.logical(id)))
+  if (injective) {
     return(invisible(id))
   }
-  ids <- unique(id[!is.na(id)])
+  ids <- unique(id)
+  ids <- ids[!is.na(ids)]
   labels <- as.character(ids)
-  clash <- labels %in% labels[duplicated(labels)]
-  if (any(clash)) {
-    clashing <- unique(labels[clash])
-    cli::cli_abort(
-      c(
-        "Function ids must be distinct as labels.",
-        x = "{sum(clash)} different id values collapse to the
-          {cli::qty(length(clashing))}label{?s} {.val {clashing}} when
-          converted to character.",
-        i = "Supply unambiguous ids, e.g. rounded numbers, integers or strings."
-      ),
-      call = call
-    )
+  if (!anyDuplicated(labels)) {
+    return(invisible(id))
   }
-  invisible(id)
+  clash <- labels %in% labels[duplicated(labels)]
+  clashing <- unique(labels[clash])
+  cli::cli_abort(
+    c(
+      "Function ids must be distinct as labels.",
+      x = "{sum(clash)} different id values collapse to the
+        {cli::qty(length(clashing))}label{?s} {.val {clashing}} when
+        converted to character.",
+      i = "Supply unambiguous ids, e.g. rounded values or integer codes such
+        as {.code match(id, unique(id))}. Converting them with
+        {.fn as.character} does not help: it merges the colliding ids."
+    ),
+    call = call
+  )
 }
 
 #-------------------------------------------------------------------------------

@@ -380,3 +380,25 @@ test_that("MFPC with names matching rbind()/cbind() formals (#322)", {
     unname(as.matrix(tf_component(m_ref, 1)))
   )
 })
+
+test_that("demotion hands curve names to the scoring function (#322)", {
+  set.seed(322)
+  curve_names <- c("deparse.level", "b", "c", "d", "e")
+  for (nms in list(curve_names, NULL)) {
+    x <- tf_rgp(5)
+    names(x) <- nms
+    m <- tfb_mfpc(tfd_mv(list(u = x, v = 2 * x)), npc = 2)
+    uni <- attr(m, "mfpc")$uni[[1]]
+    orig <- uni$scoring_function %||% .fpc_wsvd_scores
+    seen <- "not called"
+    uni$scoring_function <- function(data, ...) {
+      seen <<- rownames(data)
+      orig(data, ...)
+    }
+    demoted <- new_tfb_fpc_demoted(tf_component(m, 1), uni)
+    expect_identical(seen, names(m))
+    expect_identical(names(demoted), names(m))
+    if (!is.null(nms)) expect_identical(seen, curve_names)
+    expect_length(demoted, 5)
+  }
+})
