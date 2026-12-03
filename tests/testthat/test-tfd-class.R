@@ -10,12 +10,12 @@ test_that("tfd.numeric works", {
   expect_function(attr(f, "evaluator"), args = c("x", "arg", "evaluations"))
   expect_identical(attr(f, "evaluator_name"), "tf_approx_linear")
 
-  # irregular data
+  # missing values: dropped with their arg, domain unchanged
   x[c(2, 4, 6)] <- NA
   f <- tfd(x)
-  expect_s3_class(f, "tfd_irreg")
+  expect_s3_class(f, "tfd_reg")
   expect_length(f, 1)
-  expect_identical(attr(f, "arg"), numeric())
+  expect_identical(attr(f, "arg"), list((1:100)[-c(2, 4, 6)]))
   expect_identical(attr(f, "domain"), c(1L, 100L))
   expect_function(attr(f, "evaluator"), args = c("x", "arg", "evaluations"))
   expect_identical(attr(f, "evaluator_name"), "tf_approx_linear")
@@ -455,9 +455,20 @@ test_that("tfd constructors handle missing values consistently (#314)", {
     tfd(data.frame(id = c(1, 1, 2, 2), arg = c(0, 1, 1, 0), value = 1:4)),
     c(0, 1)
   )
-  # matrices/vectors with missing values in partially observed rows stay
-  # irregular, as before
-  f <- tfd(matrix(c(1, 3, NA, NA, 2, 4), 2), arg = c(0, .5, 1))
+  # the same rule for all input formats: an arg that is NA in every function
+  # drops out of the shared grid ...
+  mat <- rbind(c(0, NA, 4), c(2, NA, 6))
+  df <- data.frame(id = rep(1:2, each = 3), arg = 0:2, value = c(t(mat)))
+  for (f in list(
+    tfd(mat, arg = 0:2),
+    tfd(df),
+    tfd(list(mat[1, ], mat[2, ]), arg = 0:2)
+  )) {
+    expect_reg(f, c(0, 2))
+  }
+  expect_reg(tfd(c(1, NA, 3)), c(1, 3))
+  # ... while missing values at different args give irregular data
+  f <- tfd(rbind(c(1, NA, 2), c(3, 4, NA)), arg = c(0, .5, 1))
   expect_s3_class(f, "tfd_irreg")
   expect_equal(tf_domain(f), c(0, 1))
 
@@ -517,7 +528,7 @@ test_that("tfd.list handles missing values like tfd.matrix (#314)", {
   )) {
     f <- suppressWarnings(tfd(data))
     m <- suppressWarnings(tfd(do.call(rbind, data)))
-    expect_s3_class(f, "tfd_irreg")
+    expect_identical(class(f), class(m))
     expect_equal(tf_arg(f), tf_arg(m), ignore_attr = TRUE)
     expect_equal(tf_evaluations(f), tf_evaluations(m), ignore_attr = TRUE)
   }
@@ -525,7 +536,7 @@ test_that("tfd.list handles missing values like tfd.matrix (#314)", {
     list(c(1, NA, 3), c(2, NA, 4)),
     arg = list(c(0, .5, 1), c(0, .5, 1))
   )
-  expect_equal(tf_arg(f), list(c(0, 1), c(0, 1)), ignore_attr = TRUE)
+  expect_equal(tf_arg(f), c(0, 1))
   # default domain includes args of missing values
   f <- tfd(list(c(1, 2, NA), c(1, NA, NA)), arg = 0:2)
   expect_equal(tf_domain(f), c(0, 2))
@@ -629,4 +640,64 @@ test_that("missing values from re-evaluation are handled centrally (#314)", {
   z <- suppressWarnings(tf_zoom(x, .3, .8))
   expect_true(is.na(z[1]))
   expect_no_error(validate_tf(z))
+})
+
+test_that("NA handling: regressions from review of #314", {
+  # concatenation must not merge different single-point grids
+  x <- tfd(data.frame(id = "a", arg = 0:1, value = c(2, NA)))
+  y <- tfd(data.frame(id = "b", arg = 0:1, value = c(NA, 3)))
+  for (xy in list(c(x, y), vctrs::vec_c(x, y))) {
+    m <- as.matrix(xy)
+    expect_equal(attr(m, "arg"), c(0, 1))
+    expect_equal(unname(m), rbind(c(2, NA), c(NA, 3)), ignore_attr = TRUE)
+  }
+
+  # tfd.tf: vectors of NA functions (unknown domain) and explicit domains
+  na_f <- suppressWarnings(tfd(NA_real_))
+  expect_no_error(validate_tf(suppressWarnings(tfd(na_f))))
+  expect_error(tfd(tfd(1:3), domain = c(3, 2, 1)), "domain")
+  expect_equal(tf_domain(tfd(tfd(1:3), domain = c(0, 4))), c(0, 4))
+  # warning must match the returned class
+  f <- tfd(rbind(1:3, 4:6), arg = 0:2, domain = c(0, 4))
+  expect_warning(
+    g <- tfd(f, arg = list(c(0, 1, 3), c(0, 2, 3))),
+    "irregular"
+  )
+  expect_s3_class(g, "tfd_irreg")
+
+  # objects from older versions storing NA evaluations in a tfd_reg
+  legacy <- tfd(rbind(1:3, 4:6, 7:9), arg = 0:2)
+  attr_bak <- attributes(legacy)
+  legacy <- unclass(legacy)
+  legacy[[1]] <- c(NA, 10, 20)
+  legacy[[2]] <- c(NA_real_, NA, NA)
+  attributes(legacy) <- attr_bak
+  expect_identical(is.na(legacy), c(FALSE, TRUE, FALSE))
+  g <- suppressWarnings(tfd(legacy, arg = c(0, 2)))
+  expect_equal(tf_evaluations(g)[[1]], 20)
+  expect_null(tf_evaluations(g)[[2]])
+  expect_no_error(validate_tf(suppressWarnings(tfd(legacy))))
+
+  # invalid inputs error in the constructor, not later
+  expect_error(tfd(list(NA_real_), arg = c(FALSE, TRUE)), "numeric")
+  expect_error(
+    tfd(data.frame(id = 1, arg = 0, value = 1)[0, ], domain = "bad"),
+    "domain"
+  )
+  p <- matrix(numeric(), 0, 2)
+  expect_no_error(validate_tf(tfd(list(p, p))))
+
+  # logical NA input gives NA functions
+  expect_length(suppressWarnings(tfd(NA)), 1)
+  f <- suppressWarnings(
+    tfd(list(
+      data.frame(arg = 0:1, value = NA),
+      data.frame(arg = 0:1, value = 1:2)
+    ))
+  )
+  expect_true(is.na(f[1]))
+  expect_equal(tf_arg(f), 0:1)
+
+  # plotting only NA functions errors informatively
+  expect_error(plot(na_f), "all functions")
 })

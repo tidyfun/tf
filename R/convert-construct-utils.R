@@ -16,6 +16,13 @@ tf_2_df <- function(tf, arg, interpolate = TRUE, ...) {
       ...
     ))
   }
+  if (!length(tf)) {
+    return(data.frame(
+      id = factor(character()),
+      arg = numeric(),
+      value = numeric()
+    ))
+  }
   if (missing(arg)) {
     arg <- tf_arg(tf)
   }

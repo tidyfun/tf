@@ -77,6 +77,9 @@ plot.tf <- function(
   type <- match.arg(type)
   assert_logical(points)
   assert_number(n_grid, na.ok = TRUE)
+  if (length(x) && all(is.na(x))) {
+    cli::cli_abort("Nothing to plot: all functions in {.arg x} are {.code NA}.")
+  }
   arg <- if (missing(y)) plotting_grid(x, n_grid) else y
   m <- if (is_tfd(x)) {
     as.matrix(x, arg = arg, interpolate = TRUE)

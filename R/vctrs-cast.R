@@ -1,7 +1,15 @@
 same_args <- function(x, to) {
   arg_x <- tf_arg(x)
   arg_to <- tf_arg(to)
+  if (length(arg_x) != length(arg_to)) {
+    return(FALSE)
+  }
   min_resolution <- c(get_resolution(arg_x), get_resolution(arg_to)) |> min()
+  if (!is.finite(min_resolution)) {
+    # grids with < 2 points have no resolution: compare them (almost) exactly,
+    # an infinite tolerance would match any two single-point grids
+    min_resolution <- sqrt(.Machine$double.eps)
+  }
   all.equal(
     tf_arg(to),
     tf_arg(x),
