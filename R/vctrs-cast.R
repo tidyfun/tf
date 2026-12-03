@@ -1,14 +1,23 @@
 same_args <- function(x, to) {
   arg_x <- tf_arg(x)
   arg_to <- tf_arg(to)
+  if (length(arg_x) != length(arg_to)) {
+    return(FALSE)
+  }
+  if (!length(arg_x)) {
+    return(TRUE)
+  }
   min_resolution <- c(get_resolution(arg_x), get_resolution(arg_to)) |> min()
-  all.equal(
-    tf_arg(to),
-    tf_arg(x),
-    check.attributes = FALSE,
-    tolerance = min_resolution
-  ) |>
-    isTRUE()
+  if (!is.finite(min_resolution)) {
+    # grids with < 2 points have no resolution: compare them up to floating
+    # point error, an infinite tolerance would match any single-point grids
+    min_resolution <- 100 *
+      .Machine$double.eps *
+      max(1, abs(c(arg_x, arg_to)))
+  }
+  # absolute differences: the resolution is on the scale of `arg` (a relative
+  # tolerance would match different grids far from 0)
+  max(abs(as.numeric(arg_x) - as.numeric(arg_to))) < min_resolution
 }
 
 #----------------- s3 generics for tfd casting -----------------#

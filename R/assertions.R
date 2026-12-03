@@ -163,9 +163,17 @@ validate_tf <- function(x) {
   # in the tfb constructors, or c(NA_real_, NA_real_) in the tfd constructors (matching
   # the S4 prototype); only require the structural shape (length-2 numeric) for prototypes.
   is_proto <- length(unclass(x)) == 0L
+  # vectors of NA functions without usable arg values (e.g. `tfd(NA)`) carry
+  # the same sentinel domain
+  all_na_sentinel <- !is_proto &&
+    all(map_lgl(unclass(x), is.null)) &&
+    is.numeric(domain) &&
+    length(domain) == 2L &&
+    all(is.na(domain))
   bad_domain <- !is.numeric(domain) ||
     length(domain) != 2L ||
     (!is_proto &&
+      !all_na_sentinel &&
       (anyNA(domain) ||
         any(!is.finite(domain)) ||
         domain[1] > domain[2] ||
@@ -223,7 +231,7 @@ validate_arg_vector <- function(arg, domain, where, check_unique = TRUE) {
   if (check_unique && anyDuplicated(arg)) {
     cli::cli_abort("{where}: {.field arg} contains duplicates.")
   }
-  if (min(arg) < domain[1] || max(arg) > domain[2]) {
+  if (!anyNA(domain) && (min(arg) < domain[1] || max(arg) > domain[2])) {
     cli::cli_abort(paste0(
       "{where}: {.field arg} values outside {.field domain} ",
       "[{domain[1]}, {domain[2]}]."

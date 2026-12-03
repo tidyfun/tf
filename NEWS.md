@@ -11,8 +11,45 @@
   aborts with an informative error naming the affected ids and `arg` values,
   telling exact duplicate rows apart from conflicting values, instead of a
   cryptic `purrr` index error from deep inside the constructor (#311).
-  For regular data this includes rows with missing values at a duplicated
-  `(id, arg)`, which previously could create corrupt `tfd_reg` objects.
+* `tfd()` constructors now handle missing values the same way (#314), which
+  fixes several cases that created corrupt `tfd_reg` objects or errored:
+  * missing evaluations are dropped together with their `arg`; entries without
+    any observed value become `NA` functions. Previously, `tfd.data.frame()`
+    could build a `tfd_reg` whose grid did not fit its values, e.g. with a
+    leading all-`NA` function on another grid or `NA`s at `arg`s that only
+    some functions have, and kept `NA`s inside `tfd_reg` objects.
+  * the result is a `tfd_reg` whenever all non-`NA` functions are observed on
+    the same grid, for every input format and regardless of row order. In
+    particular, matrices and vectors whose missing values all sit at the same
+    `arg`s now give a `tfd_reg` on the reduced grid instead of a `tfd_irreg`.
+  * `tfd.list()` no longer moves values to the wrong `arg` for vectors with
+    `NA`s and no `arg` (e.g. `list(c(1, NA, 3), c(4, NA, 6))` was stored on
+    `arg = 1:2`), and accepts `NA` entries and (`arg`, `value`) pairs without
+    observed values next to 2-column entries.
+  * the default domain is the range of all supplied `arg`s, including those of
+    missing values and `NA` functions; only observed `arg`s must lie inside an
+    explicit `domain`.
+  * all-`NA` input (incl. `tfd(NA)`) gives valid vectors of `NA` functions on
+    the supplied grid, and `tfd()` on such vectors works. Data frames without
+    any usable `id` or `arg` give the length-0 prototype. Non-numeric `arg`s
+    and invalid explicit domains (also in `tfd.tf()`, which used to replace
+    them by their range) now error in the constructor.
+  * `tfd.tf()` and `is.na()` handle objects from earlier versions that store
+    `NA` evaluations: these are dropped before re-evaluating on a new `arg`,
+    instead of being interpolated or turning the whole function into `NA`.
+  * `NA` rows that duplicate an observed `(id, arg)` in `tfd.data.frame()`
+    are dropped, as for irregular data, instead of being reported as
+    duplicates.
+* Round trips through long data frames keep `NA` functions (#314):
+  `as.data.frame(<tfd_irreg>, unnest = TRUE)` gives them a single row with
+  `arg` and `value` `NA`, and `tfd.data.frame()` keeps ids whose rows all have
+  missing `value`s or `arg`s as `NA` functions instead of dropping them.
+  Only rows with a missing `id` are dropped.
+* `c()`/`vec_c()` of `tfd_reg`s with different single-point grids (e.g. after
+  dropping missing values) no longer puts all values on the first grid.
+* `as.data.frame(<length-0 tf>, unnest = TRUE)` returns a 0-row data frame
+  instead of erroring; `plot()` of only `NA` functions errors informatively
+  (or draws an empty panel if `ylim` is given).
 * `tfd(list())` returns the length-0 prototype instead of erroring with
   "subscript out of bounds" (#296).
 * `tf_evaluate()` on `tfb` objects (and hence `f[i, j]`) no longer errors when

@@ -16,25 +16,29 @@ tf_2_df <- function(tf, arg, interpolate = TRUE, ...) {
       ...
     ))
   }
+  if (!length(tf)) {
+    return(data.frame(
+      id = factor(character()),
+      arg = numeric(),
+      value = numeric()
+    ))
+  }
   if (missing(arg)) {
     arg <- tf_arg(tf)
   }
   arg <- ensure_list(arg)
   assert_arg(arg, tf)
 
-  tmp <- do.call(
-    rbind,
-    args = tf[, arg, matrix = FALSE, interpolate = interpolate]
-  )
-  n_evals <- lengths(arg)
-  tmp$id <-
-    if (length(n_evals) == 1) {
-      rep(unique_id(names(tf)) %||% seq_along(tf), each = n_evals)
-    } else {
-      rep(unique_id(names(tf)) %||% seq_along(tf), times = n_evals)
-    }
+  evals <- tf[, arg, matrix = FALSE, interpolate = interpolate]
+  # NA functions without any arg to evaluate on (e.g. in irregular data) get
+  # one placeholder row (arg = NA, value = NA), so they are not lost and
+  # tfd.data.frame() turns them back into NA functions
+  empty <- map_int(evals, nrow) == 0
+  evals[empty] <- list(data.frame(arg = NA_real_, value = NA_real_))
+  tmp <- do.call(rbind, args = evals)
+  ids <- unique_id(names(tf)) %||% seq_along(tf)
   # factor id avoids reordering of rows in tfb_fpc constructor and elsewhere..
-  tmp$id <- factor(tmp$id, unique(tmp$id))
+  tmp$id <- factor(rep(ids, times = map_int(evals, nrow)), levels = unique(ids))
   tmp[, c("id", "arg", "value")]
 }
 
