@@ -321,11 +321,18 @@ test_that("empty / degenerate inputs error informatively", {
   expect_error(tfb_mfpc(tfd_mv(list())), "no components")
 })
 
-test_that("tfb_mfpc aborts informatively on completely missing curves", {
+test_that("tfb_mfpc keeps completely missing curves in place (#321)", {
   set.seed(21)
   g <- tfd_mv(list(x = tf_rgp(8), y = tf_rgp(8)))
   suppressWarnings(g[3] <- NA)
-  expect_error(tfb_mfpc(g, npc = 2), "completely missing")
+  m <- tfb_mfpc(g, npc = 2)
+  expect_true(is_tfb_mfpc(m))
+  expect_identical(unname(which(is.na(m))), 3L)
+  expect_equal(
+    unname(tf_mfpc_scores(m)[-3, ]),
+    unname(tf_mfpc_scores(tfb_mfpc(g[-3], npc = 2))),
+    tolerance = 1e-8
+  )
 })
 
 test_that("tfb_mfpc accepts raw list input with constructor arguments", {

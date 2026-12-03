@@ -145,10 +145,11 @@ new_tfb_spline <- function(
       )
     if (global && verbose) {
       cli::cli_inform(
-        "Using global smoothing parameter {.code sp = {round(fit$sp[1], 3)}} estimated on subsample of curves."
+        "Using global smoothing parameter {.code sp = {round(fit$sp[!is.na(fit$sp)][1], 3)}} estimated on subsample of curves."
       )
     }
   }
+  fit <- failed_fits(fit)
   if (!regular) {
     arg_u <- data_frame0(x = arg_u$x)
     spec_object$X <- PredictMat(
@@ -156,9 +157,9 @@ new_tfb_spline <- function(
       data = data_frame0(arg = arg_u$x)
     )
   }
-  if (isTRUE(min(fit$pve) < 0.5)) {
+  if (isTRUE(min(fit$pve, na.rm = TRUE) < 0.5)) {
     cli::cli_warn(c(
-      x = "Smooth fit captures less than half of input data variability for {sum(fit$pve < .5)} entries.",
+      x = "Smooth fit captures less than half of input data variability for {sum(fit$pve < .5, na.rm = TRUE)} entries.",
       i = "Consider increasing basis dimension {.arg k} (or decreasing penalization ({.arg sp}))."
     ))
     verbose <- TRUE
@@ -176,7 +177,7 @@ new_tfb_spline <- function(
   basis_constructor <- smooth_spec_wrapper(spec_object)
   # sp: from fit for global/set, -1 for local smoothing/given as -1, NA for unpen
   if (isTRUE(dots$sp != -1) || global) {
-    s_args$sp <- fit$sp[1] |> unname()
+    s_args$sp <- fit$sp[!is.na(fit$sp)][1] |> unname()
   } else if (penalized) {
     s_args$sp <- -1
   } else {
@@ -520,7 +521,8 @@ tfb_spline.tfd <- function(
     penalized = penalized,
     global = global,
     verbose = verbose,
-    ...
+    ...,
+    na_warn = FALSE
   )
 }
 
@@ -555,7 +557,8 @@ tfb_spline.tfb <- function(
       global = global,
       penalized = penalized,
       s_args,
-      verbose = verbose
+      verbose = verbose,
+      na_warn = FALSE
     )
   )
 }
@@ -603,20 +606,64 @@ tfb_spline.default <- function(
 }
 
 # fit a tfb_spline to the observed functions of a canonical object (see
-# R/canonicalize.R); empty input gives a length-0 prototype
-tfb_spline_from_canon <- function(canon, domain = NULL, ...) {
+# R/canonicalize.R) and put NA functions back in place; empty input gives a
+# length-0 prototype. `na_warn`: warn about NA functions created from raw
+# data (not for tf input, where they exist already).
+tfb_spline_from_canon <- function(canon, domain = NULL, ..., na_warn = TRUE) {
   if (!length(canon$entries)) {
     return(new_tfb_spline(numeric(0)))
   }
   is_na <- canon_is_na(canon)
-  if (all(is_na)) {
-    abort_no_observed("tfb_spline")
+  if (any(is_na) && na_warn) {
+    warn_na_entries_created(which(is_na))
   }
-  ret <- new_tfb_spline(
+  if (all(is_na)) {
+    return(tfb_spline_all_na(canon, domain = domain, ...))
+  }
+  fit <- new_tfb_spline(
     canon_long(canon),
     domain = domain %||% canon_domain(canon, "observed"),
     ...
   )
-  names(ret) <- canon_fit_names(canon)
-  ret
+  restore_na_entries(fit, is_na, canon$names)
+}
+
+# a vector of NA functions in a spline basis set up on the supplied grid (and
+# domain): aborts if no such basis can be set up.
+tfb_spline_all_na <- function(canon, domain = NULL, ...) {
+  domain <- domain %||% canon$domain %||% canon$supplied_range
+  grid <- canon$grid
+  dots <- list(...)
+  dots$verbose <- FALSE
+  basis <- NULL
+  if (!anyNA(domain) && length(grid) > 1) {
+    basis <- tryCatch(
+      suppressWarnings(suppressMessages(do.call(
+        new_tfb_spline,
+        c(
+          list(
+            data_frame0(
+              id = factor(rep("1", length(grid))),
+              arg = grid,
+              value = rep(0, length(grid))
+            ),
+            domain = domain
+          ),
+          dots
+        )
+      ))),
+      error = function(e) NULL
+    )
+  }
+  if (is.null(basis)) {
+    cli::cli_abort(
+      c(
+        "Can't compute a {.cls tfb_spline} representation: {.arg data} contains no observed values.",
+        i = "All functions in {.arg data} are {.code NA} and no spline basis can be set up from the supplied {.arg arg} and {.arg domain}."
+      ),
+      class = "tf_error_no_observed_values"
+    )
+  }
+  n <- length(canon$entries)
+  restore_na_entries(basis[0], rep(TRUE, n), canon$names, ref_tfb = basis)
 }

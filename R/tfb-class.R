@@ -16,6 +16,17 @@
 #' default). See **[tfb_fpc()]** for using an functional principal component
 #' representation with an orthonormal basis estimated from the data instead.
 #'
+#' **`NA` functions** (entries without any observed value, `NULL` entries of
+#' `tf` input) keep their position and are `NA` in the result: the basis is
+#' estimated from the other functions. Raw input (matrices, data frames,
+#' lists) that yields `NA` functions gives a `tf_na_entries_created` warning,
+#' like [tfd()]; converting a `tf` with `NA` entries does not. For input that
+#' consists only of `NA` functions, [tfb_spline()] returns `NA` functions in a
+#' spline basis set up on the supplied `arg` values (and aborts if it can't
+#' set one up), while [tfb_fpc()] aborts: FPCs can't be estimated without data.
+#' Failed spline fits of single functions become `NA` functions with a
+#' `tf_warning_fit_failed` warning.
+#'
 #' @param data a `matrix`, `data.frame` or `list` of suitable shape, or another
 #'   `tf`-object containing functional data.
 #' @param basis either "`spline`" (see [tfb_spline()], the default) or "`fpc`"

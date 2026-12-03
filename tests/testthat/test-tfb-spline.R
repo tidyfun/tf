@@ -205,19 +205,17 @@ test_that("unpenalized tfb_spline works", {
     as.matrix()
   expect_equal(actual, as.matrix(smoo), tolerance = 0.001)
 
-  expect_message(
-    try(
-      tfb_spline(smoo[1], family = Gamma(link = "log"), penalized = FALSE),
-      silent = TRUE
+  # failed fits are NA functions, with a classed warning (#321)
+  expect_warning(
+    failed <- tfb_spline(
+      smoo[1],
+      family = Gamma(link = "log"),
+      penalized = FALSE,
+      verbose = FALSE
     ),
-    "non-positive"
+    class = "tf_warning_fit_failed"
   )
-  expect_error(
-    suppressMessages(
-      tfb_spline(smoo[1], family = Gamma(link = "log"), penalized = FALSE)
-    ),
-    "Basis representation failed"
-  )
+  expect_true(is.na(failed))
 
   approx_penalized <- abs(rough - tfd(tfb(rough, k = 40, verbose = FALSE))) |>
     as.matrix() |>

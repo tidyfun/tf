@@ -101,6 +101,21 @@ tf_rebase.tfd.tfb_spline <- function(
   dots <- list(...)
   basis_args <- attr(basis_from, "basis_args")
   dots$penalized <- dots$penalized %||% !is.na(basis_args$sp)
+  # NA functions stay NA functions, at their positions (#321)
+  na_entries <- is.na(object)
+  names_out <- names(object)
+  if (all(na_entries)) {
+    ret <- restore_na_entries(
+      basis_from[0],
+      na_entries,
+      names_out,
+      ref_tfb = basis_from
+    )
+    attr(ret, "arg") <- arg
+    attr(ret, "basis_matrix") <- attr(basis_from, "basis")(arg)
+    return(ret)
+  }
+  object <- object[!na_entries]
 
   # Fit on object's NATIVE arg values, reusing basis_from's mgcv spec -- no
   # pre-interpolation (that would compound interpolation error on top of basis
@@ -131,7 +146,7 @@ tf_rebase.tfd.tfb_spline <- function(
   attr(fit, "basis_args") <- attr(basis_from, "basis_args")
   attr(fit, "basis_label") <- attr(basis_from, "basis_label")
   attr(fit, "family_label") <- attr(basis_from, "family_label")
-  fit
+  restore_na_entries(fit, na_entries, names_out)
 }
 
 #' @export
@@ -142,14 +157,26 @@ tf_rebase.tfd.tfb_fpc <- function(
   ...
 ) {
   assert_same_domains(object, basis_from)
-  data <- tf_interpolate(object, arg = arg) |> tf_2_df()
-  new_tfb_fpc(
+  # NA functions stay NA functions, at their positions (#321)
+  na_entries <- is.na(object)
+  names_out <- names(object)
+  if (all(na_entries)) {
+    return(restore_na_entries(
+      basis_from[0],
+      na_entries,
+      names_out,
+      ref_tfb = basis_from
+    ))
+  }
+  data <- tf_interpolate(object[!na_entries], arg = arg) |> tf_2_df()
+  fit <- new_tfb_fpc(
     data = data,
     basis_from = basis_from,
     domain = tf_domain(basis_from),
     arg = arg,
     ...
   )
+  restore_na_entries(fit, na_entries, names_out)
 }
 
 #-------------------------------------------------------------------------------

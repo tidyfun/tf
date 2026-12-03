@@ -33,12 +33,37 @@
   error for fewer than 2 functions or functions without variation around
   their mean (#319).
 
+* `NA` functions keep their position in all basis representations (#321):
+  `tfb_spline()`, `tfb_fpc()`, `tfb()`, `tfb_mv()`, `tf_rebase()` and
+  `vec_cast()` onto a `tfb` return `NA` entries where the input has `NA`
+  functions, and fit the basis on the other functions only (before, they were
+  dropped, imputed, replaced by the mean or aborted, depending on input type
+  and basis). Raw input yielding `NA` functions now warns with class
+  `tf_na_entries_created` like `tfd()`.
+* Input consisting only of `NA` functions gives `NA` functions in a spline
+  basis on the supplied grid for `tfb_spline()` (also for summaries like
+  `mean()`) and for `tf_rebase()` onto an existing basis; `tfb_fpc()` aborts
+  with class `tf_error_no_observed_values` (#321).
+* Spline fits that fail for single functions give `NA` functions with a
+  `tf_warning_fit_failed` warning instead of printed error messages (or an
+  error, for non-Gaussian families) (#321).
+* `tfb_mfpc()` fits on the curves observed in all components and returns curves
+  that are `NA` in any component as `NA` in all components, instead of
+  aborting; `tfb_mv()` keeps component-specific `NA` functions (#321).
+
 ## Bug fixes
 
 * `tfb_spline(penalized = FALSE)` returned wrong fits for long data with a
   common grid whose rows were not sorted by `arg` within each function (#319).
 * `tfb_fpc()` with a custom `method` attached the scores to the wrong ids when
   the ids were not in sorted order (#319).
+* `tf_fmean()`, `tf_fvar()`, `tf_fsd()`, `tf_crosscov()` and `tf_crosscor()`
+  integrate explicitly over the range of `arg`, so they no longer depend on
+  how re-gridding treats the domain; for `tfb` input with `arg` on a
+  sub-interval of the domain they work now instead of aborting (#319).
+* `tf_rebase()` of `tfb_mfpc` objects works for batches of new data that are
+  all `NA`, and demoting a `tfb_mfpc` with `NA` curves (e.g. by arithmetic)
+  no longer fails (#321).
 
 # tf 0.5.1
 

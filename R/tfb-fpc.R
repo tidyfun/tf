@@ -280,26 +280,14 @@ tfb_fpc.tf <- function(
 ) {
   # TODO: major computational shortcuts possible here for tfb-inputs:
   #   reduced rank, direct inner prods of basis functions etc...
-  na_curves <- which(is.na(data))
-  if (length(na_curves)) {
-    cli::cli_abort(c(
-      "Can't compute FPC representation: {.arg data} contains
-       {length(na_curves)} completely missing curve{?s}.",
-      x = "Affected indices: {.val {unname(na_curves)}}.",
-      i = "Drop them first, e.g. {.code data[!is.na(data)]}.
-       (Partially missing evaluations are handled by soft-impute SVD.)"
-    ))
-  }
   raw <- canon_split_tf(data, arg)
   canon <- tf_canonicalize(
     raw$arg,
     raw$data,
     domain = domain,
-    shared = raw$shared,
-    ids = raw$ids,
     cls = "tfb_fpc"
   )
-  tfb_fpc_from_canon(canon, method = method, ...)
+  tfb_fpc_from_canon(canon, method = method, ..., na_warn = FALSE)
 }
 
 #' @export
@@ -331,20 +319,24 @@ tfb_fpc.default <- function(
 }
 
 # fit a tfb_fpc to the observed functions of a canonical object (see
-# R/canonicalize.R); empty input gives a length-0 prototype
-tfb_fpc_from_canon <- function(canon, method = fpc_wsvd, ...) {
+# R/canonicalize.R) and put NA functions back in place; empty input gives a
+# length-0 prototype. `na_warn`: see tfb_spline_from_canon().
+tfb_fpc_from_canon <- function(canon, method = fpc_wsvd, ..., na_warn = TRUE) {
   if (!length(canon$entries)) {
     return(new_tfb_fpc(numeric(0)))
   }
-  if (all(canon_is_na(canon))) {
+  is_na <- canon_is_na(canon)
+  if (all(is_na)) {
     abort_no_observed("tfb_fpc")
   }
-  ret <- new_tfb_fpc(
+  if (any(is_na) && na_warn) {
+    warn_na_entries_created(which(is_na))
+  }
+  fit <- new_tfb_fpc(
     canon_long(canon),
     domain = canon$domain,
     method = method,
     ...
   )
-  names(ret) <- canon_fit_names(canon)
-  ret
+  restore_na_entries(fit, is_na, canon$names)
 }

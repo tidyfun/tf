@@ -148,9 +148,14 @@ canon_split_tf <- function(data, arg = NULL) {
   assert_arg(arg, data)
   evals <- data[, arg, matrix = FALSE, interpolate = TRUE]
   values <- map(evals, "value")
-  values[is.na(data)] <- list(NULL)
+  args <- map(evals, "arg")
+  na_entries <- is.na(data)
+  values[na_entries] <- list(NULL)
+  # NA functions keep the requested grid (it defines the grid of all-NA
+  # input, see tfb_spline_all_na())
+  args[na_entries] <- if (length(arg) == 1) arg else arg[na_entries]
   names(values) <- names(data)
-  list(arg = unname(map(evals, "arg")), data = values)
+  list(arg = unname(args), data = values)
 }
 
 # Canonical object -------------------------------------------------------------
@@ -447,14 +452,6 @@ canon_long <- function(canon) {
     arg = unlist(map(entries, "arg"), use.names = FALSE),
     value = unlist(map(entries, "value"), use.names = FALSE)
   )
-}
-
-# names of the fitted (non-NA) functions of a tfb
-canon_fit_names <- function(canon) {
-  if (is.null(canon$names)) {
-    return(NULL)
-  }
-  canon$names[!canon_is_na(canon)]
 }
 
 abort_no_observed <- function(cls, call = caller_env()) {

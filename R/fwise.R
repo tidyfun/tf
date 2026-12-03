@@ -148,14 +148,22 @@ tf_fmean <- function(x, arg = tf_arg(x)) {
   UseMethod("tf_fmean")
 }
 
+# integration limits for function-wise summaries: the range of `arg` (the
+# domain for NA functions without `arg`)
+fwise_limit <- function(arg, x, i) {
+  map_dbl(arg, \(a) if (length(a)) range(a)[i] else tf_domain(x)[i])
+}
+
 #' @export
 tf_fmean.default <- function(x, arg = tf_arg(x)) {
   assert_tf(x)
   assert_arg(arg = arg, x = x)
-  x_ <- tf_interpolate(x, arg = arg)
   arg <- ensure_list(arg)
-  len <- map_dbl(arg, \(x) max(x) - min(x))
-  tf_integrate(x_) / len
+  # integrate over the range of `arg` (re-gridding keeps the domain of `x`)
+  lower <- fwise_limit(arg, x, 1)
+  upper <- fwise_limit(arg, x, 2)
+  x_ <- tfd(x, arg = arg)
+  tf_integrate(x_, lower = lower, upper = upper) / (upper - lower)
 }
 
 #' @export
@@ -176,11 +184,13 @@ tf_fvar.default <- function(x, arg = tf_arg(x)) {
   assert_tf(x)
   assert_arg(arg = arg, x = x)
   arg <- ensure_list(arg)
-  len <- map_dbl(arg, \(x) max(x) - min(x))
+  # integrate over the range of `arg` (re-gridding keeps the domain of `x`)
+  lower <- fwise_limit(arg, x, 1)
+  upper <- fwise_limit(arg, x, 2)
   x_ <- tfd(x, arg = arg) # cast to tfd to avoid repeatedly casting back to tfb
-  x_mean <- tf_interpolate(x, arg = arg) |> tf_fmean()
+  x_mean <- tf_fmean(x_, arg = arg)
   x_c <- x_ - x_mean
-  tf_integrate(x_c^2) / len
+  tf_integrate(x_c^2, lower = lower, upper = upper) / (upper - lower)
 }
 
 #' @export
@@ -260,16 +270,18 @@ tf_crosscov.default <- function(x, y, arg = tf_arg(x)) {
   assert_arg(arg = arg, x = x)
   assert_true(identical(tf_domain(x), tf_domain(y)))
   arg <- ensure_list(arg)
-  len <- map_dbl(arg, \(x) max(x) - min(x))
+  # integrate over the range of `arg` (re-gridding keeps the domain of `x`)
+  lower <- fwise_limit(arg, x, 1)
+  upper <- fwise_limit(arg, x, 2)
   # set up common args &
   # cast to tfd to avoid repeatedly casting back to tfb
   x_ <- tfd(x, arg = arg)
   y_ <- tfd(y, arg = arg)
-  x_mean <- tf_interpolate(x, arg = arg) |> tf_fmean()
-  y_mean <- tf_interpolate(y, arg = arg) |> tf_fmean()
+  x_mean <- tf_fmean(x_, arg = arg)
+  y_mean <- tf_fmean(y_, arg = arg)
   x_c <- x_ - x_mean
   y_c <- y_ - y_mean
-  tf_integrate(x_c * y_c) / len
+  tf_integrate(x_c * y_c, lower = lower, upper = upper) / (upper - lower)
 }
 
 #' @export
