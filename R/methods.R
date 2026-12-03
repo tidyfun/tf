@@ -257,13 +257,19 @@ rev.tf_mv <- rev.tf
 #' @rdname tfmethods
 #' @export
 is.na.tf <- function(x) {
-  map_lgl(unclass(x), \(x) is.null(x) || is.na(x)[1])
+  # NA functions are stored as NULL; objects from older versions may also
+  # store NA evaluations, so check all values only if the first one is NA
+  map_lgl(unclass(x), \(x) is.null(x) || (is.na(x[1]) && allMissing(x)))
 }
 
 #' @rdname tfmethods
 #' @export
 is.na.tfd_irreg <- function(x) {
-  map_lgl(unclass(x), \(x) is.null(x) || is.null(x$value) || is.na(x$value[1]))
+  map_lgl(unclass(x), \(x) {
+    is.null(x) ||
+      is.null(x$value) ||
+      (is.na(x$value[1]) && allMissing(x$value))
+  })
 }
 
 #-------------------------------------------------------------------------------
