@@ -59,7 +59,9 @@ canon_split_df <- function(data, id = 1, arg = 2, value = 3) {
   # all-NA columns may be logical:
   if (is.logical(args)) args <- as.numeric(args)
   values <- as.numeric(values)
-  # raw ids are seen here first (before conversion to labels)
+  # raw ids are seen here first (before conversion to labels): they become
+  # names, so they must be distinct as labels (#322)
+  assert_unambiguous_ids(ids, call = rlang::caller_env())
   unique_ids <- unique(ids)
   key <- factor(match(ids, unique_ids), levels = seq_along(unique_ids))
   datalist <- split(values, key)
@@ -105,6 +107,14 @@ canon_split_list <- function(data, arg = NULL) {
       }
     }
     return(list(arg = arg, data = data))
+  }
+  # matrices of functions (rows) on a common grid `arg`: stack their rows, as
+  # rbind() does (their row names are the names, not the list names)
+  rows <- map_lgl(data[!na_entries], \(x) {
+    is.matrix(x) && is.numeric(x) && ncol(x) == length(arg)
+  })
+  if (is.numeric(arg) && !is.list(arg) && all(rows) && !any(na_entries)) {
+    return(canon_split_matrix(bind_list(unname(data)), arg))
   }
   two_col <- map_lgl(data[!na_entries], \(x) {
     d <- dim(x)

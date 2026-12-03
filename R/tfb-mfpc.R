@@ -193,7 +193,7 @@ mfpc_fit <- function(
   # 3. joint eigen-analysis of the weighted, stacked univariate scores
   scores_uni <- map(specs, "scores") # each n x M_j
   m_j <- map_int(scores_uni, ncol)
-  xi <- do.call(cbind, scores_uni) # n x M_+
+  xi <- bind_list(scores_uni, "cbind") # n x M_+
   sqrt_w_cols <- rep(sqrt(w), m_j)
   xi_w <- sweep(xi, 2, sqrt_w_cols, `*`)
   # Happ & Greven combine the *uncentered* univariate scores: they are
@@ -473,7 +473,7 @@ new_tfb_fpc_demoted <- function(component, uni) {
   na_entries <- map_lgl(unclass(component), is.null)
   # reconstruct evaluations on the univariate grid from the joint basis.
   joint_bm <- attr(component, "basis_matrix") # n_arg x (1 + M)
-  coefs_old <- do.call(rbind, unclass(component)[!na_entries]) # n x (1 + M)
+  coefs_old <- bind_list(unclass(component)[!na_entries]) # n x (1 + M)
   scores <- if (any(!na_entries)) {
     data_matrix <- coefs_old %*% t(joint_bm) # n x n_arg
     quad_w <- trapezoid_weights(arg)
@@ -594,7 +594,7 @@ mfpc_rescore <- function(newdata, mfpc_obj, arg = NULL) {
     quad_w <- trapezoid_weights(u$arg)
     as.matrix(u$scoring_function(mat, u$efunctions, u$mu, quad_w))
   })
-  xi_new <- do.call(cbind, xi_new)
+  xi_new <- bind_list(xi_new, "cbind")
   sqrt_w_cols <- rep(sqrt(spec$weights), spec$block_sizes)
   xi_w <- sweep(xi_new, 2, sqrt_w_cols, `*`)
   scores_new <- xi_w %*% spec$loadings # n_new x M
@@ -642,7 +642,7 @@ tf_mfpc_scores <- function(x) {
     # NA entries (NULL coefs) get an NA score row so rows stay curve-aligned
     if (is.null(co)) rep(NA_real_, npc) else co[-1L]
   })
-  scores <- do.call(rbind, rows) %||%
+  scores <- bind_list(rows) %||%
     matrix(numeric(0), nrow = 0, ncol = npc)
   rownames(scores) <- names(x)
   colnames(scores) <- paste0("mfpc", seq_len(ncol(scores)))

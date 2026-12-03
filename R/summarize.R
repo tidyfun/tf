@@ -1,7 +1,13 @@
 # used for Summary group generics and stats-methods...
 # op has to be a string!
 summarize_tf <- function(..., op = NULL, eval = FALSE, verbose = TRUE) {
-  dots <- list(...)
+  summarize_tf_list(list(...), op = op, eval = eval, verbose = verbose)
+}
+
+# worker of summarize_tf(), taking the operands as a list `dots`: tf elements
+# are the operands (whatever their names, so that e.g. `sum(x, verbose = y)`
+# can't match a formal (#322)), all other elements are forwarded to `op`.
+summarize_tf_list <- function(dots, op = NULL, eval = FALSE, verbose = TRUE) {
   # only univariate tf vectors flow through this scalar-evaluations summary
   # path; tf_mv inputs have their own .tf_mv group-generic in R/ops-mv.R and
   # must not be silently absorbed into the as.matrix() + apply() reduction
@@ -10,7 +16,9 @@ summarize_tf <- function(..., op = NULL, eval = FALSE, verbose = TRUE) {
   op_args <- dots[!funs]
   funs <- dots[funs]
   op_call <- function(x) do.call(op, c(list(x), op_args))
-  funs <- do.call(c, funs)
+  # unname: names of tf operands (e.g. `sum(x, recursive = y)`) must not be
+  # matched to formals of c() (#322)
+  funs <- do.call(c, unname(funs))
   # setting interpolate = TRUE would return more useful results for tfd_irreg
   # - not done here for transparency reasons.
   m <- suppressWarnings(as.matrix(funs))
@@ -312,10 +320,30 @@ Summary.tf <- function(...) {
     cli::cli_abort("{(.Generic)} not defined for {.cls tf} objects.")
   }
   # min, max, range have dedicated methods that accept a depth argument
-  if (.Generic %in% c("min", "max", "range")) {
-    return(do.call(.Generic, list(...)))
-  }
-  summarize_tf(..., op = .Generic, eval = is_tfd(list(...)[[1]]))
+  switch(
+    .Generic,
+    min = return(min.tf(...)),
+    max = return(max.tf(...)),
+    range = return(range.tf(...))
+  )
+  dots <- split_verbose(list(...))
+  summarize_tf_list(
+    dots$operands,
+    op = .Generic,
+    eval = is_tfd(..1),
+    verbose = dots$verbose
+  )
+}
+
+# Split a non-tf element named `verbose` (a control argument of
+# summarize_tf()) off the operands of a summary method; tf elements are
+# operands whatever their name (#322).
+split_verbose <- function(dots) {
+  is_verbose <- names2(dots) == "verbose" & !map_lgl(dots, is_tf)
+  list(
+    operands = dots[!is_verbose],
+    verbose = if (any(is_verbose)) dots[[which(is_verbose)[1]]] else TRUE
+  )
 }
 
 # Single dispatcher for the four cum* Math-group operations across tfd / tfb.

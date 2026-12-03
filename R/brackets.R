@@ -180,7 +180,7 @@ tf_bracket_j <- function(grid, matrix) {
 
   if (matrix) {
     j <- unlist(j, use.names = FALSE)
-    ret <- do.call(rbind, evals) %||%
+    ret <- bind_list(evals) %||%
       matrix(numeric(0), nrow = 0, ncol = length(j))
     colnames(ret) <- j
     rownames(ret) <- names(x)

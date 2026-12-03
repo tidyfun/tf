@@ -670,11 +670,13 @@ tf_order.tf_mv <- function(f, by = "norm", ...) {
 #' @name tf_minmax
 min.tf <- function(..., na.rm = FALSE, depth = NULL) {
   if (is.null(depth)) {
-    return(summarize_tf(
-      ...,
-      na.rm = na.rm,
+    # operands as a list: their names can't match formals (#322)
+    dots <- split_verbose(list(...))
+    return(summarize_tf_list(
+      c(dots$operands, list(na.rm = na.rm)),
       op = "min",
-      eval = is_tfd(list(...)[[1]])
+      eval = is_tfd(..1),
+      verbose = dots$verbose
     ))
   }
   x <- vctrs::vec_c(...)
@@ -685,11 +687,13 @@ min.tf <- function(..., na.rm = FALSE, depth = NULL) {
 #' @export
 max.tf <- function(..., na.rm = FALSE, depth = NULL) {
   if (is.null(depth)) {
-    return(summarize_tf(
-      ...,
-      na.rm = na.rm,
+    # operands as a list: their names can't match formals (#322)
+    dots <- split_verbose(list(...))
+    return(summarize_tf_list(
+      c(dots$operands, list(na.rm = na.rm)),
       op = "max",
-      eval = is_tfd(list(...)[[1]])
+      eval = is_tfd(..1),
+      verbose = dots$verbose
     ))
   }
   x <- vctrs::vec_c(...)

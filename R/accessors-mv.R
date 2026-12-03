@@ -231,7 +231,9 @@ assemble_mv_evals <- function(comp_evals, grids, comp_names, n) {
       if (is.null(v) || length(v) != length(g)) rep(NA_real_, length(g)) else v
     })
     names(cols) <- comp_names
-    do.call(data_frame0, c(list(arg = g), cols))
+    # `!!!`, not do.call(): component names must not be matched to formals
+    # of data_frame() (.size, ...) (#322)
+    data_frame0(arg = g, !!!cols)
   })
 }
 
@@ -303,7 +305,7 @@ tf_count.tf_mv <- function(f) {
     )
   }
   counts <- map(comps, tf_count)
-  mat <- do.call(cbind, counts)
+  mat <- bind_list(counts, "cbind")
   colnames(mat) <- attr(f, "comp_names")
   mat
 }

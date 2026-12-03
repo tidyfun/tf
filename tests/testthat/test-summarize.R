@@ -268,3 +268,175 @@ test_that("fivenum(na.rm = TRUE) on an all-NA vector returns NA entries", {
     c("min", "lower_hinge", "median", "upper_hinge", "max")
   )
 })
+
+test_that("Summary ops ignore names of tf operands (#322)", {
+  set.seed(322)
+  x <- tf_rgp(3, arg = 11L)
+  y <- tf_rgp(3, arg = 11L)
+  ref_sum <- sum(x, y)
+  expect_equal(
+    unname(tf_evaluations(ref_sum)),
+    list(unname(colSums(rbind(as.matrix(x), as.matrix(y)))))
+  )
+  expect_identical(sum(x, recursive = y), ref_sum)
+  expect_identical(sum(x, use.names = y), ref_sum)
+  expect_identical(sum(a = x, b = y), ref_sum)
+  expect_identical(max(a = x, b = y), max(x, y))
+  expect_identical(prod(x, deparse.level = y), prod(x, y))
+  # control arguments still work
+  x_na <- x
+  x_na[2] <- NA
+  expect_identical(sum(a = x_na, na.rm = TRUE), sum(x_na, na.rm = TRUE))
+  expect_identical(
+    tf_evaluations(sum(x_na, na.rm = TRUE)),
+    tf_evaluations(sum(x[c(1, 3)]))
+  )
+  # tf_mv
+  mv <- tfd_mv(list(u = x, v = y))
+  ref_mv <- sum(mv, mv)
+  expect_identical(tf_component(ref_mv, "v"), sum(y, y))
+  expect_identical(sum(mv, recursive = mv), ref_mv)
+  expect_identical(sum(a = mv, b = mv), ref_mv)
+  expect_identical(sum(mv, use.names = mv), ref_mv)
+  mv_na <- mv
+  suppressWarnings(mv_na[2] <- NA)
+  expect_identical(sum(a = mv_na, na.rm = TRUE), sum(mv_na, na.rm = TRUE))
+  for (comp in c("u", "v")) {
+    expect_equal(
+      tf_evaluations(tf_component(sum(a = mv_na, na.rm = TRUE), comp)),
+      tf_evaluations(tf_component(sum(mv[c(1, 3)]), comp))
+    )
+  }
+})
+
+test_that("tf operands named like formals of internal helpers (#322)", {
+  y <- tfd(rbind(1:6, 7:12))
+  yb <- tfb(y, k = 4, penalized = FALSE, verbose = FALSE)
+  operand_names <- c(
+    "verbose",
+    "op",
+    "eval",
+    ".ptype",
+    ".name_repair",
+    "recursive",
+    "use.names",
+    "deparse.level"
+  )
+  for (nm in operand_names) {
+    named <- setNames(list(y, y), c("", nm))
+    # sum(y, y) = 2 * (1:6 + 7:12); before #322 e.g. sum(y, verbose = y)
+    # silently returned sum(y)
+    expect_equal(
+      unname(tf_evaluations(do.call(sum, named))),
+      list(c(16, 20, 24, 28, 32, 36)),
+      info = nm
+    )
+    named_b <- setNames(list(yb, yb), c("", nm))
+    expect_equal(
+      unname(tf_evaluations(do.call(sum, named_b))),
+      list(c(16, 20, 24, 28, 32, 36)),
+      tolerance = 1e-8,
+      info = nm
+    )
+    # pointwise min / range
+    lower <- setNames(list(y, y - 10), c("", nm))
+    upper <- setNames(list(y, y + 10), c("", nm))
+    expect_equal(
+      unname(tf_evaluations(do.call(min, lower))),
+      list(-9:-4 + 0),
+      info = nm
+    )
+    expect_equal(
+      unname(tf_evaluations(do.call(range, upper))),
+      list(1:6 + 0, 17:22 + 0),
+      info = nm
+    )
+  }
+})
+
+test_that("pointwise summaries of crossing curves with named operands (#322)", {
+  x <- tfd(c(0, 0, 6, 0, 0, 0))
+  y <- tfd(rep(2, 6))
+  expected <- list(
+    sum = list(c(2, 2, 8, 2, 2, 2)),
+    prod = list(c(0, 0, 12, 0, 0, 0)),
+    min = list(c(0, 0, 2, 0, 0, 0)),
+    max = list(c(2, 2, 6, 2, 2, 2)),
+    range = list(c(0, 0, 2, 0, 0, 0), c(2, 2, 6, 2, 2, 2))
+  )
+  operand_names <- c(
+    "",
+    "verbose",
+    "op",
+    "eval",
+    "recursive",
+    "use.names",
+    "deparse.level",
+    ".ptype",
+    ".name_repair"
+  )
+  for (op in names(expected)) {
+    for (nm in operand_names) {
+      res <- do.call(op, setNames(list(x, y), c("", nm)))
+      expect_s3_class(res, "tfd_reg")
+      expect_null(names(res))
+      expect_length(res, length(expected[[op]]))
+      expect_equal(tf_arg(res), 1:6)
+      expect_equal(
+        unname(tf_evaluations(res)),
+        expected[[op]],
+        info = paste(op, nm)
+      )
+    }
+  }
+  # control arguments keep their meaning
+  x_na <- c(x, NA)
+  expect_equal(
+    tf_evaluations(sum(x_na, y, na.rm = TRUE)),
+    list(c(2, 2, 8, 2, 2, 2))
+  )
+  irreg <- tfd(list(c(1, 2, 3), c(4, 5)), arg = list(1:3, c(1, 3)))
+  expect_warning(sum(irreg), "irregular")
+  expect_no_warning(res <- sum(irreg, verbose = FALSE))
+  expect_equal(tf_evaluations(res), list(c(5, 8)))
+  expect_identical(tf_arg(res), list(c(1, 3)))
+})
+
+test_that("depth-based min / max / range are unchanged by #322", {
+  x <- tfd(c(0, 0, 6, 0, 0, 0))
+  y <- tfd(rep(2, 6))
+  # MHI-based range returns observed curves, the pointwise one does not
+  expect_equal(
+    tf_evaluations(range(x, y, depth = "MHI")),
+    list(c(0, 0, 6, 0, 0, 0), c(2, 2, 2, 2, 2, 2))
+  )
+  expect_equal(
+    tf_evaluations(range(x, y)),
+    list(c(0, 0, 2, 0, 0, 0), c(2, 2, 6, 2, 2, 2))
+  )
+  # outer names reach the depth function, as before
+  d <- function(z) match(names(z), c("second", "first"))
+  res <- min(first = x, second = y, depth = d)
+  expect_length(res, 1)
+  expect_equal(tf_evaluations(res), list(c(2, 2, 2, 2, 2, 2)))
+  # vec_c() control arguments still apply on the depth path
+  res <- max(x, depth = "MHI", .ptype = y)
+  expect_length(res, 1)
+  expect_equal(tf_evaluations(res), list(c(0, 0, 6, 0, 0, 0)))
+  expect_s3_class(max(x, depth = "MHI"), "tfd_reg")
+  expect_s3_class(max(x, depth = "MHI", .ptype = as.tfd_irreg(x)), "tfd_irreg")
+})
+
+test_that("pointwise summaries don't evaluate language operands (#322)", {
+  # a quoted call is forwarded to the pointwise `sum()` and evaluated there,
+  # once per arg value (as before #322), not once up front
+  set.seed(322)
+  draws <- as.numeric(replicate(6, sample.int(1e6, 1)))
+  set.seed(322)
+  res <- sum(tfd(rep(0, 6)), quote(sample.int(1e6, 1)))
+  expect_equal(tf_evaluations(res), list(draws))
+  expect_gt(length(unique(draws)), 1)
+  # error calls don't carry deparsed tf objects
+  err <- tryCatch(sum(tfd(rep(0, 6)), "a"), error = identity)
+  expect_lt(nchar(paste(deparse(conditionCall(err)), collapse = "")), 50)
+})

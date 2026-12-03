@@ -42,7 +42,9 @@ tf_2_df <- function(tf, arg, interpolate = TRUE, na_rows = FALSE, ...) {
     empty <- map_int(evals, nrow) == 0 & is.na(tf)
     evals[empty] <- list(data.frame(arg = NA_real_, value = NA_real_))
   }
-  tmp <- do.call(rbind, args = evals)
+  # unname: curve names like "make.row.names" must not be matched to formals
+  # of rbind() (#322); ids are taken from names(tf) below
+  tmp <- do.call(rbind, unname(evals))
   ids <- unique_id(names(tf)) %||% seq_along(tf)
   id <- rep(ids, times = map_int(evals, nrow))
   # factor id avoids reordering of rows in tfb_fpc constructor and elsewhere..
@@ -63,6 +65,7 @@ df_2_mat <- function(data, binning = FALSE, maxbins = 1000) {
     nobs <- nlevels(data$id)
     newid <- as.numeric(data$id)
   } else {
+    assert_unambiguous_ids(data$id, call = rlang::caller_env())
     nobs <- vec_unique_count(data$id)
     newid <- as.numeric(as.factor(data$id))
   }
@@ -98,6 +101,42 @@ df_2_mat <- function(data, binning = FALSE, maxbins = 1000) {
 }
 
 #-------------------------------------------------------------------------------
+
+# Function ids become factor levels / names via as.character(). Ids that are
+# distinct as values but identical as labels (numeric ids differing only by
+# float noise, e.g. 1 and 1 + 1e-15, or 0.1 + 0.2 and 0.3) would either crash
+# factor() ("duplicated levels") or be silently merged into one function.
+# Abort instead of guessing which was meant (#322).
+assert_unambiguous_ids <- function(id, call = rlang::caller_env()) {
+  # labels of these are injective
+  injective <- is.factor(id) ||
+    is.character(id) ||
+    (!is.object(id) && (is.integer(id) || is.logical(id)))
+  if (injective) {
+    return(invisible(id))
+  }
+  ids <- unique(id)
+  ids <- ids[!is.na(ids)]
+  labels <- as.character(ids)
+  if (!anyDuplicated(labels)) {
+    return(invisible(id))
+  }
+  clash <- labels %in% labels[duplicated(labels)]
+  clashing <- unique(labels[clash])
+  cli::cli_abort(
+    c(
+      "Function ids must be distinct as labels.",
+      x = "{sum(clash)} different id values collapse to the
+        {cli::qty(length(clashing))}label{?s} {.val {clashing}} when
+        converted to character.",
+      i = "Supply unambiguous ids, e.g. rounded values or integer codes such
+        as {.code match(id, unique(id))}. Converting them with
+        {.fn as.character} does not help: it merges the colliding ids."
+    ),
+    call = call
+  )
+}
+
 
 tf_2_fd <- function(x, ..., nbasis = NULL, lambda = 0) {
   rlang::check_installed("fda")

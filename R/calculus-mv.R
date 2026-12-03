@@ -78,7 +78,7 @@ tf_integrate.tf_mv <- function(f, arg, lower, upper, definite = TRUE, ...) {
     do.call(tf_integrate, call_args)
   })
   if (is.numeric(results[[1]])) {
-    mat <- do.call(cbind, results)
+    mat <- bind_list(results, "cbind")
     colnames(mat) <- cn
     return(mat)
   }

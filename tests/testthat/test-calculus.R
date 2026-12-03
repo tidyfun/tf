@@ -260,3 +260,24 @@ test_that("tf_derive.tfd keeps the exact grid for non-round-tripping endpoints (
   expect_equal(as.numeric(df[1, pi]), cos(pi), tolerance = 1e-3)
   expect_s3_class(tf_derive(f, order = 2), "tfd")
 })
+
+test_that("indefinite integrals of irregular tfd named like rbind() formals (#322)", {
+  args <- list(c(0, 0.5, 1), c(0, 0.25, 1))
+  f <- tfd(args, arg = args) # f(t) = t
+  nms <- c("deparse.level", "make.row.names")
+  named <- setNames(f, nms)
+  int_named <- tf_integrate(named, definite = FALSE)
+  int_ref <- tf_integrate(f, definite = FALSE)
+  expect_named(int_named, nms)
+  expect_identical(tf_domain(int_named), c(0, 1))
+  expect_identical(tf_domain(int_named), tf_domain(int_ref))
+  expect_equal(tf_arg(int_named), setNames(args, nms))
+  expect_equal(
+    tf_evaluations(int_named),
+    list(deparse.level = c(0, 0.125, 0.5), make.row.names = c(0, 0.03125, 0.5))
+  )
+  expect_equal(
+    unname(tf_evaluations(int_named)),
+    unname(tf_evaluations(int_ref))
+  )
+})

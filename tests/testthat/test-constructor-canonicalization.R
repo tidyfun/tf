@@ -1771,3 +1771,56 @@ test_that("integer args of long data stay integer", {
   d <- data.frame(id = rep(1:2, each = 4), arg = rep(0:3, 2), value = 1:8 + 0)
   expect_identical(tf_arg(tfd(d)), 0:3)
 })
+
+test_that("names matching formals of binding functions are plain names (#322)", {
+  nms <- c(
+    "deparse.level",
+    "make.row.names",
+    "recursive",
+    ".size",
+    "stringsAsFactors"
+  )
+  plain <- letters[1:5]
+  arg <- seq(0, 1, length.out = 11)
+  m <- t(vapply(1:5, \(i) sin(i * pi * arg) + i * arg, numeric(11)))
+  lst <- map(1:5, \(i) m[i, i:11])
+  lst_arg <- map(1:5, \(i) arg[i:11])
+  inputs <- function(ids) {
+    list(
+      matrix = list(data = `rownames<-`(m, ids), arg = arg),
+      list = list(data = setNames(map(1:5, \(i) m[i, ]), ids), arg = arg),
+      list_irreg = list(data = setNames(lst, ids), arg = lst_arg),
+      long_df = list(
+        data = data.frame(
+          id = rep(ids, each = 11),
+          arg = rep(arg, 5),
+          value = as.vector(t(m))
+        )
+      )
+    )
+  }
+  fitters <- list(
+    tfd = \(d, a) tfd(d, arg = a),
+    tfb_spline = \(d, a) tfb_spline(d, arg = a, k = 6, verbose = FALSE),
+    tfb_fpc = \(d, a) tfb_fpc(d, arg = a)
+  )
+  odd <- inputs(nms)
+  ref <- inputs(plain)
+  for (fam in names(fitters)) {
+    for (type in names(odd)) {
+      if (fam == "tfb_fpc" && type == "list_irreg") next
+      info <- paste(fam, type)
+      f <- fitters[[fam]]
+      # (long data: `arg` is a column selector, use the default)
+      a <- odd[[type]]$arg %||% 2
+      x <- f(odd[[type]]$data, a)
+      x_ref <- f(ref[[type]]$data, a)
+      expect_named(x, nms, info = info)
+      expect_equal(
+        unname(tf_evaluations(x)),
+        unname(tf_evaluations(x_ref)),
+        info = info
+      )
+    }
+  }
+})

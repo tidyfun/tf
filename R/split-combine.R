@@ -87,7 +87,9 @@ tf_split <- function(x, splits, include = c("both", "left", "right")) {
 #'   points(x1, col = "blue", pch = "x")
 #'   points(x2, col = "red", pch = "o")
 tf_combine <- function(..., strict = FALSE) {
-  tfs <- list(...)
+  # argument names are not used; unname so that they can't be matched to
+  # formals of the do.call(rbind/cbind, ...) calls below (#322)
+  tfs <- unname(list(...))
   map(tfs, assert_tf)
   sizes <- map_int(tfs, vec_size)
   if (!all(duplicated(sizes)[-1])) {
