@@ -1610,3 +1610,97 @@ test_that("tf_rebase of all-NA input", {
   cell <- run_cell(tf_rebase(all_na, fp))
   expect_cell_error(cell, "missing value where")
 })
+
+# C15: names of list input. Target (#319): names always from `data`, never
+# from `arg`, repaired like tfd() (vctrs "unique"), unnamed stays unnamed, no
+# function is dropped because of its name.
+test_that("names of list input: from data or from arg (C15)", {
+  m <- canon_mat(4)
+  l <- lapply(1:4, \(i) m[i, ])
+  nm_pats <- list(
+    null = NULL,
+    ordinary = c("a", "b", "c", "d"),
+    blank = c("a", "", "c", "d"),
+    na = c("a", NA, "c", "d"),
+    dup = c("a", "a", "c", "d"),
+    numeric = c("1", "10", "2.5", "3")
+  )
+  tfd_names <- list(
+    null = NULL,
+    ordinary = c("a", "b", "c", "d"),
+    blank = c("a", "...2", "c", "d"),
+    na = c("a", "...2", "c", "d"),
+    dup = c("a...1", "a...2", "c", "d"),
+    numeric = c("1", "10", "2.5", "3")
+  )
+  # PIN-CHANGE(#319): tfb_spline repairs names differently on the
+  # equal-length and the irregular path
+  spl_eq_names <- list(
+    null = c("1", "2", "3", "4"),
+    ordinary = c("a", "b", "c", "d"),
+    blank = c("a", "", "c", "d"),
+    na = c("a", "NA", "c", "d"),
+    dup = c("a", "a.1", "c", "d"),
+    numeric = c("1", "10", "2.5", "3")
+  )
+  for (p in names(nm_pats)) {
+    info <- paste("names:", p)
+    ld <- l
+    names(ld) <- nm_pats[[p]]
+    ai <- rep(list(canon_arg), 4)
+    li <- ld
+    li[[3]] <- li[[3]][1:15]
+    ai[[3]] <- canon_arg[1:15]
+    # names on data, shared grid
+    x <- suppressMessages(tfd(ld, arg = canon_arg))
+    expect_identical(names(x), tfd_names[[p]], info = info)
+    x <- suppressMessages(tfb_spline(
+      ld,
+      arg = canon_arg,
+      k = 8,
+      verbose = FALSE
+    ))
+    expect_identical(names(x), spl_eq_names[[p]], info = info)
+    # names on data, irregular
+    x <- suppressMessages(tfd(li, arg = ai))
+    expect_identical(names(x), tfd_names[[p]], info = info)
+    x <- suppressMessages(tfb_spline(li, arg = ai, k = 8, verbose = FALSE))
+    # PIN-CHANGE(#319): irregular path ignores the names of `data`
+    expect_identical(names(x), c("1", "2", "3", "4"), info = info)
+    # names on arg
+    la <- rep(list(canon_arg), 4)
+    names(la) <- nm_pats[[p]]
+    x <- tfd(l, arg = la)
+    expect_null(names(x), info = info)
+    # PIN-CHANGE(#319): a list of equal-length grids errors for tfb_spline
+    expect_cell_error(
+      run_cell(tfb_spline(l, arg = la, k = 8, verbose = FALSE)),
+      "Must be of type 'numeric', not 'list'",
+      info = info
+    )
+    ai_named <- ai
+    names(ai_named) <- nm_pats[[p]]
+    li_unnamed <- unname(li)
+    x <- suppressMessages(
+      tfb_spline(li_unnamed, arg = ai_named, k = 8, verbose = FALSE)
+    )
+    # PIN-CHANGE(#319): irregular tfb_spline takes names from `arg` and drops
+    # curves whose `arg` name is NA
+    spl_arg_names <- spl_eq_names[[p]]
+    spl_arg_names[spl_arg_names == ""] <- "...2"
+    if (p == "na") spl_arg_names <- c("a", "c", "d")
+    expect_identical(names(x), spl_arg_names, info = info)
+    # with an empty curve
+    le <- ld
+    le[[2]] <- numeric(0)
+    ae <- rep(list(canon_arg), 4)
+    ae[[2]] <- numeric(0)
+    x <- suppressMessages(suppressWarnings(tfd(le, arg = ae)))
+    expect_identical(names(x), tfd_names[[p]], info = info)
+    expect_identical(unname(which(is.na(x))), 2L, info = info)
+    x <- suppressMessages(tfb_spline(le, arg = ae, k = 8, verbose = FALSE))
+    # PIN-CHANGE(#319): names from positions, not from `data`
+    # (PIN-CHANGE(#321): the empty curve is dropped)
+    expect_identical(names(x), c("1", "3", "4"), info = info)
+  }
+})
