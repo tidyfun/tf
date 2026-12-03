@@ -65,6 +65,17 @@ tfb_mv.tf_mv <- function(data, basis = c("spline", "fpc"), ...) {
     }
     do.call(tfb, c(list(comp), list(basis = basis), per_comp_dots))
   })
+  if (any(map_int(components, vec_size) != vec_size(data))) {
+    # the univariate tfb constructors drop NA functions: components would
+    # no longer be aligned
+    cli::cli_abort(
+      c(
+        "Can't fit a {.cls tfb_mv} to {.arg data} with {.code NA} functions.",
+        i = "Drop them first, e.g. {.code data[!is.na(data)]}."
+      ),
+      class = "tf_error_na_functions"
+    )
+  }
   new_tf_mv(components, domain = tf_domain(data))
 }
 

@@ -34,7 +34,10 @@ new_tfd <- function(
   datalist = NULL,
   regular = TRUE,
   domain = NULL,
-  evaluator
+  evaluator,
+  shared = NULL,
+  ids = NULL,
+  call = caller_env()
 ) {
   # evaluator argument parsing needs to deal with indirection/lazy evals:
   # 1) evaluator given as bare/quoted function name:
@@ -50,201 +53,64 @@ new_tfd <- function(
     evaluator <- get(evaluator, parent.frame())
     evaluator_f <- get(evaluator, mode = "function", envir = parent.frame())
   }
+  canon <- tf_canonicalize(
+    arg,
+    datalist,
+    domain = domain,
+    regular = regular,
+    shared = shared,
+    ids = ids,
+    call = call
+  )
+  new_tfd_from_canon(canon, evaluator_f, evaluator)
+}
 
-  # arg values may be NA/infinite (they are dropped below), but must be numeric
-  if (!is.null(arg) && !all(map_lgl(ensure_list(arg), is.numeric))) {
-    cli::cli_abort("{.arg arg} must be numeric.")
-  }
-  # the sentinel domain `c(NA_real_, NA_real_)` of prototypes and vectors of
-  # NA functions means "unknown": allowed only for input without observed
-  # values (checked below)
-  unknown_domain <- (is.numeric(domain) || is.logical(domain)) &&
-    length(domain) == 2 &&
-    all(is.na(domain))
-  if (unknown_domain) {
-    domain <- NULL
-  }
-  if (!is.null(domain)) {
-    assert_domain(domain)
-  }
-  # range of the supplied finite args, if they define a domain:
-  arg_domain <- function(arg) {
-    arg <- unlist(arg, use.names = FALSE)
-    arg <- arg[is.finite(arg)]
-    if (length(unique(arg)) > 1) range(arg) else c(NA_real_, NA_real_)
-  }
-
-  # Truly empty input -> length-0 prototype. The sentinel domain
-  # `c(NA_real_, NA_real_)` matches the S4 prototype in R/tf-s4.R and avoids
-  # the `unique = TRUE` violation that `numeric(2)` (= c(0, 0)) would cause
-  # if a downstream caller ran `assert_arg` against it. "Truly empty" means
-  # either size 0 or every entry is a length-0 *numeric* vector (no NULLs --
-  # NULL is the in-vector representation of an NA function and must survive).
-  truly_empty <- vec_size(datalist) == 0 ||
-    (!any(map_lgl(datalist, is.null)) && all(lengths(datalist) == 0L))
-  if (truly_empty) {
-    # the supplied grid, normalized as for non-empty input: sorted, unique,
-    # finite and inside the domain (also for empty (arg, value)-pairs, which
-    # supply one grid each)
-    grid <- unlist(arg, use.names = FALSE) %||% numeric()
-    grid <- sort(unique(grid[is.finite(grid)]))
-    domain <- domain %||% arg_domain(grid)
-    if (!anyNA(domain)) {
-      grid <- grid[grid >= domain[1] & grid <= domain[2]]
+# How missing values are handled -- the same for all constructors:
+# * NA evaluations are not stored: they are dropped together with their
+#   `arg`. Entries without any observed value become NA functions (`NULL`).
+# * The result is regular if the caller allows it (`regular = TRUE`) and all
+#   non-NA functions are observed on the same (sorted) grid.
+# * The default domain is the range of all supplied (finite) `arg` values,
+#   including those of missing evaluations and of NA functions. Only the
+#   `arg`s of observed values must lie inside the domain.
+new_tfd_from_canon <- function(canon, evaluator_f, evaluator) {
+  n <- length(canon$entries)
+  is_na <- canon_is_na(canon)
+  if (!n || all(is_na)) {
+    # length-0 prototype (sentinel domain `c(NA_real_, NA_real_)` if unknown,
+    # as for the S4 prototype in R/tf-s4.R) or a vector of NA functions, on
+    # the supplied grid
+    domain <- canon$domain %||% canon$supplied_range
+    data <- vector("list", n)
+    names(data) <- canon$names
+    if (n) {
+      warn_na_entries_created(seq_len(n))
     }
-    subclass <- if (regular) "tfd_reg" else "tfd_irreg"
-    datalist <- list()
-    ret <- new_vctr(
-      datalist,
-      arg = if (regular) list(grid) else numeric(0),
+    return(new_vctr(
+      data,
+      arg = if (canon$regular) list(canon$grid) else numeric(0),
       domain = domain,
       evaluator = evaluator_f,
       evaluator_name = evaluator,
-      class = c(subclass, "tfd", "tf")
-    )
-    return(ret)
+      class = c(if (canon$regular) "tfd_reg" else "tfd_irreg", "tfd", "tf")
+    ))
   }
-
-  # How missing values are handled -- the same for all constructors:
-  # * NA evaluations are not stored: they are dropped together with their
-  #   `arg`. Entries without any observed value become NA functions (`NULL`).
-  # * The result is regular if the caller allows it (`regular = TRUE`) and all
-  #   non-NA functions are observed on the same (sorted) grid.
-  # * The default domain is the range of all supplied (finite) `arg` values,
-  #   including those of missing evaluations and of NA functions. Only the
-  #   `arg`s of observed values must lie inside the domain.
   assert_string(evaluator)
   assert_function(evaluator_f, args = c("x", "arg", "evaluations"), nargs = 3)
-  if (!is.null(names(datalist))) {
-    # ensure "unique" names
-    names(datalist) <- vec_as_names(names(datalist), repair = "unique")
+  domain <- canon_domain(canon, "supplied")
+  if (any(is_na)) {
+    warn_na_entries_created(which(is_na))
   }
-  n <- vec_size(datalist)
-  if (is.null(arg)) {
-    arg <- list(seq_len(max(lengths(datalist), 1L)))
-  }
-  arg_list <- ensure_list(arg)
-  shared <- length(arg_list) == 1
-  if (!shared && length(arg_list) != n) {
-    cli::cli_abort(
-      "Length of {.arg arg} list ({length(arg_list)}) must be 1 or match length of {.arg data} ({n})."
-    )
-  }
-  # every entry with observed values must have one value per `arg`:
-  all_missing <- map_lgl(datalist, \(x) is.null(x) || allMissing(x))
-  arg_lens <- if (shared) rep(length(arg_list[[1]]), n) else lengths(arg_list)
-  bad <- !all_missing & lengths(datalist) != arg_lens
-  if (any(bad)) {
-    cli::cli_abort(c(
-      "Lengths of {.arg arg} do not match lengths of {.arg data} entries.",
-      i = "Mismatched entries at indices: {.val {which(bad)}}.",
-      i = "Data lengths there: {.val {lengths(datalist)[bad]}}."
-    ))
-  }
-
-  supplied_args <- if (shared) {
-    arg_list[[1]]
-  } else {
-    unlist(arg_list, use.names = FALSE)
-  }
-  supplied_args <- supplied_args[is.finite(supplied_args)]
-
-  if (all(all_missing)) {
-    # All-NA input with size > 0: a length-n vector of NA functions rather
-    # than silently collapsing to length 0, on the supplied grid.
-    domain <- domain %||% arg_domain(supplied_args)
-    grid <- sort(unique(supplied_args))
-    if (!anyNA(domain)) {
-      grid <- grid[grid >= domain[1] & grid <= domain[2]]
-    }
-    null_data <- vector("list", n)
-    names(null_data) <- names(datalist)
-    warn_na_entries_created(seq_len(n))
-    return(new_vctr(
-      null_data,
-      arg = if (regular) list(grid) else numeric(0),
-      domain = domain,
-      evaluator = evaluator_f,
-      evaluator_name = evaluator,
-      class = c(if (regular) "tfd_reg" else "tfd_irreg", "tfd", "tf")
-    ))
-  }
-
-  # sort by arg and drop missing evaluations; for a shared arg, sort only once
-  if (shared) {
-    arg_o <- order(arg_list[[1]])
-    arg_sorted <- unname(arg_list[[1]][arg_o])
-  }
-  entries <- map2(datalist, seq_len(n), \(x, i) {
-    if (all_missing[i]) {
-      return(NULL)
-    }
-    if (shared) {
-      a <- arg_sorted
-      x <- x[arg_o]
-    } else {
-      o <- order(arg_list[[i]])
-      a <- unname(arg_list[[i]][o])
-      x <- x[o]
-    }
-    x <- unname(x)
-    if (anyNA(x)) {
-      observed <- !is.na(x)
-      a <- a[observed]
-      x <- x[observed]
-    }
-    list(arg = a, value = x)
-  })
-
-  observed_args <- map(entries[!all_missing], "arg")
-  # observed args are sorted: their range comes from the first & last ones
-  arg_range <- c(
-    min(map_dbl(observed_args, \(a) a[1])),
-    max(map_dbl(observed_args, \(a) a[length(a)]))
-  )
-  if (anyNA(arg_range) || any(!is.finite(arg_range))) {
-    cli::cli_abort(
-      "{.arg arg} values of observed evaluations must be finite and not missing."
-    )
-  }
-  if (unknown_domain) {
-    cli::cli_abort(c(
-      "{.arg domain} can't be unknown ({.code NA}) for observed data.",
-      i = "Supply a finite {.arg domain} or leave it {.code NULL}."
-    ))
-  }
-  if (is.null(domain)) {
-    if (length(unique(supplied_args)) < 2) {
-      cli::cli_abort(c(
-        "Can't infer the {.arg domain} from a single {.arg arg} value.",
-        i = "Supply {.arg domain}."
-      ))
-    }
-    domain <- range(supplied_args)
-  }
-  if (domain[1] > arg_range[1] || arg_range[2] > domain[2]) {
-    cli::cli_abort("Evaluations must be inside the domain.")
-  }
-
-  if (any(all_missing)) {
-    warn_na_entries_created(which(all_missing))
-  }
-  first_arg <- observed_args[[1]]
-  # compare grids by value, not storage mode (integer vs double):
-  regular <- regular &&
-    all(map_lgl(observed_args, \(a) {
-      length(a) == length(first_arg) && all(a == first_arg)
-    }))
-  if (regular) {
-    datalist <- map(entries, "value")
-    arg <- list(first_arg)
+  if (canon$regular) {
+    datalist <- map(canon$entries, "value")
+    arg <- list(canon$entries[[which(!is_na)[1]]]$arg)
     class <- "tfd_reg"
   } else {
-    datalist <- entries
+    datalist <- canon$entries
     arg <- numeric(0)
     class <- "tfd_irreg"
   }
-
+  names(datalist) <- canon$names
   ret <- new_vctr(
     datalist,
     arg = arg,
@@ -278,7 +144,18 @@ new_tfd <- function(
 #' where *all* functions are `NA` drops out of the grid and evaluating the
 #' functions there interpolates, as everywhere between grid points. The
 #' default `domain` is the range of all supplied `arg` values, including those
-#' of missing evaluations.
+#' of missing evaluations. Re-evaluating a `tf` on new `arg` values
+#' (`tfd(x, arg = ...)`) keeps its domain.
+#'
+#' **Input shapes** are canonicalized the same way by `tfd()`, [tfb_spline()]
+#' and [tfb_fpc()]: functions (and their names) are in the order of first
+#' appearance of their `id` in long data (unused factor levels are ignored),
+#' names come from `data` (row names, ids or list names, never from `arg`)
+#' and are repaired with `vctrs::vec_as_names(repair = "unique")`, unnamed
+#' input stays unnamed. Duplicated values in a shared `arg` grid and
+#' duplicated (`id`, `arg`) pairs in long data are an error.
+#' Empty input gives a length-0 prototype on the sorted, unique, finite `arg`
+#' values, if any are supplied.
 #'
 #' **`evaluator`**: must be the (quoted or bare) name of a
 #' function with signature `function(x, arg, evaluations)` that returns
@@ -337,13 +214,9 @@ tfd.matrix <- function(
 ) {
   assert_numeric(data)
   evaluator <- as_name(enexpr(evaluator))
-  arg <- find_arg(data, arg) # either arg or numeric colnames or 1:ncol
-  id <- unique_id(rownames(data) %||% seq_len(nrow(data)))
-  # make factor conversion explicit to avoid reordering
-  datalist <- split(data, factor(id, unique(as.character(id))))
-  names(datalist) <- rownames(data)
+  raw <- canon_split_matrix(data, arg)
   # regular iff all non-NA rows are observed on the same grid (see new_tfd())
-  new_tfd(arg, datalist, regular = TRUE, domain, evaluator)
+  new_tfd(raw$arg, raw$data, regular = TRUE, domain, evaluator)
 }
 
 #' @rdname tfd
@@ -356,6 +229,10 @@ tfd.numeric <- function(
   ...
 ) {
   evaluator <- as_name(enexpr(evaluator))
+  if (!length(data)) {
+    # no data: a length-0 prototype on the grid in `arg` (if any)
+    return(new_tfd(arg, list(), regular = TRUE, domain, evaluator))
+  }
   data <- t(as.matrix(data))
   # dispatch to matrix method
   args <- list(data, arg = arg, domain = domain, evaluator = evaluator)
@@ -368,6 +245,7 @@ check_duplicated_id_arg <- function(
   data,
   max_ids = 5,
   max_args = 5,
+  cls = "tfd",
   call = caller_env()
 ) {
   key <- new_data_frame(list(id = data[[1]], arg = data[[2]]))
@@ -428,7 +306,7 @@ check_duplicated_id_arg <- function(
   any_conflict <- vec_size(conflicting_keys) > 0
   cli::cli_abort(
     c(
-      "Can't create a {.cls tfd} from {.arg data}: duplicated (id, arg) pairs.",
+      "Can't create a {.cls {cls}} from {.arg data}: duplicated (id, arg) pairs.",
       id_bullets,
       x = if (n_other > 0) "... and {n_other} other id{?s}.",
       i = if (any_exact) {
@@ -472,31 +350,19 @@ tfd.data.frame <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  assert_numeric(data[[arg]])
-  assert_numeric(data[[value]])
-
   evaluator <- as_name(enexpr(evaluator))
-  # rows without id can't be assigned to a function. Keep all other rows, also
-  # those with NA values or NA args, so that ids without any observed value
-  # become NA functions instead of being dropped (e.g. the placeholder rows
-  # from `as.data.frame(<tfd_irreg>, unnest = TRUE)` for NA functions):
-  data <- data[!is.na(data[[id]]), c(id, arg, value), drop = FALSE]
-  # values at NA args can't be placed, treat them as missing:
-  data[[3]][is.na(data[[2]])] <- NA
-  # all-NA columns may be logical:
-  if (is.logical(data[[2]])) {
-    data[[2]] <- as.numeric(data[[2]])
-  }
-  # (id, arg) pairs of observed values must be unique (#311); rows with NA
-  # values are dropped in new_tfd(), so they may duplicate an (id, arg)
-  check_duplicated_id_arg(data[!is.na(data[[3]]), , drop = FALSE])
-
-  # make factor conversion explicit to avoid reordering
-  id <- factor(data[[1]], levels = as.factor(unique(data[[1]])))
-  datalist <- split(data[[3]], id)
-  arg <- split(data[[2]], id)
-
-  new_tfd(arg, datalist, regular = TRUE, domain, evaluator)
+  raw <- canon_split_df(data, id = id, arg = arg, value = value)
+  # (id, arg) pairs of observed values must be unique (#311), checked in
+  # tf_canonicalize()
+  new_tfd(
+    raw$arg,
+    raw$data,
+    regular = TRUE,
+    domain,
+    evaluator,
+    shared = FALSE,
+    ids = raw$ids
+  )
 }
 
 # TODO this will break for multivariate data!
@@ -513,77 +379,15 @@ tfd.list <- function(
   ...
 ) {
   evaluator <- as_name(enexpr(evaluator))
-  # an empty list carries no data: route to the length-0 prototype via the
-  # matrix path (on the supplied grid, if any) so that `tfd(list())` and
-  # `tfd(numeric(0))` agree (#296)
-  if (!length(data)) {
-    if (is.list(arg)) {
-      arg <- if (length(arg)) arg[[1]] else NULL
-    }
-    empty <- matrix(numeric(0), nrow = 0, ncol = length(arg))
-    args <- list(empty, arg = arg, domain = domain, evaluator = evaluator)
-    return(do.call(tfd, args))
-  }
-  # NA functions: NULL or all-NA (possibly logical, e.g. c(NA, NA)) vectors
-  na_entries <- map_lgl(
-    data,
-    \(x) {
-      is.null(x) ||
-        ((is.numeric(x) || is.logical(x)) && !is.array(x) && allMissing(x))
-    }
-  )
-  vectors <- na_entries | map_lgl(data, \(x) is.numeric(x) && !is.array(x))
-  if (all(vectors)) {
-    if (is.null(arg)) {
-      lens <- unique(lengths(data[!na_entries]))
-      if (!length(lens)) {
-        lens <- max(lengths(data))
-      }
-      if (length(lens) > 1) {
-        cli::cli_abort(c(
-          "{.arg arg} cannot be NULL for vectors of different lengths.",
-          i = "Supply {.arg arg} as a list of grids."
-        ))
-      }
-      arg <- list(seq_len(lens))
-      if (lens > 0) {
-        cli::cli_warn("No {.arg arg} values supplied, using index positions.")
-      }
-    }
-  } else {
-    two_col <- map_lgl(data[!na_entries], \(x) {
-      d <- dim(x)
-      length(d) == 2 && d[2] == 2
-    })
-    if (!all(two_col)) {
-      cli::cli_abort("{.arg data} cannot be formatted into dimension 2.")
-    }
-    pairs <- !na_entries
-    arg <- map(data, \(x) numeric(0))
-    arg[pairs] <- map(data[pairs], \(x) unlist(x[, 1], use.names = FALSE))
-    values <- vector("list", length(data))
-    values[pairs] <- map(data[pairs], \(x) unlist(x[, 2], use.names = FALSE))
-    # (arg, value)-pairs without any observed value (e.g. a logical NA value
-    # column) are NA functions:
-    na_values <- map_lgl(
-      values,
-      \(x) {
-        is.null(x) ||
-          ((is.numeric(x) || is.logical(x)) && length(x) && allMissing(x))
-      }
-    )
-    if (
-      !all(map_lgl(arg, is.numeric)) ||
-        !all(map_lgl(values[!na_values], is.numeric))
-    ) {
-      cli::cli_abort("{.arg data} must be numeric.")
-    }
-    values[na_values] <- list(NULL)
-    names(values) <- names(data)
-    data <- values
-  }
+  raw <- canon_split_list(data, arg)
   # regular iff all non-NA entries are observed on the same grid (new_tfd())
-  new_tfd(arg, data, regular = TRUE, domain = domain, evaluator = evaluator)
+  new_tfd(
+    raw$arg,
+    raw$data,
+    regular = TRUE,
+    domain = domain,
+    evaluator = evaluator
+  )
 }
 
 #' @export
@@ -626,10 +430,20 @@ tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
     # (the unknown-domain sentinel is checked in new_tfd(): only valid for
     # input without observed values, where it means "infer from the grid")
     assert_domain(domain)
-  } else if (is.null(domain) && !re_eval && !anyNA(tf_domain(data))) {
-    # keep the domain of the input; with new `arg`, new_tfd() infers it from
-    # them; an unknown domain (vectors of NA functions) is inferred, too
+  } else if (is.null(domain) && !anyNA(tf_domain(data))) {
+    # keep the domain of the input, also when re-evaluating on new `arg`
+    # (#319); an unknown domain (vectors of NA functions) is inferred
     domain <- tf_domain(data)
+  }
+  if (!vec_size(data)) {
+    # no functions: a length-0 prototype on the (normalized) new grid
+    return(new_tfd(
+      arg %||% tf_arg(data),
+      list(),
+      regular = TRUE,
+      domain = domain,
+      evaluator = evaluator
+    ))
   }
   if (re_eval && is_tfd(data) && any(map_lgl(tf_evaluations(data), anyNA))) {
     # objects from older versions may store NA evaluations: drop them first,

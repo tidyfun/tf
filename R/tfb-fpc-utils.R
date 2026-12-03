@@ -53,6 +53,15 @@ fpc_wsvd.matrix <- function(data, arg, pve = 0.995) {
   assert_matrix(data, mode = "numeric", min.cols = 2, min.rows = 1)
   assert_numeric(arg, any.missing = FALSE, sorted = TRUE, len = ncol(data))
   assert_number(pve, lower = 0, upper = 1)
+  if (nrow(data) < 2) {
+    cli::cli_abort(
+      c(
+        "Can't estimate FPCs from fewer than 2 functions.",
+        i = "{.arg data} contains {nrow(data)} non-{.code NA} function{?s}."
+      ),
+      class = "tf_error_fpc_too_few"
+    )
+  }
 
   # trapezoid integration weights:
   weights <- trapezoid_weights(arg)
@@ -75,6 +84,16 @@ fpc_wsvd.matrix <- function(data, arg, pve = 0.995) {
     simpute_svd(data_wc)
   }
 
+  if (
+    !isTRUE(
+      max(pc$d) > sqrt(.Machine$double.eps) * max(abs(data), na.rm = TRUE)
+    )
+  ) {
+    cli::cli_abort(
+      "Can't estimate FPCs: the functions in {.arg data} don't vary around their mean.",
+      class = "tf_error_fpc_too_few"
+    )
+  }
   pve_observed <- cumsum(pc$d^2) / sum(pc$d^2)
   use <- min(which(pve_observed >= pve))
 

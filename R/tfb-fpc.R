@@ -21,16 +21,26 @@ new_tfb_fpc <- function(
       "Can't specify both {.arg method} {.emph and} {.arg basis_from} for {.fn new_tfb_fpc}."
     )
   }
-  arg <- uniquecombs(data$arg, ordered = TRUE) |> unlist(use.names = FALSE)
+  arg <- sort_unique(data$arg)
+  # functions are identified by `data$id`: score rows follow its levels (in
+  # order of first appearance for non-factor ids)
+  if (!is.factor(data$id)) {
+    data$id <- factor(data$id, levels = unique(data$id))
+  }
+  ids <- levels(data$id)
 
-  domain <- domain %||% range(arg)
-  if (!isTRUE(all.equal(domain, range(arg)))) {
+  # a supplied domain wider than the observed args is reset (the
+  # constructors abort for a supplied domain that excludes observed args);
+  # an inferred domain is the observed range.
+  if (
+    !is.null(domain) && (domain[1] < arg[1] || domain[2] > arg[length(arg)])
+  ) {
     cli::cli_warn(c(
       x = "{.arg domain} for {.cls tfb_fpc} can't be larger than observed arg-range -- extrapolating FPCs is a bad idea.",
       i = "{.arg domain} reset to [{min(arg)}, {max(arg)}]."
     ))
-    domain <- range(arg)
   }
+  domain <- range(arg)
 
   if (is.null(basis_from)) {
     fpc_args <- get_args(list(...), method)
@@ -40,7 +50,17 @@ new_tfb_fpc <- function(
     basis_label <- paste0(fpc_spec$npc, " FPCs")
     score_variance <- fpc_spec$evalues
     scoring_function <- fpc_spec$scoring_function
-    scores <- fpc_spec$scores
+    scores <- as.matrix(fpc_spec$scores)
+    if (nrow(scores) != length(ids)) {
+      cli::cli_abort(
+        c(
+          "{.arg method} must return one row of {.field scores} per function.",
+          x = "Got {nrow(scores)} row{?s} for {length(ids)} function{?s}.",
+          i = "Score rows must be ordered like {.code levels(data$id)}."
+        ),
+        class = "tf_error_fpc_scores"
+      )
+    }
   } else {
     basis_matrix <- tf_basis(basis_from)(arg) |> as.matrix()
     basis_label <- attr(basis_from, "basis_label")
@@ -63,7 +83,7 @@ new_tfb_fpc <- function(
     arg = arg,
     domain = domain,
     evalues = score_variance,
-    ids = levels(as.factor(data$id)),
+    ids = ids,
     scoring_function = scoring_function,
     basis_label = basis_label
   )
@@ -86,8 +106,17 @@ new_tfb_fpc <- function(
 #' columns `id`, `arg`, `value` containing the functional data and returns a
 #' list with eigenfunctions and FPC scores structured like the return object
 #' of [fpc_wsvd()] can be used for the `method` argument, see example below.
+#' The `id` column of that data frame is a factor whose levels are the
+#' functions in order of first appearance in the input (their names, or their
+#' positions for unnamed input); `method` must return one row of `scores` per
+#' level, in the order of `levels(data$id)`.
 #' Note that the mean function, with a fixed "score" of 1 for all functions,
 #' is used as the first basis function for all FPC bases.
+#'
+#' The `domain` of a `tfb_fpc` is the range of the observed `arg` values:
+#' eigenfunctions can't be extrapolated. A supplied `domain` that is wider is
+#' reset to that range (with a warning), one that excludes observed `arg`
+#' values is an error.
 #'
 #' @export
 #' @param method the function to use that computes eigenfunctions and scores.
@@ -170,8 +199,16 @@ tfb_fpc.data.frame <- function(
   method = fpc_wsvd,
   ...
 ) {
-  data <- df_2_df(data, id, arg, value)
-  new_tfb_fpc(data, domain = domain, method = method, ...)
+  raw <- canon_split_df(data, id = id, arg = arg, value = value)
+  canon <- tf_canonicalize(
+    raw$arg,
+    raw$data,
+    domain = domain,
+    shared = raw$shared,
+    ids = raw$ids,
+    cls = "tfb_fpc"
+  )
+  tfb_fpc_from_canon(canon, method = method, ...)
 }
 
 #' @rdname tfb_fpc
@@ -183,11 +220,37 @@ tfb_fpc.matrix <- function(
   method = fpc_wsvd,
   ...
 ) {
-  arg <- unlist(find_arg(data, arg), use.names = FALSE)
-  names_data <- rownames(data)
-  data <- mat_2_df(data, arg)
-  ret <- new_tfb_fpc(data, domain = domain, method = method, ...)
-  setNames(ret, names_data)
+  raw <- canon_split_matrix(data, arg)
+  canon <- tf_canonicalize(
+    raw$arg,
+    raw$data,
+    domain = domain,
+    shared = raw$shared,
+    ids = raw$ids,
+    cls = "tfb_fpc"
+  )
+  tfb_fpc_from_canon(canon, method = method, ...)
+}
+
+#' @rdname tfb_fpc
+#' @export
+tfb_fpc.list <- function(
+  data,
+  arg = NULL,
+  domain = NULL,
+  method = fpc_wsvd,
+  ...
+) {
+  raw <- canon_split_list(data, arg)
+  canon <- tf_canonicalize(
+    raw$arg,
+    raw$data,
+    domain = domain,
+    shared = raw$shared,
+    ids = raw$ids,
+    cls = "tfb_fpc"
+  )
+  tfb_fpc_from_canon(canon, method = method, ...)
 }
 
 #' @rdname tfb_fpc
@@ -199,13 +262,22 @@ tfb_fpc.numeric <- function(
   method = fpc_wsvd,
   ...
 ) {
+  if (!length(data)) {
+    return(tfb_fpc.list(list(), arg = arg, domain = domain, ...))
+  }
   data <- t(as.matrix(data))
   tfb_fpc(data = data, arg = arg, method = method, domain = domain, ...)
 }
 
 #' @rdname tfb_fpc
 #' @export
-tfb_fpc.tf <- function(data, arg = NULL, method = fpc_wsvd, ...) {
+tfb_fpc.tf <- function(
+  data,
+  arg = NULL,
+  domain = NULL,
+  method = fpc_wsvd,
+  ...
+) {
   # TODO: major computational shortcuts possible here for tfb-inputs:
   #   reduced rank, direct inner prods of basis functions etc...
   na_curves <- which(is.na(data))
@@ -218,15 +290,16 @@ tfb_fpc.tf <- function(data, arg = NULL, method = fpc_wsvd, ...) {
        (Partially missing evaluations are handled by soft-impute SVD.)"
     ))
   }
-  arg <- arg %||% tf_arg(data)
-  names_data <- names(data)
-  ret <- tfb_fpc(
-    tf_2_df(data, arg = arg),
-    method = method,
-    domain = tf_domain(data),
-    ...
+  raw <- canon_split_tf(data, arg)
+  canon <- tf_canonicalize(
+    raw$arg,
+    raw$data,
+    domain = domain,
+    shared = raw$shared,
+    ids = raw$ids,
+    cls = "tfb_fpc"
   )
-  setNames(ret, names_data)
+  tfb_fpc_from_canon(canon, method = method, ...)
 }
 
 #' @export
@@ -239,6 +312,15 @@ tfb_fpc.default <- function(
   method = fpc_wsvd,
   ...
 ) {
+  if (!missing(data) && is.logical(data) && length(data) && allMissing(data)) {
+    # logical NA (e.g. `tfb_fpc(NA)`): NA functions, as for tfd()
+    data <- if (is.matrix(data)) {
+      matrix(as.numeric(data), nrow(data), dimnames = dimnames(data))
+    } else {
+      as.numeric(data)
+    }
+    return(tfb_fpc(data, arg = arg, domain = domain, method = method, ...))
+  }
   if (!missing(data)) {
     cli::cli_inform(
       "Input {.arg data} not a recognized class; returning prototype of length 0."
@@ -246,4 +328,23 @@ tfb_fpc.default <- function(
   }
 
   new_tfb_fpc(data = numeric(0), method = method, domain = domain, ...)
+}
+
+# fit a tfb_fpc to the observed functions of a canonical object (see
+# R/canonicalize.R); empty input gives a length-0 prototype
+tfb_fpc_from_canon <- function(canon, method = fpc_wsvd, ...) {
+  if (!length(canon$entries)) {
+    return(new_tfb_fpc(numeric(0)))
+  }
+  if (all(canon_is_na(canon))) {
+    abort_no_observed("tfb_fpc")
+  }
+  ret <- new_tfb_fpc(
+    canon_long(canon),
+    domain = canon$domain,
+    method = method,
+    ...
+  )
+  names(ret) <- canon_fit_names(canon)
+  ret
 }

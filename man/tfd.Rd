@@ -107,7 +107,18 @@ same grid (\code{tfd.tf} with a list of \code{arg} vectors gives irregular data)
 where \emph{all} functions are \code{NA} drops out of the grid and evaluating the
 functions there interpolates, as everywhere between grid points. The
 default \code{domain} is the range of all supplied \code{arg} values, including those
-of missing evaluations.
+of missing evaluations. Re-evaluating a \code{tf} on new \code{arg} values
+(\code{tfd(x, arg = ...)}) keeps its domain.
+
+\strong{Input shapes} are canonicalized the same way by \code{tfd()}, \code{\link[=tfb_spline]{tfb_spline()}}
+and \code{\link[=tfb_fpc]{tfb_fpc()}}: functions (and their names) are in the order of first
+appearance of their \code{id} in long data (unused factor levels are ignored),
+names come from \code{data} (row names, ids or list names, never from \code{arg})
+and are repaired with \code{vctrs::vec_as_names(repair = "unique")}, unnamed
+input stays unnamed. Duplicated values in a shared \code{arg} grid and
+duplicated (\code{id}, \code{arg}) pairs in long data are an error.
+Empty input gives a length-0 prototype on the sorted, unique, finite \code{arg}
+values, if any are supplied.
 
 \strong{\code{evaluator}}: must be the (quoted or bare) name of a
 function with signature \verb{function(x, arg, evaluations)} that returns

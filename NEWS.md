@@ -1,3 +1,45 @@
+# tf (development version)
+
+## Changed behaviour
+
+* `tfd()`, `tfb_spline()` and `tfb_fpc()` now share one canonicalization step
+  for raw input (matrices, vectors, lists, long data frames and `tf` objects),
+  so the same input gives the same functions, names, order and domain in every
+  family (#319). In detail:
+  * Functions and their names follow the order of first appearance of the ids
+    in long data for all families; unused factor levels are ignored.
+  * Names always come from `data` (rownames, ids or list names), never from
+    `arg`, and are repaired the same way everywhere (`NA`, blank and duplicated
+    names as in `vctrs::vec_as_names(repair = "unique")`; numeric-looking names
+    are kept). Unnamed input stays unnamed, also for `tfb_spline()`, and no
+    function is dropped because of its name.
+  * Duplicated values of a shared `arg` grid abort in every family; duplicated
+    (id, arg) pairs in long data abort for `tfd()` and `tfb_fpc()` and are fit
+    as replicates by `tfb_spline()`.
+  * Without a supplied `domain`, `tfb_spline()` and `tfb_fpc()` use the range of
+    the observed `arg`s (without a warning); a supplied `domain` that excludes
+    observed `arg`s aborts, a wider one is reset to the observed range by
+    `tfb_fpc()` (with a warning).
+  * Re-evaluating a `tf` on new `arg`s with `tfd()` keeps its domain.
+  * Empty input with `arg` gives a length-0 prototype on the sorted, unique,
+    finite `arg` values in every entry point (#323).
+  * Long data frames can be tibbles, and `id`, `arg` and `value` can mix names
+    and column numbers.
+  * `tfb_fpc()` gains a `list` method and a `domain` argument for `tf` input.
+* Custom `method`s for `tfb_fpc()` get a data frame whose `id` is a factor with
+  levels in order of first appearance and must return one row of scores per
+  level, in that order; `tfb_fpc()` now aborts otherwise.
+* `fpc_wsvd()` (the default method of `tfb_fpc()`) aborts with an informative
+  error for fewer than 2 functions or functions without variation around
+  their mean (#319).
+
+## Bug fixes
+
+* `tfb_spline(penalized = FALSE)` returned wrong fits for long data with a
+  common grid whose rows were not sorted by `arg` within each function (#319).
+* `tfb_fpc()` with a custom `method` attached the scores to the wrong ids when
+  the ids were not in sorted order (#319).
+
 # tf 0.5.1
 
 ## New features

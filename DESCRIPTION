@@ -65,6 +65,7 @@ Collate:
     'brackets.R'
     'calculus-mv.R'
     'calculus.R'
+    'canonicalize.R'
     'convert-construct-utils.R'
     'convert-mv.R'
     'convert.R'
