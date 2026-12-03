@@ -175,7 +175,11 @@ normalize_grid <- function(arg, domain = NULL) {
 arg_range <- function(arg) {
   arg <- unlist(arg, use.names = FALSE)
   arg <- arg[is.finite(arg)]
-  if (length(unique(arg)) > 1) range(arg) else c(NA_real_, NA_real_)
+  if (!length(arg)) {
+    return(c(NA_real_, NA_real_))
+  }
+  r <- range(arg)
+  if (r[1] < r[2]) r else c(NA_real_, NA_real_)
 }
 
 #' @param arg,datalist the split layout from a `canon_split_*()` adapter.
@@ -284,17 +288,19 @@ tf_canonicalize <- function(
     )
   }
   canon$supplied_range <- arg_range(supplied_args)
-  canon$grid <- normalize_grid(supplied_args, domain)
 
   if (all(all_missing)) {
+    # (the grid is only needed for vectors of NA functions)
+    canon$grid <- normalize_grid(supplied_args, domain)
     canon$entries <- vector("list", n)
     return(check_canon_domain(canon, unknown_domain, call))
   }
 
   # sort by arg and drop missing evaluations; for a shared arg, sort only once
   if (shared) {
-    arg_o <- order(arg_list[[1]])
-    arg_sorted <- unname(arg_list[[1]][arg_o])
+    arg_sorted <- unname(arg_list[[1]])
+    arg_o <- if (!isFALSE(is.unsorted(arg_sorted))) order(arg_sorted)
+    if (!is.null(arg_o)) arg_sorted <- arg_sorted[arg_o]
   }
   entries <- map2(datalist, seq_len(n), \(x, i) {
     if (all_missing[i]) {
@@ -302,11 +308,14 @@ tf_canonicalize <- function(
     }
     if (shared) {
       a <- arg_sorted
-      x <- x[arg_o]
+      if (!is.null(arg_o)) x <- x[arg_o]
     } else {
-      o <- order(arg_list[[i]])
-      a <- unname(arg_list[[i]][o])
-      x <- x[o]
+      a <- unname(arg_list[[i]])
+      if (!isFALSE(is.unsorted(a))) {
+        o <- order(a)
+        a <- a[o]
+        x <- x[o]
+      }
     }
     x <- unname(x)
     if (anyNA(x)) {
