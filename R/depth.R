@@ -231,8 +231,7 @@ resolve_mv_depth_weights <- function(weights, comps) {
 
 # trapezoidal integration weights normalized to sum to 1
 trap_weights <- function(arg) {
-  lengths <- diff(arg) / 2
-  (c(lengths, 0) + c(0, lengths)) / diff(range(arg))
+  trapezoid_weights(arg) / diff(range(arg))
 }
 
 # modified band-2 depth:

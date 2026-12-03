@@ -268,6 +268,14 @@ tf_crosscov.default <- function(x, y, arg = tf_arg(x)) {
   if (is_tf_mv(y)) {
     return(tf_mv_crosspairs(x, y, arg, tf_crosscov))
   }
+  moments <- fwise_cross_moments(x, y, arg)
+  moments$xy / moments$len
+}
+
+# function-wise centered second moments of `x` and `y` on `arg`:
+# integrals of the squared centered functions and of their product, and the
+# lengths of the integration intervals.
+fwise_cross_moments <- function(x, y, arg, variances = FALSE) {
   if (length(x) != length(y) && length(x) != 1 && length(y) != 1) {
     cli::cli_abort(
       "{.arg x} or {.arg y} must have length 1 or the same lengths."
@@ -276,16 +284,19 @@ tf_crosscov.default <- function(x, y, arg = tf_arg(x)) {
   assert_arg(arg = arg, x = x)
   assert_true(identical(tf_domain(x), tf_domain(y)))
   arg <- ensure_list(arg)
-  len <- map_dbl(arg, \(x) max(x) - min(x))
   # set up common args &
   # cast to tfd to avoid repeatedly casting back to tfb
-  x_ <- tfd(x, arg = arg)
-  y_ <- tfd(y, arg = arg)
-  x_mean <- tf_interpolate(x, arg = arg) |> tf_fmean()
-  y_mean <- tf_interpolate(y, arg = arg) |> tf_fmean()
-  x_c <- x_ - x_mean
-  y_c <- y_ - y_mean
-  tf_integrate(x_c * y_c) / len
+  center <- function(f) {
+    tfd(f, arg = arg) - tf_fmean(tf_interpolate(f, arg = arg))
+  }
+  x_c <- center(x)
+  y_c <- center(y)
+  list(
+    xy = tf_integrate(x_c * y_c),
+    xx = if (variances) tf_integrate(x_c^2),
+    yy = if (variances) tf_integrate(y_c^2),
+    len = map_dbl(arg, \(x) max(x) - min(x))
+  )
 }
 
 #' @export
@@ -302,7 +313,10 @@ tf_crosscor.default <- function(x, y, arg = tf_arg(x)) {
   if (is_tf_mv(y)) {
     return(tf_mv_crosspairs(x, y, arg, tf_crosscor))
   }
-  tf_crosscov(x, y, arg) / sqrt(tf_fvar(x, arg) * tf_fvar(y, arg))
+  # center x and y only once instead of separately for covariance & variances
+  moments <- fwise_cross_moments(x, y, arg, variances = TRUE)
+  len <- moments$len
+  (moments$xy / len) / sqrt((moments$xx / len) * (moments$yy / len))
 }
 
 #' @export
