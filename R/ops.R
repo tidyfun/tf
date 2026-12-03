@@ -85,11 +85,9 @@ vec_arith.tfd.default <- function(op, x, y, ...) {
   stop_incompatible_op(op, x, y)
 }
 
-# the binary arithmetic operators that are defined pointwise for tfd
-tfd_arith_ops <- c("+", "-", "*", "/", "^", "%%", "%/%")
-
 tfd_arith <- function(op, x, y, worker) {
-  if (op %in% tfd_arith_ops) {
+  # the binary arithmetic operators that are defined pointwise for tfd:
+  if (op %in% c("+", "-", "*", "/", "^", "%%", "%/%")) {
     worker(op, x, y)
   } else {
     stop_incompatible_op(op, x, y)

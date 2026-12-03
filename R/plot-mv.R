@@ -1,8 +1,5 @@
 # Plotting (rudimentary) -------------------------------------------------------
 
-# graphical parameters that should be recycled *per curve* in trajectory plots
-traj_curve_par <- c("col", "lty", "lwd", "pch", "cex", "lend", "ljoin")
-
 # Extract paired (x(t), y(t)) matrices from a 2-component tf_mv for matlines.
 # Delegates to the *exported* `as.matrix.tf_mv`, which already does the
 # union-grid + NA-fill coercion. Kept as a 2-line internal so the plot
@@ -33,7 +30,11 @@ mv_paired_xy <- function(x) {
 draw_trajectory <- function(mx, my, dots, mat_fun = graphics::matlines) {
   line_args <- modifyList(
     list(col = 1, lty = 1),
-    dots[intersect(names(dots), traj_curve_par)]
+    # graphical parameters recycled *per curve*:
+    dots[intersect(
+      names(dots),
+      c("col", "lty", "lwd", "pch", "cex", "lend", "ljoin")
+    )]
   )
   if (!is.null(dots$alpha)) {
     line_args$col <- grDevices::adjustcolor(line_args$col, alpha.f = dots$alpha)
@@ -94,7 +95,8 @@ plot.tf_mv <- function(x, y, ..., type = NULL) {
     my <- xy$y
     dots <- list(...)
     # set up the plotting region without per-curve params, then draw the curves
-    setup_dots <- dots[setdiff(names(dots), c(traj_curve_par, "alpha"))]
+    curve_par <- c("col", "lty", "lwd", "pch", "cex", "lend", "ljoin", "alpha")
+    setup_dots <- dots[setdiff(names(dots), curve_par)]
     plot_args <- modifyList(
       list(xlab = comp_names[1], ylab = comp_names[2]),
       setup_dots
