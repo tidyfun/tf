@@ -1706,3 +1706,8 @@ test_that("names of list input: from data, never from arg (C15)", {
     }
   }
 })
+
+test_that("integer args of long data stay integer", {
+  d <- data.frame(id = rep(1:2, each = 4), arg = rep(0:3, 2), value = 1:8 + 0)
+  expect_identical(tf_arg(tfd(d)), 0:3)
+})

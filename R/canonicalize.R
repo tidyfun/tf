@@ -57,7 +57,7 @@ canon_split_df <- function(data, id = 1, arg = 2, value = 3) {
   # values at NA args can't be placed, treat them as missing:
   values[is.na(args)] <- NA
   # all-NA columns may be logical:
-  args <- as.numeric(args)
+  if (is.logical(args)) args <- as.numeric(args)
   values <- as.numeric(values)
   # raw ids are seen here first (before conversion to labels)
   unique_ids <- unique(ids)
