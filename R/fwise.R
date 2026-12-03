@@ -8,7 +8,14 @@
 #'
 #' @param x  a `tf` object.
 #' @param y  a `tf` object. Defaults to `x` for vector-valued `x` (`tf_mv`).
-#' @param arg defaults to standard argument values of `x`.
+#' @param arg defaults to standard argument values of `x`: a numeric vector
+#'   used for all functions, or a list with one vector per function of `x`.
+#'   For vector-valued `x` (`tf_mv`), by default each component uses its own
+#'   argument values; a list named by the component names of `x` gives
+#'   separate `arg` for each component. A list whose names are the component
+#'   names is always read as per-component, so use an unnamed list for
+#'   per-function `arg`s if the names of the functions are the component
+#'   names.
 #' @param ... additional arguments for [purrr::as_mapper()].
 #' @name functionwise
 #' @family tidyfun summary functions
@@ -69,8 +76,9 @@ tf_fwise.default <- function(x, .f, arg = tf_arg(x), ...) {
 #' @export
 tf_fwise.tf_mv <- function(x, .f, arg = tf_arg(x), ...) {
   comp_names <- attr(x, "comp_names")
-  comp_results <- imap(tf_components(x), function(comp, nm) {
-    tf_fwise(comp, .f, arg = tf_mv_component_arg(arg, nm, comp_names), ...)
+  comp_args <- tf_mv_comp_args(x, if (!missing(arg)) arg)
+  comp_results <- map2(tf_components(x), comp_args, function(comp, comp_arg) {
+    tf_fwise(comp, .f, arg = comp_arg, ...)
   })
   ret <- map(seq_along(x), function(i) {
     vals <- map(comp_results, \(res) res[[i]])
@@ -100,7 +108,7 @@ make_tf_freduce_mv <- function(freduce) {
     tf_mv_fsummary_matrix(
       x,
       \(comp, arg) freduce(comp, arg = arg, na.rm = na.rm),
-      arg = arg
+      arg = if (!missing(arg)) arg
     )
   }
 }
@@ -147,7 +155,12 @@ tf_fmedian.tf_mv <- make_tf_freduce_mv(tf_fmedian)
 #' @describeIn functionwise range of values of each function
 #' @inheritParams base::range
 tf_frange <- function(x, arg = tf_arg(x), na.rm = FALSE, finite = FALSE) {
-  tf_fwise(x, \(.x) range(.x$value, na.rm = na.rm, finite = finite), arg = arg)
+  f_range <- \(.x) range(.x$value, na.rm = na.rm, finite = finite)
+  # don't pass on the default: tf_fwise.tf_mv() uses each component's own `arg`
+  if (missing(arg)) {
+    return(tf_fwise(x, f_range))
+  }
+  tf_fwise(x, f_range, arg = arg)
 }
 
 #' @export
@@ -161,7 +174,9 @@ tf_fmean <- function(x, arg = tf_arg(x)) {
 tf_fmean.default <- function(x, arg = tf_arg(x)) {
   assert_tf(x)
   assert_arg(arg = arg, x = x)
-  x_ <- tf_interpolate(x, arg = arg)
+  # tfd() instead of tf_interpolate(): the tfb-method of the latter only keeps
+  # the first of several per-function `arg`s (#327)
+  x_ <- tfd(x, arg = arg)
   arg <- ensure_list(arg)
   len <- map_dbl(arg, \(x) max(x) - min(x))
   tf_integrate(x_) / len
@@ -170,12 +185,14 @@ tf_fmean.default <- function(x, arg = tf_arg(x)) {
 #' @export
 #' @describeIn functionwise component-wise means of each vector-valued function
 tf_fmean.tf_mv <- function(x, arg = tf_arg(x)) {
-  tf_mv_fsummary_matrix(x, tf_fmean, arg = arg)
+  tf_mv_fsummary_matrix(x, tf_fmean, arg = if (!missing(arg)) arg)
 }
 
 #' @export
 #' @describeIn functionwise variance of each function:
-#'   \eqn{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x(t))^2 dt}
+#'   \eqn{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x_i)^2 dt}, where
+#'   \eqn{\bar x_i = \tfrac{1}{|T|}\int_T x_i(t) dt} is the mean of function
+#'   \eqn{i}
 tf_fvar <- function(x, arg = tf_arg(x)) {
   UseMethod("tf_fvar")
 }
@@ -187,20 +204,19 @@ tf_fvar.default <- function(x, arg = tf_arg(x)) {
   arg <- ensure_list(arg)
   len <- map_dbl(arg, \(x) max(x) - min(x))
   x_ <- tfd(x, arg = arg) # cast to tfd to avoid repeatedly casting back to tfb
-  x_mean <- tf_interpolate(x, arg = arg) |> tf_fmean()
-  x_c <- x_ - x_mean
+  x_c <- x_ - tf_fmean(x_)
   tf_integrate(x_c^2) / len
 }
 
 #' @export
 #' @describeIn functionwise component-wise variances of each vector-valued function
 tf_fvar.tf_mv <- function(x, arg = tf_arg(x)) {
-  tf_mv_fsummary_matrix(x, tf_fvar, arg = arg)
+  tf_mv_fsummary_matrix(x, tf_fvar, arg = if (!missing(arg)) arg)
 }
 
 #' @export
 #' @describeIn functionwise standard deviation of each function:
-#'   \eqn{\sqrt{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x(t))^2 dt}}
+#'   \eqn{\sqrt{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x_i)^2 dt}}
 tf_fsd <- function(x, arg = tf_arg(x)) {
   UseMethod("tf_fsd")
 }
@@ -213,10 +229,11 @@ tf_fsd.default <- function(x, arg = tf_arg(x)) {
 #' @export
 #' @describeIn functionwise component-wise standard deviations of each vector-valued function
 tf_fsd.tf_mv <- function(x, arg = tf_arg(x)) {
-  tf_mv_fsummary_matrix(x, tf_fsd, arg = arg)
+  tf_mv_fsummary_matrix(x, tf_fsd, arg = if (!missing(arg)) arg)
 }
 
-tf_mv_fsummary_matrix <- function(x, .f, arg = tf_arg(x)) {
+# `arg = NULL`: each component on its own grid, see tf_mv_comp_args()
+tf_mv_fsummary_matrix <- function(x, .f, arg = NULL) {
   comps <- tf_components(x)
   comp_names <- attr(x, "comp_names")
   if (!length(comps)) {
@@ -227,12 +244,27 @@ tf_mv_fsummary_matrix <- function(x, .f, arg = tf_arg(x)) {
       dimnames = list(names(x), comp_names)
     ))
   }
-  vals <- imap(comps, function(comp, nm) {
-    .f(comp, arg = tf_mv_component_arg(arg, nm, comp_names))
+  vals <- map2(comps, tf_mv_comp_args(x, arg), \(comp, comp_arg) {
+    .f(comp, arg = comp_arg)
   })
   ret <- do.call(cbind, vals)
   dimnames(ret) <- list(names(x), comp_names)
   ret
+}
+
+# `arg`s for each component of a tf_mv `x`: the components' own grids if `arg`
+# is NULL (= not supplied by the user), else `arg` as resolved by
+# tf_mv_component_arg(). Methods must not use `tf_arg(x)` as the default:
+# for all-irregular components sharing their grids, that is a per-function
+# list, which tf_mv_component_arg() mistakes for a per-component list if the
+# names of the functions are the component names.
+tf_mv_comp_args <- function(x, arg = NULL) {
+  comp_names <- attr(x, "comp_names")
+  if (is.null(arg)) {
+    return(map(tf_components(x), tf_arg))
+  }
+  map(comp_names, \(nm) tf_mv_component_arg(arg, nm, comp_names)) |>
+    setNames(comp_names)
 }
 
 tf_mv_component_arg <- function(arg, nm, comp_names) {
@@ -251,11 +283,18 @@ tf_mv_component_arg <- function(arg, nm, comp_names) {
 
 #' @export
 #' @describeIn functionwise cross-covariances between two functional vectors:
-#'   \eqn{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x(t)) (y_i(t)-\bar y(t)) dt}.
+#'   \eqn{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x_i) (y_i(t)-\bar y_i) dt}.
+#'   These are computed *within* each pair of functions \eqn{x_i, y_i}, on the
+#'   `arg` of `x`, not across the functions in `x` and `y`. An `x` or `y` of
+#'   length 1 is recycled.
 #'   For vector-valued functions (`tf_mv`), `tf_crosscov(x)` returns the
 #'   cross-covariances between all pairs of components of each function, and
 #'   `tf_crosscov(x, y)` those between the components of `x` and the
-#'   components of `y`, see Value.
+#'   components of `y`, see Value. Either of `x` and `y` can also be a
+#'   univariate `tf`, which counts as a single component. Each pair of
+#'   components is evaluated on the `arg` of the component of `x`, so entries
+#'   `[, j, k]` and `[, k, j]` can differ if the two components have
+#'   different `arg`s.
 tf_crosscov <- function(x, y, arg = tf_arg(x)) {
   UseMethod("tf_crosscov")
 }
@@ -266,7 +305,7 @@ tf_crosscov.default <- function(x, y, arg = tf_arg(x)) {
   assert_tf(x)
   assert_tf(y)
   if (is_tf_mv(y)) {
-    return(tf_mv_crosspairs(x, y, arg, tf_crosscov))
+    return(tf_mv_crosspairs(x, y, if (!missing(arg)) arg, tf_crosscov))
   }
   moments <- fwise_cross_moments(x, y, arg)
   moments$xy / moments$len
@@ -282,17 +321,21 @@ fwise_cross_moments <- function(x, y, arg, variances = FALSE) {
     )
   }
   assert_arg(arg = arg, x = x)
-  assert_true(identical(tf_domain(x), tf_domain(y)))
+  assert_same_domain_xy(x, y)
+  if (!length(x) || !length(y)) {
+    return(list(xy = numeric(0), xx = numeric(0), yy = numeric(0), len = 0))
+  }
   arg <- ensure_list(arg)
   # recycle a single function in `y` so it can be evaluated on per-function
   # `arg`s of `x`
   if (length(y) == 1 && length(arg) > 1) {
     y <- unname(y)[rep(1, length(arg))]
   }
-  # set up common args &
-  # cast to tfd to avoid repeatedly casting back to tfb
+  # evaluate on the common `arg` once (as tfd, to avoid repeatedly casting back
+  # to tfb) and center there
   center <- function(f) {
-    tfd(f, arg = arg) - tf_fmean(tf_interpolate(f, arg = arg))
+    f_ <- tfd(f, arg = arg)
+    f_ - tf_fmean(f_)
   }
   x_c <- center(x)
   y_c <- center(y)
@@ -306,7 +349,9 @@ fwise_cross_moments <- function(x, y, arg, variances = FALSE) {
 
 #' @export
 #' @describeIn functionwise cross-correlation between two functional vectors:
-#'   `tf_crosscov(x, y) / (tf_fsd(x) * tf_fsd(y))`
+#'   `tf_crosscov(x, y) / (tf_fsd(x) * tf_fsd(y))` for univariate `x` and `y`,
+#'   with all three terms computed on the `arg` of `x`. Same interface as
+#'   `tf_crosscov()`; not meaningful for (numerically) constant functions.
 tf_crosscor <- function(x, y, arg = tf_arg(x)) {
   UseMethod("tf_crosscor")
 }
@@ -316,7 +361,7 @@ tf_crosscor.default <- function(x, y, arg = tf_arg(x)) {
   assert_tf(x)
   assert_tf(y)
   if (is_tf_mv(y)) {
-    return(tf_mv_crosspairs(x, y, arg, tf_crosscor))
+    return(tf_mv_crosspairs(x, y, if (!missing(arg)) arg, tf_crosscor))
   }
   # center x and y only once instead of separately for covariance & variances
   moments <- fwise_cross_moments(x, y, arg, variances = TRUE)
@@ -327,13 +372,13 @@ tf_crosscor.default <- function(x, y, arg = tf_arg(x)) {
 #' @export
 #' @rdname functionwise
 tf_crosscov.tf_mv <- function(x, y = x, arg = tf_arg(x)) {
-  tf_mv_crosspairs(x, y, arg, tf_crosscov)
+  tf_mv_crosspairs(x, y, if (!missing(arg)) arg, tf_crosscov)
 }
 
 #' @export
 #' @rdname functionwise
 tf_crosscor.tf_mv <- function(x, y = x, arg = tf_arg(x)) {
-  tf_mv_crosspairs(x, y, arg, tf_crosscor)
+  tf_mv_crosspairs(x, y, if (!missing(arg)) arg, tf_crosscor)
 }
 
 # function-wise cross-(co)variances/-correlations `.f` between all pairs of
@@ -341,13 +386,12 @@ tf_crosscor.tf_mv <- function(x, y = x, arg = tf_arg(x)) {
 # `tf` counts as a single unnamed component).
 # Returns an array with dims (functions, components of x, components of y).
 # Each pair is evaluated on the `arg` of the respective component of `x`, just
-# like the univariate methods use the `arg` of `x`.
+# like the univariate methods use the `arg` of `x`; `arg = NULL` means: each
+# component on its own grid.
 tf_mv_crosspairs <- function(x, y, arg, .f) {
   assert_tf(x)
   assert_tf(y)
-  if (!identical(tf_domain(x), tf_domain(y))) {
-    cli::cli_abort("{.arg x} and {.arg y} must have the same domain.")
-  }
+  assert_same_domain_xy(x, y)
   n_x <- vec_size(x)
   n_y <- vec_size(y)
   if (n_x != n_y && n_x != 1 && n_y != 1) {
@@ -359,14 +403,28 @@ tf_mv_crosspairs <- function(x, y, arg, .f) {
   y_names <- if (is_tf_mv(y)) attr(y, "comp_names")
   x_comps <- if (is_tf_mv(x)) tf_components(x) else list(x)
   y_comps <- if (is_tf_mv(y)) tf_components(y) else list(y)
-  x_args <- if (is_tf_mv(x)) {
-    map(x_names, \(nm) tf_mv_component_arg(arg, nm, x_names))
-  } else {
-    list(arg)
-  }
+  x_args <- if (is_tf_mv(x)) tf_mv_comp_args(x, arg) else
+    list(arg %||% tf_arg(x))
   n <- if (n_x == 1) n_y else n_x
   f_names <- if (n_x == n) names(x) else names(y)
   dims <- c(n, length(x_comps), length(y_comps))
+  walk2(x_comps, x_args, \(x_comp, x_arg) assert_arg(arg = x_arg, x = x_comp))
+  if (!length(x_comps) && !is.null(arg)) {
+    # no component to validate an explicit `arg` against: use `x` itself, with
+    # the domain of `y` if that of `x` is still unknown
+    x_check <- x
+    if (unknown_domain(x) && !unknown_domain(y)) {
+      attr(x_check, "domain") <- tf_domain(y)
+    }
+    assert_arg(arg = arg, x = x_check)
+  }
+  if (!all(dims)) {
+    return(array(
+      numeric(0),
+      dim = dims,
+      dimnames = list(f_names[seq_len(n)], x_names, y_names)
+    ))
+  }
   # arrays fill their first dims fastest: loop over the components of y, then x
   pairs <- map(y_comps, function(y_comp) {
     map2(x_comps, x_args, \(x_comp, x_arg) .f(x_comp, y_comp, arg = x_arg))
@@ -376,4 +434,17 @@ tf_mv_crosspairs <- function(x, y, arg, .f) {
     dim = dims,
     dimnames = list(f_names, x_names, y_names)
   )
+}
+
+assert_same_domain_xy <- function(x, y) {
+  if (!same_domains(x, y)) {
+    cli::cli_abort(c(
+      "{.arg x} and {.arg y} must have the same domain.",
+      "i" = paste0(
+        "Domains are [{tf_domain(x)[1]}, {tf_domain(x)[2]}] and ",
+        "[{tf_domain(y)[1]}, {tf_domain(y)[2]}]."
+      )
+    ))
+  }
+  invisible(TRUE)
 }

@@ -178,3 +178,132 @@ test_that("tf_crosscov/tf_crosscor recycle a single function for per-function ar
     )
   }
 })
+
+# direct trapezoid-rule computation of function-wise (cross-)moments from
+# evaluations, independent of tf_integrate()/tf_fmean()
+fwise_moments_oracle <- function(x, y, arg) {
+  arg <- if (is.list(arg)) arg else rep(list(arg), max(length(x), length(y)))
+  evaluate <- function(f) {
+    if (length(f) == 1) {
+      return(lapply(arg, \(a) tf_evaluate(f, arg = a)[[1]]))
+    }
+    tf_evaluate(f, arg = arg)
+  }
+  vx <- evaluate(x)
+  vy <- evaluate(y)
+  t(mapply(
+    \(a, ex, ey) {
+      w <- (c(diff(a), 0) + c(0, diff(a))) / 2
+      len <- diff(range(a))
+      cx <- ex - sum(w * ex) / len
+      cy <- ey - sum(w * ey) / len
+      c(
+        cov = sum(w * cx * cy) / len,
+        cor = sum(w * cx * cy) / sqrt(sum(w * cx^2) * sum(w * cy^2)),
+        mean_x = sum(w * ex) / len,
+        var_x = sum(w * cx^2) / len
+      )
+    },
+    arg,
+    vx,
+    vy
+  ))
+}
+
+test_that("tf_crosscov/tf_crosscor/tf_fvar give hand-computed values", {
+  arg <- c(0, 0.5, 1)
+  x <- tfd(arg, arg = arg)
+  y <- tfd(2 * arg, arg = arg)
+  expect_equal(tf_fvar(x), 0.125, ignore_attr = TRUE)
+  expect_equal(tf_fvar(y), 0.5, ignore_attr = TRUE)
+  expect_equal(tf_crosscov(x, y), 0.25, ignore_attr = TRUE)
+  expect_equal(tf_crosscor(x, y), 1, ignore_attr = TRUE)
+})
+
+test_that("function-wise moments of tfb use each function's own arg (#318)", {
+  set.seed(3181)
+  xi <- tf_rgp(3) |> tf_jiggle() |> tfd(evaluator = tf_approx_fill_extend)
+  yb <- suppressMessages(tfb(tf_rgp(3), k = 10))
+  arg_i <- tf_arg(xi)
+  oracle <- fwise_moments_oracle(xi, yb, arg_i)
+  expect_equal(tf_crosscov(xi, yb), oracle[, "cov"], ignore_attr = TRUE)
+  expect_equal(tf_crosscor(xi, yb), oracle[, "cor"], ignore_attr = TRUE)
+  oracle_1 <- fwise_moments_oracle(xi, yb[1], arg_i)
+  expect_equal(tf_crosscov(xi, yb[1]), oracle_1[, "cov"], ignore_attr = TRUE)
+  expect_equal(tf_crosscor(xi, yb[1]), oracle_1[, "cor"], ignore_attr = TRUE)
+  # tf_fmean / tf_fvar of a tfb on per-function arg
+  oracle_y <- fwise_moments_oracle(yb, yb, arg_i)
+  expect_equal(
+    tf_fmean(yb, arg = arg_i),
+    oracle_y[, "mean_x"],
+    ignore_attr = TRUE
+  )
+  expect_equal(
+    tf_fvar(yb, arg = arg_i),
+    oracle_y[, "var_x"],
+    ignore_attr = TRUE
+  )
+  # arg on a subinterval of the domain
+  arg_sub <- seq(0.2, 0.8, length.out = 31)
+  oracle_sub <- fwise_moments_oracle(yb, rev(yb), arg_sub)
+  expect_equal(
+    tf_crosscov(yb, rev(yb), arg = arg_sub),
+    oracle_sub[, "cov"],
+    ignore_attr = TRUE
+  )
+  expect_equal(
+    tf_fvar(yb, arg = arg_sub),
+    oracle_sub[, "var_x"],
+    ignore_attr = TRUE
+  )
+})
+
+test_that("tf_crosscov/tf_crosscor handle empty inputs and equal domains", {
+  set.seed(3182)
+  x <- tf_rgp(2)
+  expect_identical(tf_crosscov(x[1], x[0]), numeric(0))
+  expect_identical(tf_crosscor(x[0], x[1]), numeric(0))
+  # integer and double domain endpoints are the same domain
+  expect_equal(
+    tf_crosscov(tfd(0:2, arg = 0:2), tfd(c(0, 1, 2), arg = c(0, 1, 2))),
+    tf_fvar(tfd(0:2, arg = 0:2)),
+    ignore_attr = TRUE
+  )
+  expect_error(
+    tf_crosscov(x, tf_rgp(2, arg = seq(0, 2, length.out = 21))),
+    "same domain"
+  )
+})
+
+test_that("function-wise moments agree for equivalent forms of arg (#318)", {
+  set.seed(3185)
+  yb <- suppressMessages(tfb(tf_rgp(3), k = 10))
+  a <- c(0, 0.13, 0.2, 0.38, 0.51, 0.7, 0.83, 1)
+  for (f in list(tf_fmean, tf_fvar)) {
+    ref <- f(yb, arg = a)
+    expect_equal(f(yb, arg = list(a)), ref)
+    expect_equal(f(yb, arg = rep(list(a), 3)), ref)
+  }
+  for (f in list(tf_crosscov, tf_crosscor)) {
+    ref <- f(yb, rev(yb), arg = a)
+    expect_equal(f(yb, rev(yb), arg = list(a)), ref)
+    expect_equal(f(yb, rev(yb), arg = rep(list(a), 3)), ref)
+  }
+  # also for an antiderivative basis, whose values depend on the evaluation
+  # grid (#328)
+  g <- seq(0, 1, length.out = 11)
+  x <- tfd(rbind(sin(2 * pi * g), cos(2 * pi * g), sin(3 * pi * g)), arg = g)
+  z <- suppressMessages(
+    tf_derive(tfb(x, bs = "cr", k = 6, penalized = FALSE), order = -1)
+  )
+  for (f in list(tf_fmean, tf_fvar)) {
+    expect_equal(f(z, arg = rep(list(a), 3)), f(z, arg = a))
+  }
+  for (f in list(tf_crosscov, tf_crosscor)) {
+    expect_equal(f(z, rev(z), arg = rep(list(a), 3)), f(z, rev(z), arg = a))
+  }
+  # empty FPC prototype with explicit arg
+  p <- suppressMessages(tfb_fpc(NULL, domain = c(0, 1)))
+  expect_identical(tf_fmean(p, arg = c(0, 0.5, 1)), numeric(0))
+  expect_identical(tf_fvar(p, arg = c(0, 0.5, 1)), numeric(0))
+})

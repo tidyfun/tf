@@ -542,3 +542,114 @@ test_that("tf_crosscov/tf_crosscor handle other tf_mv flavours (#274)", {
   expect_identical(dim(tf_crosscov(fna[0])), c(0L, 2L, 2L))
   expect_identical(dim(tf_crosscor(tfd_mv(list()))), c(0L, 0L, 0L))
 })
+
+test_that("tf_mv function-wise summaries give hand-computed values (#274)", {
+  arg <- c(0, 0.5, 1)
+  fm <- tfd_mv(list(u = tfd(arg, arg = arg), v = tfd(2 * arg, arg = arg)))
+  expect_equal(
+    tf_crosscov(fm)[1, , ],
+    matrix(
+      c(0.125, 0.25, 0.25, 0.5),
+      2,
+      dimnames = list(c("u", "v"), c("u", "v"))
+    )
+  )
+  expect_equal(unname(tf_crosscor(fm)[1, , ]), matrix(1, 2, 2))
+})
+
+test_that("tf_mv summaries use component grids if names(x) == comp_names (#318)", {
+  # all-irregular components sharing per-function grids: tf_arg(m) is a list
+  # with one grid per *function*, named like the *components*
+  g <- list(a = c(0, 0.2, 0.5, 1), b = c(0, 0.3, 0.4, 0.7, 0.9, 1))
+  x <- tfd(list(a = c(0, 1, -1, 0), b = c(1, 0, 2, 0, -1, 0.5)), arg = g)
+  m <- tfd_mv(list(a = x, b = x^2))
+  expect_equal(tf_crosscov(m)[, "a", "a"], tf_fvar(x))
+  expect_equal(tf_crosscov(m)[, "a", "b"], tf_crosscov(x, x^2))
+  expect_equal(tf_crosscor(m)[, "b", "a"], tf_crosscor(x^2, x))
+  expect_equal(tf_fvar(m)[, "a"], tf_fvar(x))
+  expect_equal(tf_fmean(m)[, "b"], tf_fmean(x^2))
+  expect_equal(tf_fsd(m)[, "a"], tf_fsd(x))
+  expect_equal(tf_fmax(m)[, "a"], tf_fmax(x))
+  expect_equal(tf_fmax(m)[, "b"], tf_fmax(x^2))
+  expect_equal(tf_fmin(m)[, "a"], tf_fmin(x))
+  expect_equal(tf_fmedian(m)[, "a"], tf_fmedian(x))
+  expect_equal(lapply(tf_frange(m), \(r) r$a), tf_frange(x))
+  expect_equal(lapply(tf_fwise(m, \(.x) .x$arg), \(r) r$b), g)
+  # explicit per-function arg: unnamed list
+  expect_equal(tf_fvar(m, arg = unname(tf_arg(m)))[, "a"], tf_fvar(x))
+})
+
+test_that("tf_crosscov/tf_crosscor on tf_mv take per-component arg lists", {
+  set.seed(3184)
+  fm <- tfd_mv(list(u = tf_rgp(3), v = tf_rgp(3)))
+  arg_u <- seq(0, 1, length.out = 21)
+  arg_v <- seq(0, 1, length.out = 11)
+  for (f in list(tf_crosscov, tf_crosscor)) {
+    res <- f(fm, arg = list(v = arg_v, u = arg_u))
+    expect_equal(
+      res[, "u", "v"],
+      f(fm$u, fm$v, arg = arg_u),
+      ignore_attr = TRUE
+    )
+    expect_equal(
+      res[, "v", "u"],
+      f(fm$v, fm$u, arg = arg_v),
+      ignore_attr = TRUE
+    )
+  }
+})
+
+test_that("tf_crosscov/tf_crosscor on tf_mv: names, empty inputs, domains (#318)", {
+  set.seed(3183)
+  fm <- tfd_mv(list(u = tf_rgp(3), v = tf_rgp(3)))
+  names(fm) <- c("f1", "f2", "f3")
+  gm <- tfd_mv(list(a = tf_rgp(3), b = tf_rgp(3), c = tf_rgp(3)))
+  names(gm) <- c("g1", "g2", "g3")
+  expect_identical(
+    dimnames(tf_crosscov(fm, gm[1])),
+    list(c("f1", "f2", "f3"), c("u", "v"), c("a", "b", "c"))
+  )
+  expect_identical(dimnames(tf_crosscov(fm[1], gm))[[1]], c("g1", "g2", "g3"))
+  expect_identical(
+    dimnames(tf_crosscor(fm, tf_rgp(3))),
+    list(c("f1", "f2", "f3"), c("u", "v"), NULL)
+  )
+  # empty inputs return empty arrays
+  for (f in list(tf_crosscov, tf_crosscor)) {
+    expect_identical(dim(f(fm[1], gm[0])), c(0L, 2L, 3L))
+    expect_identical(dim(f(fm[0], gm[1])), c(0L, 2L, 3L))
+    expect_identical(dim(f(tfd_mv(list(x = tfd(), y = tfd())))), c(0L, 2L, 2L))
+  }
+  fi <- tfd_mv(list(
+    u = tf_rgp(3) |> tf_jiggle(),
+    v = tf_rgp(3) |> tf_jiggle()
+  ))
+  expect_identical(dim(tf_crosscov(fi[0])), c(0L, 2L, 2L))
+  # `arg` is validated also for empty inputs
+  expect_error(tf_crosscov(fm[0], arg = c(-10, 10)))
+  expect_error(tf_crosscov(fm$u[0], fm[1], arg = c(-10, 10)))
+  expect_error(tf_crosscov(fm$u[1], fm[0], arg = c(-10, 10)))
+  expect_error(tf_crosscor(fm[0], arg = list(u = c(0, 1), v = c(-10, 10))))
+  expect_error(tf_crosscov(tfd_mv(list()), fm[1], arg = c(-10, 10)))
+  expect_error(tf_crosscov(tfd_mv(list()), arg = "bad"))
+  expect_error(tf_crosscov(tfd_mv(list()), fm[1], arg = c(1, 0)))
+  expect_error(tf_crosscov(
+    tfd_mv(list()),
+    fm[1],
+    arg = list(c(0, 1), c(0, 0.5))
+  ))
+  expect_identical(
+    dim(tf_crosscov(tfd_mv(list()), arg = list())),
+    c(0L, 0L, 0L)
+  )
+  expect_identical(
+    dim(tf_crosscov(tfd_mv(list()), fm[1], arg = c(0, 1))),
+    c(0L, 0L, 2L)
+  )
+  # integer and double domain endpoints are the same domain
+  fd <- tfd_mv(list(
+    a = tfd(0:2, arg = 0:2),
+    b = tfd(c(0, 1, 2), arg = c(0, 1, 2))
+  ))
+  expect_equal(unname(tf_crosscov(fd)[1, , ]), matrix(tf_fvar(fd$a), 2, 2))
+})
