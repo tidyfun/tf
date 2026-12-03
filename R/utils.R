@@ -286,6 +286,38 @@ unique_id <- function(x) {
 
 na_to_0 <- function(x) replace(x, is.na(x), 0)
 
+# do.call(rbind/cbind, x) for a list of plain vectors/matrices whose names may
+# be user-controlled (curve, component or argument names): do.call() would
+# match an element named "deparse.level" to that formal of rbind()/cbind()
+# (#322). Such names are swapped for a placeholder that occurs neither among
+# the list names nor in any of the elements' own dimnames, and
+# restored in the result's dimnames, so the result is that of
+# do.call(bind, x) in all other cases (dimnames incl.).
+# Only for plain vectors and matrices: not for data frames or other classes
+# with their own rbind()/cbind() methods (and other formals).
+bind_list <- function(x, bind = c("rbind", "cbind")) {
+  bind <- match.arg(bind)
+  nms <- names(x)
+  clash <- nms %in% "deparse.level"
+  if (!any(clash)) {
+    return(do.call(bind, x))
+  }
+  margin <- if (bind == "rbind") 1L else 2L
+  # all dimnames of all elements (also of 1-d arrays, which have no `margin`)
+  taken <- c(nms, unlist(map(x, dimnames), use.names = FALSE))
+  placeholder <- "deparse.level_"
+  while (placeholder %in% taken) {
+    placeholder <- paste0(placeholder, "_")
+  }
+  names(x)[clash] <- placeholder
+  ret <- do.call(bind, x)
+  dn <- dimnames(ret)[[margin]]
+  if (!is.null(dn)) {
+    dimnames(ret)[[margin]][dn %in% placeholder] <- "deparse.level"
+  }
+  ret
+}
+
 sort_unique <- function(x, simplify = FALSE) {
   if (simplify) {
     x <- unlist(x, use.names = FALSE)

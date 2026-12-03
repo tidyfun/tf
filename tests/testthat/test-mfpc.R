@@ -352,3 +352,81 @@ test_that("re-scoring new data with NA curves yields NA scores, not zeros", {
   expect_true(all(is.na(s[2, ])))
   expect_false(anyNA(s[c(1, 3), ]))
 })
+
+test_that("MFPC with names matching rbind()/cbind() formals (#322)", {
+  set.seed(322)
+  x <- tf_rgp(6)
+  y <- tf_rgp(6)
+  curve_names <- c("deparse.level", "make.row.names", letters[1:4])
+  names(x) <- names(y) <- curve_names
+  g_odd <- tfd_mv(list(deparse.level = x, make.row.names = y))
+  g_ref <- tfd_mv(list(u = setNames(x, NULL), v = setNames(y, NULL)))
+  m_odd <- tfb_mfpc(g_odd, npc = 3)
+  m_ref <- tfb_mfpc(g_ref, npc = 3)
+  s_odd <- tf_mfpc_scores(m_odd)
+  expect_identical(dim(s_odd), c(6L, 3L))
+  expect_identical(rownames(s_odd), curve_names)
+  expect_equal(unname(s_odd), unname(tf_mfpc_scores(m_ref)))
+  # re-scoring new data: one score row per new curve, in order
+  r_odd <- tf_rebase(g_odd[c(2, 1)], m_odd)
+  r_ref <- tf_rebase(g_ref[c(2, 1)], m_ref)
+  expect_equal(unname(tf_mfpc_scores(r_odd)), unname(tf_mfpc_scores(r_ref)))
+  expect_equal(unname(tf_mfpc_scores(r_odd)), unname(s_odd[c(2, 1), ]))
+  # demotion of a component assigned via $<-
+  suppressWarnings(m_odd$deparse.level <- m_odd$make.row.names)
+  suppressWarnings(m_ref$u <- m_ref$v)
+  expect_equal(
+    unname(as.matrix(tf_component(m_odd, 1))),
+    unname(as.matrix(tf_component(m_ref, 1)))
+  )
+})
+
+test_that("demotion hands curve names to the scoring function (#322)", {
+  set.seed(322)
+  curve_names <- c("deparse.level", "b", "c", "d", "e")
+  for (nms in list(curve_names, NULL)) {
+    x <- tf_rgp(5)
+    names(x) <- nms
+    m <- tfb_mfpc(tfd_mv(list(u = x, v = 2 * x)), npc = 2)
+    uni <- attr(m, "mfpc")$uni[[1]]
+    orig <- uni$scoring_function %||% .fpc_wsvd_scores
+    seen <- "not called"
+    seen_data <- NULL
+    # (pins an internal contract: the scoring function gets the [curve, arg]
+    # reconstruction of the component on the stored univariate grid, with
+    # curve names as row names)
+    uni$scoring_function <- function(data, ...) {
+      seen <<- rownames(data)
+      seen_data <<- data
+      orig(data, ...)
+    }
+    comp <- tf_component(m, 1)
+    demoted <- new_tfb_fpc_demoted(comp, uni)
+    expect_identical(seen, names(m))
+    expect_identical(names(demoted), names(m))
+    if (!is.null(nms)) expect_identical(seen, curve_names)
+    expect_length(demoted, 5)
+    expect_identical(dim(seen_data), c(5L, length(uni$arg)))
+    expect_equal(
+      unname(seen_data),
+      unname(do.call(rbind, unname(tf_evaluate(comp, arg = uni$arg)))),
+      tolerance = 1e-10
+    )
+  }
+})
+
+test_that("tfb_fpc() of tfd named like rbind() formals (#322)", {
+  set.seed(322)
+  x <- tf_rgp(6, arg = 21L)
+  nms <- c("deparse.level", "make.row.names", letters[1:4])
+  named <- setNames(x, nms)
+  f_named <- tfb_fpc(named)
+  f_ref <- tfb_fpc(setNames(x, NULL))
+  expect_named(f_named, nms)
+  expect_length(f_named, 6)
+  expect_equal(unname(coef(f_named)), unname(coef(f_ref)))
+  expect_equal(
+    unname(tf_evaluations(f_named)),
+    unname(tf_evaluations(f_ref))
+  )
+})

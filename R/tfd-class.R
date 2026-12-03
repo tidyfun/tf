@@ -487,6 +487,8 @@ tfd.data.frame <- function(
   if (is.logical(data[[2]])) {
     data[[2]] <- as.numeric(data[[2]])
   }
+  # ids become factor levels below, so they must be distinct as labels (#322)
+  assert_unambiguous_ids(data[[1]])
   # (id, arg) pairs of observed values must be unique (#311); rows with NA
   # values are dropped in new_tfd(), so they may duplicate an (id, arg)
   check_duplicated_id_arg(data[!is.na(data[[3]]), , drop = FALSE])

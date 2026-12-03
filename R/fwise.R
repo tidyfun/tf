@@ -247,7 +247,7 @@ tf_mv_fsummary_matrix <- function(x, .f, arg = NULL) {
   vals <- map2(comps, tf_mv_comp_args(x, arg), \(comp, comp_arg) {
     .f(comp, arg = comp_arg)
   })
-  ret <- do.call(cbind, vals)
+  ret <- bind_list(vals, "cbind")
   dimnames(ret) <- list(names(x), comp_names)
   ret
 }

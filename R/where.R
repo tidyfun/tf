@@ -186,7 +186,7 @@ tf_where_impl <- function(f, cond_quo, return, arg) {
       return(data.frame(begin = numeric(0), end = numeric(0)))
     }
     where_at <- map(where_at, range)
-    where_at <- do.call(rbind, where_at) |>
+    where_at <- bind_list(where_at) |>
       as.data.frame() |>
       setNames(c("begin", "end"))
     return(where_at)

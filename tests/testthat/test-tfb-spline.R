@@ -320,3 +320,196 @@ test_that("global and pre-specified smoothing options work", {
     tolerance = 1e-2
   )
 })
+
+test_that("tfb_spline inputs named like rbind()/cbind() formals (#322)", {
+  nms <- c("deparse.level", "make.row.names")
+  arg <- seq(0, 1, length.out = 6)
+  vals <- list(sin(2 * arg), cos(2 * arg))
+  ref <- tfb_spline(
+    do.call(rbind, vals),
+    arg = arg,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  # list of vectors on a common grid (-> matrix method)
+  from_vecs <- tfb_spline(
+    setNames(vals, nms),
+    arg = arg,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_named(from_vecs, nms)
+  expect_equal(tf_evaluations(from_vecs), setNames(tf_evaluations(ref), nms))
+  # list of vectors on different grids (-> data.frame method)
+  args <- list(arg, arg[-6])
+  # (curve names come from `arg` here, as before #322; see #319)
+  from_irreg <- tfb_spline(
+    list(vals[[1]], vals[[2]][-6]),
+    arg = setNames(args, nms),
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_named(from_irreg, nms)
+  # independent reference: per-curve least squares fit on the fitted basis
+  ys <- list(vals[[1]], vals[[2]][-6])
+  ls_fit <- function(f, i) {
+    X <- attr(f, "basis")(args[[i]])
+    drop(X %*% qr.coef(qr(X), ys[[i]]))
+  }
+  for (i in 1:2) {
+    expect_equal(
+      tf_evaluate(from_irreg, arg = args[[i]])[[i]],
+      ls_fit(from_irreg, i),
+      tolerance = 1e-8
+    )
+  }
+  # list of data.frames
+  dfs <- map2(args, ys, \(a, v) data.frame(arg = a, value = v))
+  from_dfs <- tfb_spline(
+    setNames(dfs, nms),
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_named(from_dfs, nms)
+  for (i in 1:2) {
+    expect_equal(
+      tf_evaluate(from_dfs, arg = args[[i]])[[i]],
+      ls_fit(from_dfs, i),
+      tolerance = 1e-8
+    )
+  }
+  # long data.frame with such ids (unpenalized least squares on a regular grid)
+  long <- data.frame(
+    id = rep(nms, each = 6),
+    arg = rep(arg, 2),
+    value = unlist(vals)
+  )
+  from_long <- tfb_spline(long, k = 4, penalized = FALSE, verbose = FALSE)
+  expect_named(from_long, nms)
+  expect_equal(
+    tf_evaluations(from_long),
+    setNames(tf_evaluations(ref), nms),
+    tolerance = 1e-8
+  )
+})
+
+test_that("tfb constructors abort on ids that collide as labels (#322)", {
+  arg <- seq(0, 1, length.out = 6)
+  d <- data.frame(
+    id = rep(c(1, 1 + 1e-15, 2), each = 6),
+    arg = rep(arg, 3),
+    value = c(sin(arg), cos(arg), arg)
+  )
+  expect_error(
+    tfb_spline(d, k = 4, verbose = FALSE),
+    "distinct as labels",
+    class = "rlang_error"
+  )
+  expect_error(tfb_fpc(d), "distinct as labels")
+  expect_error(fpc_wsvd(d), "distinct as labels")
+  # unambiguous numeric ids still work and keep their order
+  d$id <- rep(c(3, 1, 2), each = 6)
+  f <- tfb_spline(d, k = 4, penalized = FALSE, verbose = FALSE)
+  expect_named(f, c("3", "1", "2"))
+  expect_equal(tf_evaluations(f)[["2"]], arg, tolerance = 1e-8)
+})
+
+test_that("tfb_spline.list: names of matrix entries and empty lists (#322)", {
+  arg <- seq(0, 1, length.out = 6)
+  m1 <- rbind(sin(arg), cos(arg))
+  m2 <- rbind(arg + 0, arg^2)
+  ref <- tfb_spline(
+    rbind(m1, m2),
+    arg = arg,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  # list names are not used for matrix entries (as for rbind())
+  from_mats <- tfb_spline(
+    list(a = m1, b = m2),
+    arg = arg,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_length(from_mats, 4)
+  expect_named(from_mats, c("1", "2", "3", "4"))
+  expect_equal(tf_evaluations(from_mats), tf_evaluations(ref))
+  # ... their row names are
+  r1 <- matrix(sin(arg), nrow = 1, dimnames = list("r1", NULL))
+  r2 <- matrix(cos(arg), nrow = 1, dimnames = list("r2", NULL))
+  from_rows <- tfb_spline(
+    list(r1, r2),
+    arg = arg,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_named(from_rows, c("r1", "r2"))
+  expect_equal(
+    unname(tf_evaluations(from_rows)),
+    unname(tf_evaluations(ref)[1:2])
+  )
+  # empty lists give length-0 objects
+  for (empty in list(list(), setNames(list(), character(0)))) {
+    # (warns, as before #322)
+    expect_warning(e <- tfb_spline(empty, verbose = FALSE), "prototype")
+    expect_s3_class(e, "tfb_spline")
+    expect_length(e, 0)
+  }
+})
+
+test_that("tfb_spline.list on irregular grids: names as before #322", {
+  # expected: output of tf 0.5.1 (before #322), except that names colliding
+  # with formals of rbind.data.frame() errored there. List naming is to be
+  # redefined in #319.
+  g <- (0:5) / 5
+  fit <- function(d, a) {
+    tfb_spline(d, arg = a, k = 4, penalized = FALSE, verbose = FALSE)
+  }
+  data3 <- list(sin(g), cos(g[-6]), 2 * g[-1])
+  arg3 <- list(g, g[-6], g[-1])
+  # with an empty (NA) 2nd curve, which is dropped:
+  data_e <- list(sin(g), numeric(), 2 * g[-1])
+  arg_e <- list(g, numeric(), g[-1])
+  cases <- list(
+    list(nms = NULL, arg = c("1", "2", "3"), arg_e = c("1", "3")),
+    list(nms = c("a", "b", "c"), arg = c("a", "b", "c"), arg_e = c("a", "c")),
+    list(
+      nms = c("", "", ""),
+      arg = c("NA.", "NA..1", "NA..2"),
+      arg_e = c("NA.", "NA..2")
+    ),
+    list(nms = c("a", NA, "c"), arg = c("a", "c"), arg_e = c("a", "c")),
+    list(nms = c("a", "a", "b"), arg = c("a", "a.1", "b"), arg_e = c("a", "b")),
+    list(nms = c("3", "1", "2"), arg = c("3", "1", "2"), arg_e = c("3", "2")),
+    list(
+      nms = c("deparse.level", "make.row.names", "c"),
+      arg = c("deparse.level", "make.row.names", "c"),
+      arg_e = c("deparse.level", "c")
+    )
+  )
+  for (case in cases) {
+    info <- deparse(case$nms)
+    # names on `data` are not used on this path
+    expect_named(fit(setNames(data3, case$nms), arg3), c("1", "2", "3"))
+    expect_named(fit(setNames(data_e, case$nms), arg_e), c("1", "3"))
+    # names on `arg` are
+    on_arg <- fit(data3, setNames(arg3, case$nms))
+    expect_identical(names(on_arg), case$arg, info = info)
+    expect_identical(
+      names(fit(data_e, setNames(arg_e, case$nms))),
+      case$arg_e,
+      info = info
+    )
+  }
+  # values do not depend on the names
+  ref <- fit(data3, arg3)
+  odd <- fit(data3, setNames(arg3, cases[[7]]$nms))
+  expect_equal(unname(tf_evaluations(odd)), unname(tf_evaluations(ref)))
+})

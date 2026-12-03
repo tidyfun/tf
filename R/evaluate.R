@@ -101,26 +101,25 @@ tf_evaluate.tfb <- function(object, arg, ...) {
   }
   arg <- ensure_list(arg)
   assert_arg(arg, object, check_unique = FALSE)
-  if (length(arg) == 1) {
+  na_entries <- is.na(object)
+  if (all(na_entries)) {
+    # no basis evaluation (also for length 0): prototypes and vectors of only
+    # NA entries may carry no basis (#322)
+    ret <- map(rep_len(arg, length(object)), \(a) rep(NA_real_, length(a)))
+  } else if (length(arg) == 1) {
     arg <- unlist(arg, use.names = FALSE)
-    na_entries <- is.na(object)
     ret <- vector("list", length(object))
-    if (any(!na_entries)) {
-      evals <- evaluate_tfb_once(
-        x = arg,
-        arg = tf_arg(object),
-        coefs = do.call(cbind, unname(coef(object[!na_entries]))),
-        basis = attr(object, "basis"),
-        X = attr(object, "basis_matrix")
-      )
-      ret_non_na <- if (length(arg) == 1) {
-        # avoid cast to simple vector for point evaluations
-        split(evals, seq_along(evals))
-      } else {
-        split(evals, col(as.matrix(evals)))
-      }
-      ret[!na_entries] <- ret_non_na
-    }
+    evals <- evaluate_tfb_once(
+      x = arg,
+      arg = tf_arg(object),
+      coefs = do.call(cbind, unname(coef(object[!na_entries]))),
+      basis = attr(object, "basis"),
+      X = attr(object, "basis_matrix")
+    )
+    # one column per curve, also for a single `arg` value or an empty `arg`
+    # (then every curve gets numeric(0), like for tfd) (#322)
+    dimnames(evals) <- NULL
+    ret[!na_entries] <- map(seq_len(ncol(evals)), \(i) evals[, i])
     if (any(na_entries)) {
       ret[na_entries] <- list(rep(NA_real_, length(arg)))
     }
@@ -134,6 +133,8 @@ tf_evaluate.tfb <- function(object, arg, ...) {
       basis = attr(object, "basis"),
       X = attr(object, "basis_matrix")
     )
+    # (row names of stored basis matrices must not name the evaluations)
+    dimnames(X_union) <- NULL
     ret <- map2(arg, unname(coef(object)), function(x, z) {
       if (!length(z) || anyNA(z)) {
         return(rep(NA_real_, length(x)))
@@ -141,8 +142,12 @@ tf_evaluate.tfb <- function(object, arg, ...) {
       drop(X_union[match(x, arg_union), , drop = FALSE] %*% z)
     })
   }
-  if (!is_tfb_fpc(object)) {
-    ret <- map(ret, attr(object, "family")$linkinv)
+  family <- attr(object, "family")
+  # (prototypes have no usable family; inverse links are applied to NA
+  # evaluations as well, but some (e.g. logit's C code) reject empty input)
+  has_family <- is.list(family) || is.environment(family)
+  if (!is_tfb_fpc(object) && has_family && is.function(family$linkinv)) {
+    ret <- map(ret, \(e) if (length(e)) family$linkinv(e) else e)
   }
   setNames(ret, names(object))
 }
@@ -165,6 +170,7 @@ tfb_design_rows <- function(x, arg, basis, X) {
   Xnew
 }
 
+# returns a [length(x), ncol(coefs)] matrix (never dropped to a vector)
 evaluate_tfb_once <- function(x, arg, coefs, basis, X) {
-  drop(tfb_design_rows(x, arg, basis, X) %*% coefs)
+  tfb_design_rows(x, arg, basis, X) %*% coefs
 }

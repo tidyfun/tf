@@ -1,3 +1,39 @@
+# tf (development version)
+
+## Bug fixes
+
+* Curve, component and argument names that match formal arguments of
+  `rbind()`, `cbind()`, `c()`, `rbind.data.frame()`, `vctrs::data_frame()`,
+  `vctrs::vec_c()` or internal helpers (e.g. `"deparse.level"`,
+  `"make.row.names"`, `"recursive"`, `".size"`, `".ptype"`, `"verbose"`) no
+  longer break or silently corrupt `as.data.frame(unnest = TRUE)`, `x[i, j]`,
+  `tf_where(return = "range")`, `tf_combine()`, `tf_integrate(definite =
+  FALSE)`, the `tfb_spline()` list and data frame methods, `tfb()` and
+  `tfb_fpc()` from `tfd`, `tfb_mfpc()`, and `tf_mv` summaries and
+  conversions (#322).
+* Named `tf` operands of `sum()`, `prod()` and of pointwise `min()`, `max()`
+  and `range()` (i.e., without `depth`) are no longer matched to arguments of
+  internal helpers: e.g. `sum(x, verbose = y)` used to silently ignore `y`,
+  and `sum(x, op = y)` failed (#322).
+* `as.data.frame(unnest = TRUE)` now always has row names 1..N; for named
+  `tf` vectors these used to be derived from the names (`"a.1"`, `"a.2"`, ...)
+  (#322).
+* Evaluating `tfb` objects on an empty grid via `tf_evaluate(x, numeric())`
+  or `x[, numeric()]` now returns empty evaluations as for `tfd` instead of
+  failing (also for non-identity links such as `binomial()`), and
+  `as.matrix(x, arg = numeric())` returns an n x 0 matrix. Length-0
+  prototypes such as `tfb()` and vectors of only `NA` entries without a basis
+  (e.g. `rep(tfb(), length.out = 2)`) can now be evaluated on any valid
+  explicit `arg` grid (#322).
+* `tf_evaluate()` on `tfb` no longer returns evaluation vectors named by the
+  grid values; this happened for `tfb_fpc` and for spline bases whose basis
+  matrix has row names (e.g. `bs = "re"`), for per-curve grids and for a
+  single curve on a shared grid (#322).
+* `tfd()`, `tfd_mv()`, `tfb_spline()`, `tfb_fpc()` and `fpc_wsvd()` data frame
+  methods now abort informatively for distinct ids that collapse to the same
+  character label (e.g. numeric `1` and `1 + 1e-15`), instead of failing with
+  a cryptic error or silently merging the functions (#322).
+
 # tf 0.5.1
 
 ## New features

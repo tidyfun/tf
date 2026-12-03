@@ -388,7 +388,7 @@ tfb_spline.list <- function(
   if (all(vectors)) {
     lens <- lengths(data)
     if (all(lens == lens[1])) {
-      data <- do.call(rbind, data)
+      data <- bind_list(data)
       # dispatch to matrix method
       return(tfb_spline(
         data,
@@ -416,7 +416,9 @@ tfb_spline.list <- function(
     cli::cli_abort("{.arg data} and {.arg arg} must all be numeric.")
   }
   n_evals <- map(dims, 1)
-  tmp <- do.call(rbind, data)
+  # unname: list names like "make.row.names" must not be matched to formals
+  # of rbind() (#322); ids are added separately below
+  tmp <- do.call(rbind, unname(data))
   tmp <- cbind(
     rep(unique_id(names(data)) %||% seq_along(data), times = n_evals),
     tmp
