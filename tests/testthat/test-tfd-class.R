@@ -741,3 +741,39 @@ test_that("NA handling: regressions from 2nd review of #314", {
   expect_no_error(plot(suppressWarnings(tfd(NA_real_)), ylim = 0:1))
   expect_error(plot(na3), "ylim")
 })
+
+test_that("long-format round trips keep NA functions in place (#314)", {
+  reg <- suppressWarnings(tfd(rbind(a = 1:3, z = NA, b = 4:6)))
+  irreg <- suppressWarnings(tfd(rbind(a = c(1, NA, 3), z = NA_real_, b = 4:6)))
+  for (x in list(reg, irreg)) {
+    d <- as.data.frame(x, unnest = TRUE)
+    y <- suppressWarnings(tfd(d, domain = tf_domain(x)))
+    expect_equal(y, x)
+  }
+  d <- as.data.frame(irreg, unnest = TRUE)
+  expect_identical(levels(d$id), c("a", "z", "b"))
+  expect_true(is.na(d$arg[d$id == "z"]) && is.na(d$value[d$id == "z"]))
+  # explicit arg: NA functions are NA there
+  d <- tf_2_df(irreg, arg = c(1, 2.5))
+  expect_identical(nrow(d), 6L)
+  expect_true(all(is.na(d$value[d$id == "z"])))
+
+  # ids whose rows all have NA arg (or value) become NA functions, in order
+  f <- suppressWarnings(tfd(data.frame(
+    id = c("z", "a", "a", "b"),
+    arg = c(NA, 0, 1, 1),
+    value = c(1, 1, 2, NA)
+  )))
+  expect_identical(names(f), c("z", "a", "b"))
+  expect_identical(is.na(f), c(z = TRUE, a = FALSE, b = TRUE))
+  expect_equal(tf_domain(f), c(0, 1))
+  # logical all-NA arg column
+  f <- suppressWarnings(tfd(data.frame(id = "a", arg = NA, value = 1)))
+  expect_length(f, 1)
+  expect_true(is.na(f))
+  # rows without id are still dropped
+  expect_length(
+    tfd(data.frame(id = c(1, 1, NA), arg = c(0, 1, 0), value = 1:3)),
+    1
+  )
+})

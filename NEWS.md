@@ -40,6 +40,11 @@
   * `NA` rows that duplicate an observed `(id, arg)` in `tfd.data.frame()`
     are dropped, as for irregular data, instead of being reported as
     duplicates.
+* Round trips through long data frames keep `NA` functions (#314):
+  `as.data.frame(<tfd_irreg>, unnest = TRUE)` gives them a single row with
+  `arg` and `value` `NA`, and `tfd.data.frame()` keeps ids whose rows all have
+  missing `value`s or `arg`s as `NA` functions instead of dropping them.
+  Only rows with a missing `id` are dropped.
 * `c()`/`vec_c()` of `tfd_reg`s with different single-point grids (e.g. after
   dropping missing values) no longer puts all values on the first grid.
 * `as.data.frame(<length-0 tf>, unnest = TRUE)` returns a 0-row data frame

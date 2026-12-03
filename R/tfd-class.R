@@ -470,10 +470,17 @@ tfd.data.frame <- function(
   assert_numeric(data[[value]])
 
   evaluator <- as_name(enexpr(evaluator))
-  # keep observations with NA values -- otherwise this never
-  # creates NA-functions and risks dropping entire id-levels!
-  keep <- which(!(is.na(data[, id]) | is.na(data[, arg])))
-  data <- data[keep, c(id, arg, value)]
+  # rows without id can't be assigned to a function. Keep all other rows, also
+  # those with NA values or NA args, so that ids without any observed value
+  # become NA functions instead of being dropped (e.g. the placeholder rows
+  # from `as.data.frame(<tfd_irreg>, unnest = TRUE)` for NA functions):
+  data <- data[!is.na(data[[id]]), c(id, arg, value), drop = FALSE]
+  # values at NA args can't be placed, treat them as missing:
+  data[[3]][is.na(data[[2]])] <- NA
+  # all-NA columns may be logical:
+  if (is.logical(data[[2]])) {
+    data[[2]] <- as.numeric(data[[2]])
+  }
   # (id, arg) pairs of observed values must be unique (#311); rows with NA
   # values are dropped in new_tfd(), so they may duplicate an (id, arg)
   check_duplicated_id_arg(data[!is.na(data[[3]]), , drop = FALSE])
