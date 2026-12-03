@@ -93,11 +93,7 @@ Summary.tf_mv <- function(..., na.rm = FALSE) {
       comp_args <- map(dots, function(arg) {
         if (is_tf_mv(arg)) tf_component(arg, nm) else arg
       })
-      # names of tf operands must not be matched to formals (#322); control
-      # arguments keep theirs
-      if (!is.null(names(comp_args))) {
-        names(comp_args)[map_lgl(comp_args, is_tf)] <- ""
-      }
+      comp_args <- unname_tf_dots(comp_args)
       do.call(generic, c(comp_args, list(na.rm = na.rm)))
     },
     .op = generic

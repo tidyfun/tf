@@ -200,5 +200,77 @@ test_that("empty arg with non-identity links and for prototypes (#322)", {
       tf_evaluate(tfd(), arg = list())
     )
     expect_identical(proto[, numeric()], tfd()[, numeric()])
+    expect_identical(tf_evaluate(proto, arg = 0.5), list())
   }
+})
+
+test_that("tfb evaluation of zero-length slices and only-NA vectors (#322)", {
+  set.seed(322)
+  x <- tf_rgp(3, arg = 11L)
+  names(x) <- c("a", "b", "c")
+  fb <- tfb(x, k = 5, verbose = FALSE)
+  for (a in list(0.5, numeric())) {
+    # named zero-length list for named input, as for tfd and before #322
+    for (f in list(fb, x)) {
+      expect_identical(
+        tf_evaluate(f[0], arg = a),
+        setNames(list(), character(0))
+      )
+    }
+    for (f in list(setNames(fb, NULL), setNames(x, NULL))) {
+      expect_identical(tf_evaluate(f[0], arg = a), list())
+    }
+  }
+  # vectors of NA entries without a basis (e.g. from rep() of a prototype)
+  only_na <- list(
+    suppressWarnings(rep(tfb(), length.out = 2)),
+    suppressWarnings(rep(tfb_fpc(), length.out = 2)),
+    suppressWarnings(rep(tfd(), length.out = 2))
+  )
+  for (f in only_na) {
+    expect_identical(unname(is.na(f)), c(TRUE, TRUE))
+    expect_identical(
+      tf_evaluate(f, arg = numeric()),
+      list(numeric(0), numeric(0))
+    )
+    expect_identical(tf_evaluate(f, arg = 0.5), list(NA_real_, NA_real_))
+    expect_identical(
+      tf_evaluate(f, arg = list(numeric(), c(0.2, 0.4))),
+      list(numeric(0), c(NA_real_, NA_real_))
+    )
+  }
+})
+
+test_that("non-identity links with NA entries, empty and non-empty grids (#322)", {
+  g <- seq(0, 1, length.out = 12)
+  x <- tfd(
+    rbind(rep(c(0, 1), 6), rep(c(0, 0, 1), 4), rep(c(1, 0, 0), 4)),
+    arg = g
+  )
+  b <- tfb_spline(x, k = 4, family = binomial(), verbose = FALSE) |>
+    suppressMessages() |>
+    suppressWarnings()
+  b[2] <- NA
+  expect_identical(
+    tf_evaluate(b, numeric()),
+    list(`1` = numeric(0), `2` = numeric(0), `3` = numeric(0))
+  )
+  eta <- function(i, a) drop(attr(b, "basis")(a) %*% coef(b)[[i]])
+  shared <- tf_evaluate(b, c(0.25, 0.5))
+  expect_equal(shared[[1]], unname(plogis(eta(1, c(0.25, 0.5)))))
+  expect_identical(shared[[2]], c(NA_real_, NA_real_))
+  expect_equal(shared[[3]], unname(plogis(eta(3, c(0.25, 0.5)))))
+  mixed <- tf_evaluate(b, list(numeric(), 0.5, 0.75))
+  expect_identical(lengths(mixed), c(`1` = 0L, `2` = 1L, `3` = 1L))
+  expect_identical(mixed[[2]], NA_real_)
+  expect_equal(mixed[[3]], unname(plogis(eta(3, 0.75))))
+  # as.matrix() on an empty grid: a 3 x 0 matrix
+  m <- as.matrix(b, arg = numeric())
+  expect_identical(
+    m,
+    structure(
+      matrix(numeric(0), 3, 0, dimnames = list(c("1", "2", "3"), NULL)),
+      arg = numeric(0)
+    )
+  )
 })

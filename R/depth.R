@@ -669,30 +669,30 @@ tf_order.tf_mv <- function(f, by = "norm", ...) {
 #' @export
 #' @name tf_minmax
 min.tf <- function(..., na.rm = FALSE, depth = NULL) {
+  # tf operands' names must not be matched to formals (#322)
+  dots <- unname_tf_dots(list(...))
   if (is.null(depth)) {
-    return(summarize_tf(
-      ...,
-      na.rm = na.rm,
-      op = "min",
-      eval = is_tfd(list(...)[[1]])
+    return(do.call(
+      summarize_tf,
+      c(dots, list(na.rm = na.rm, op = "min", eval = is_tfd(dots[[1]])))
     ))
   }
-  x <- vctrs::vec_c(...)
+  x <- do.call(vctrs::vec_c, dots)
   depth_extreme(x, depth, which = "min", na.rm = na.rm)
 }
 
 #' @rdname tf_minmax
 #' @export
 max.tf <- function(..., na.rm = FALSE, depth = NULL) {
+  # tf operands' names must not be matched to formals (#322)
+  dots <- unname_tf_dots(list(...))
   if (is.null(depth)) {
-    return(summarize_tf(
-      ...,
-      na.rm = na.rm,
-      op = "max",
-      eval = is_tfd(list(...)[[1]])
+    return(do.call(
+      summarize_tf,
+      c(dots, list(na.rm = na.rm, op = "max", eval = is_tfd(dots[[1]])))
     ))
   }
-  x <- vctrs::vec_c(...)
+  x <- do.call(vctrs::vec_c, dots)
   depth_extreme(x, depth, which = "max", na.rm = na.rm)
 }
 

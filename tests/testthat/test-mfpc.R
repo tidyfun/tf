@@ -391,14 +391,42 @@ test_that("demotion hands curve names to the scoring function (#322)", {
     uni <- attr(m, "mfpc")$uni[[1]]
     orig <- uni$scoring_function %||% .fpc_wsvd_scores
     seen <- "not called"
+    seen_data <- NULL
+    # (pins an internal contract: the scoring function gets the [curve, arg]
+    # reconstruction of the component on the stored univariate grid, with
+    # curve names as row names)
     uni$scoring_function <- function(data, ...) {
       seen <<- rownames(data)
+      seen_data <<- data
       orig(data, ...)
     }
-    demoted <- new_tfb_fpc_demoted(tf_component(m, 1), uni)
+    comp <- tf_component(m, 1)
+    demoted <- new_tfb_fpc_demoted(comp, uni)
     expect_identical(seen, names(m))
     expect_identical(names(demoted), names(m))
     if (!is.null(nms)) expect_identical(seen, curve_names)
     expect_length(demoted, 5)
+    expect_identical(dim(seen_data), c(5L, length(uni$arg)))
+    expect_equal(
+      unname(seen_data),
+      unname(do.call(rbind, unname(tf_evaluate(comp, arg = uni$arg)))),
+      tolerance = 1e-10
+    )
   }
+})
+
+test_that("tfb_fpc() of tfd named like rbind() formals (#322)", {
+  set.seed(322)
+  x <- tf_rgp(6, arg = 21L)
+  nms <- c("deparse.level", "make.row.names", letters[1:4])
+  named <- setNames(x, nms)
+  f_named <- tfb_fpc(named)
+  f_ref <- tfb_fpc(setNames(x, NULL))
+  expect_named(f_named, nms)
+  expect_length(f_named, 6)
+  expect_equal(unname(coef(f_named)), unname(coef(f_ref)))
+  expect_equal(
+    unname(tf_evaluations(f_named)),
+    unname(tf_evaluations(f_ref))
+  )
 })

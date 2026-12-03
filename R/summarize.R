@@ -313,11 +313,26 @@ Summary.tf <- function(...) {
   if (not_defined) {
     cli::cli_abort("{(.Generic)} not defined for {.cls tf} objects.")
   }
+  dots <- unname_tf_dots(list(...))
   # min, max, range have dedicated methods that accept a depth argument
   if (.Generic %in% c("min", "max", "range")) {
-    return(do.call(.Generic, list(...)))
+    return(do.call(.Generic, dots))
   }
-  summarize_tf(..., op = .Generic, eval = is_tfd(list(...)[[1]]))
+  do.call(
+    summarize_tf,
+    c(dots, list(op = .Generic, eval = is_tfd(dots[[1]])))
+  )
+}
+
+# names of tf operands in the `...` of summary methods (e.g.
+# `sum(x, verbose = y)`) must not be matched to formals of the functions the
+# operands are forwarded to (summarize_tf(), vec_c(), c(), ...) (#322);
+# control arguments such as `na.rm` keep their names.
+unname_tf_dots <- function(dots) {
+  if (!is.null(names(dots))) {
+    names(dots)[map_lgl(dots, is_tf)] <- ""
+  }
+  dots
 }
 
 # Single dispatcher for the four cum* Math-group operations across tfd / tfb.

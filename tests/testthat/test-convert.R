@@ -216,8 +216,8 @@ test_that("unnesting on an empty grid gives 0 rows for tfd and tfb (#322)", {
   for (nm in names(xs)) {
     df <- tf_2_df(xs[[nm]], arg = numeric())
     expect_identical(dim(df), c(0L, 3L), info = nm)
-    expect_named(df, c("id", "arg", "value"))
-    expect_s3_class(df$id, "factor")
+    expect_named(df, c("id", "arg", "value"), info = nm)
+    expect_true(is.factor(df$id), info = nm)
     # with placeholder rows (as for as.data.frame(unnest = TRUE)): the NA
     # function keeps its row, the observed ones get none (no evaluations)
     df <- tf_2_df(xs[[nm]], arg = numeric(), na_rows = TRUE)
@@ -232,7 +232,11 @@ test_that("unnesting on an empty grid gives 0 rows for tfd and tfb (#322)", {
     expect_identical(as.character(df$id), c("1", "2", "3"), info = nm)
     expect_identical(levels(df$id), c("1", "2", "3"), info = nm)
     expect_true(all(is.na(df$arg)) && all(is.na(df$value)), info = nm)
-    expect_identical(dim(tf_2_df(all_na, arg = numeric())), c(0L, 3L))
+    expect_identical(
+      dim(tf_2_df(all_na, arg = numeric())),
+      c(0L, 3L),
+      info = nm
+    )
   }
 })
 

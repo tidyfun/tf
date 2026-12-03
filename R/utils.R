@@ -286,13 +286,15 @@ unique_id <- function(x) {
 
 na_to_0 <- function(x) replace(x, is.na(x), 0)
 
-# do.call(rbind/cbind, x) for a list of vectors/matrices whose names may be
-# user-controlled (curve, component or argument names): do.call() would match
-# an element named "deparse.level" to that formal of rbind()/cbind() (#322).
-# Such names are swapped for a placeholder and restored in the dimnames, so
-# the result is that of do.call(bind, x) in all other cases (dimnames incl.).
-# (Not for data.frames: rbind.data.frame() has more formals and derives row
-# names from the list names.)
+# do.call(rbind/cbind, x) for a list of plain vectors/matrices whose names may
+# be user-controlled (curve, component or argument names): do.call() would
+# match an element named "deparse.level" to that formal of rbind()/cbind()
+# (#322). Such names are swapped for a placeholder that occurs neither among
+# the list names nor in the elements' own dimnames on the bound margin, and
+# restored in the result's dimnames, so the result is that of
+# do.call(bind, x) in all other cases (dimnames incl.).
+# Only for plain vectors and matrices: not for data frames or other classes
+# with their own rbind()/cbind() methods (and other formals).
 bind_list <- function(x, bind = c("rbind", "cbind")) {
   bind <- match.arg(bind)
   nms <- names(x)
@@ -300,13 +302,17 @@ bind_list <- function(x, bind = c("rbind", "cbind")) {
   if (!any(clash)) {
     return(do.call(bind, x))
   }
+  margin <- if (bind == "rbind") 1L else 2L
+  taken <- c(
+    nms,
+    unlist(map(x, \(el) dimnames(el)[[margin]]), use.names = FALSE)
+  )
   placeholder <- "deparse.level_"
-  while (placeholder %in% nms) {
+  while (placeholder %in% taken) {
     placeholder <- paste0(placeholder, "_")
   }
   names(x)[clash] <- placeholder
   ret <- do.call(bind, x)
-  margin <- if (bind == "rbind") 1L else 2L
   dn <- dimnames(ret)[[margin]]
   if (!is.null(dn)) {
     dimnames(ret)[[margin]][dn %in% placeholder] <- "deparse.level"

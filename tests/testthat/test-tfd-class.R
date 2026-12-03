@@ -329,6 +329,30 @@ test_that("tfd.data.frame aborts on ids that collide as labels (#322)", {
   expect_named(tfd(ok), c("0.3", "1e-15"))
 })
 
+test_that("ids with classes are still checked and still work (#322)", {
+  # integer-backed S3 ids (Date): checked via their labels, which are fine
+  d <- structure(c(19000L, 19000L, 19001L, 19001L), class = "Date")
+  expect_identical(typeof(d), "integer")
+  f <- tfd(data.frame(id = d, arg = c(0, 1, 0, 1), value = 1:4))
+  expect_named(f, c("2022-01-08", "2022-01-09"))
+  expect_equal(unname(tf_evaluations(f)), list(c(1, 2), c(3, 4)))
+  # sub-second POSIXct ids: distinct labels work ...
+  p <- as.POSIXct(c(0, 0, 0.5, 0.5), origin = "1970-01-01", tz = "UTC")
+  f <- tfd(data.frame(id = p, arg = c(0, 1, 0, 1), value = 1:4))
+  expect_named(f, c("1970-01-01", "1970-01-01 00:00:00.5"))
+  expect_equal(unname(tf_evaluations(f)), list(c(1, 2), c(3, 4)))
+  # ... ids that differ below the printed precision are caught
+  p_noisy <- as.POSIXct(
+    c(0.5, 0.5, 0.5 + 1e-9, 0.5 + 1e-9),
+    origin = "1970-01-01",
+    tz = "UTC"
+  )
+  expect_error(
+    tfd(data.frame(id = p_noisy, arg = c(0, 1, 0, 1), value = 1:4)),
+    "distinct as labels"
+  )
+})
+
 test_that("assert_unambiguous_ids() checks labels, not values (#322)", {
   expect_identical(assert_unambiguous_ids(c(2, 1, 2)), c(2, 1, 2))
   expect_identical(assert_unambiguous_ids(c("a", "a")), c("a", "a"))

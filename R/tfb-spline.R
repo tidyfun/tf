@@ -406,8 +406,7 @@ tfb_spline.list <- function(
     if (length(arg) != length(data) || any(lengths(arg) != lens)) {
       cli::cli_abort("Length of {.arg arg} does not match {.arg data}.")
     }
-    data <- map2(arg, data, \(x, y) data_frame0(arg = x, value = y)) |>
-      setNames(names(data))
+    data <- map2(arg, data, \(x, y) data_frame0(arg = x, value = y))
   }
   dims <- map(data, dim)
   if (any(lengths(dims) != 2) || any(map_int(dims, 2) != 2)) {
@@ -420,15 +419,12 @@ tfb_spline.list <- function(
   # unname: list names like "make.row.names" must not be matched to formals
   # of rbind() (#322); ids are added separately below
   tmp <- do.call(rbind, unname(data))
-  ids <- unique_id(names(data)) %||% seq_along(data)
-  # NA ids would be dropped as incomplete rows: use positions, restore below
-  na_ids <- anyNA(ids)
-  if (na_ids) {
-    ids <- seq_along(data)
-  }
-  tmp <- cbind(rep(ids, times = n_evals), tmp)
+  tmp <- cbind(
+    rep(unique_id(names(data)) %||% seq_along(data), times = n_evals),
+    tmp
+  )
   # dispatch to data.frame method
-  ret <- tfb_spline(
+  tfb_spline(
     tmp,
     domain = domain,
     penalized = penalized,
@@ -436,10 +432,6 @@ tfb_spline.list <- function(
     verbose = verbose,
     ...
   )
-  if (na_ids) {
-    names(ret) <- names(data)
-  }
-  ret
 }
 
 #' @export

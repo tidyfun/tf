@@ -301,4 +301,65 @@ test_that("Summary ops ignore names of tf operands (#322)", {
   mv_na <- mv
   suppressWarnings(mv_na[2] <- NA)
   expect_identical(sum(a = mv_na, na.rm = TRUE), sum(mv_na, na.rm = TRUE))
+  for (comp in c("u", "v")) {
+    expect_equal(
+      tf_evaluations(tf_component(sum(a = mv_na, na.rm = TRUE), comp)),
+      tf_evaluations(tf_component(sum(mv[c(1, 3)]), comp))
+    )
+  }
+})
+
+test_that("tf operands named like formals of internal helpers (#322)", {
+  y <- tfd(rbind(1:6, 7:12))
+  yb <- tfb(y, k = 4, penalized = FALSE, verbose = FALSE)
+  operand_names <- c(
+    "verbose",
+    "op",
+    "eval",
+    ".ptype",
+    ".name_repair",
+    "recursive",
+    "use.names",
+    "deparse.level"
+  )
+  for (nm in operand_names) {
+    named <- setNames(list(y, y), c("", nm))
+    # sum(y, y) = 2 * (1:6 + 7:12); before #322 e.g. sum(y, verbose = y)
+    # silently returned sum(y)
+    expect_equal(
+      unname(tf_evaluations(do.call(sum, named))),
+      list(c(16, 20, 24, 28, 32, 36)),
+      info = nm
+    )
+    named_b <- setNames(list(yb, yb), c("", nm))
+    expect_equal(
+      unname(tf_evaluations(do.call(sum, named_b))),
+      list(c(16, 20, 24, 28, 32, 36)),
+      tolerance = 1e-8,
+      info = nm
+    )
+    # pointwise and depth-based min / max
+    lower <- setNames(list(y, y - 10), c("", nm))
+    upper <- setNames(list(y, y + 10), c("", nm))
+    expect_equal(
+      unname(tf_evaluations(do.call(min, lower))),
+      list(-9:-4 + 0),
+      info = nm
+    )
+    expect_equal(
+      unname(tf_evaluations(do.call(min, c(lower, depth = "MHI")))),
+      list(-9:-4 + 0),
+      info = nm
+    )
+    expect_equal(
+      unname(tf_evaluations(do.call(max, c(upper, depth = "MHI")))),
+      list(17:22 + 0),
+      info = nm
+    )
+    expect_equal(
+      unname(tf_evaluations(do.call(range, upper))),
+      list(1:6 + 0, 17:22 + 0),
+      info = nm
+    )
+  }
 })

@@ -120,6 +120,15 @@ test_that("x[i, j] with names matching rbind() formals (#322)", {
     unname(y[, 1:3]),
     structure(rbind(c(1, 2, 3), c(4, 5, 6)), arg = 1:3)
   )
+  # spline: independent reference from basis rows %*% coefficients
+  X <- attr(yb, "basis")(1:3)
+  expect_equal(
+    unname(yb[, 1:3]),
+    structure(
+      unname(rbind(drop(X %*% coef(yb)[[1]]), drop(X %*% coef(yb)[[2]]))),
+      arg = 1:3
+    )
+  )
   # tf_mv: component names matching cbind() formals, matrix i
   set.seed(322)
   mv <- tfd_mv(list(deparse.level = tf_rgp(2), make.row.names = tf_rgp(2)))
@@ -132,4 +141,12 @@ test_that("x[i, j] with names matching rbind() formals (#322)", {
   expect_identical(unname(at), unname(at_ref))
   expect_identical(at[, "deparse.level"], at_ref[, "u"])
   expect_identical(at[, "make.row.names"], at_ref[, "v"])
+  # independent reference: scalar evaluation per (curve, arg) pair
+  pairs <- list(c(1, 0), c(2, 0.5))
+  for (comp in c("deparse.level", "make.row.names")) {
+    expected <- map_dbl(pairs, \(p) {
+      tf_evaluate(tf_component(mv, comp)[p[1]], arg = p[2])[[1]]
+    })
+    expect_equal(unname(at[, comp]), expected)
+  }
 })

@@ -77,4 +77,80 @@ test_that("bind_list() is do.call(rbind/cbind) without formal matching (#322)", 
     matrix(1:6, nrow = 2, dimnames = list(NULL, names(x)))
   )
   expect_null(bind_list(list()))
+  expect_null(bind_list(setNames(list(), character(0))))
+  expect_null(bind_list(list(), "cbind"))
+})
+
+test_that("bind_list() with matrices, NULLs, NA and repeated names (#322)", {
+  # an element's own dimname equal to the placeholder stays untouched
+  x <- list(
+    deparse.level = 5:6,
+    matrix(1:2, 1, dimnames = list("deparse.level_", NULL))
+  )
+  expect_identical(
+    bind_list(x),
+    matrix(
+      c(5L, 1L, 6L, 2L),
+      2,
+      dimnames = list(c("deparse.level", "deparse.level_"), NULL)
+    )
+  )
+  xc <- list(
+    deparse.level = 5:6,
+    matrix(1:2, 2, dimnames = list(NULL, "deparse.level_"))
+  )
+  expect_identical(
+    bind_list(xc, "cbind"),
+    matrix(
+      c(5L, 6L, 1L, 2L),
+      2,
+      dimnames = list(NULL, c("deparse.level", "deparse.level_"))
+    )
+  )
+  # mixed vector / matrix / NULL entries: list names only name vectors
+  mixed <- list(
+    deparse.level = 1:2,
+    m = matrix(3:6, 2, byrow = TRUE),
+    n = NULL,
+    b = 7:8
+  )
+  expect_identical(
+    bind_list(mixed),
+    matrix(
+      c(1L, 3L, 5L, 7L, 2L, 4L, 6L, 8L),
+      4,
+      dimnames = list(c("deparse.level", "", "", "b"), NULL)
+    )
+  )
+  expect_identical(
+    bind_list(mixed, "cbind"),
+    matrix(
+      c(1:2, 3L, 5L, 4L, 6L, 7:8),
+      2,
+      dimnames = list(NULL, c("deparse.level", "", "", "b"))
+    )
+  )
+  # NA names next to "deparse.level", and repeated "deparse.level"
+  na_nms <- setNames(list(1:2, 3:4, 5:6), c("deparse.level", NA, "c"))
+  expect_identical(
+    bind_list(na_nms),
+    matrix(
+      c(1L, 3L, 5L, 2L, 4L, 6L),
+      3,
+      dimnames = list(c("deparse.level", "NA", "c"), NULL)
+    )
+  )
+  twice <- setNames(list(1:2, 3:4), c("deparse.level", "deparse.level"))
+  expect_identical(
+    bind_list(twice),
+    matrix(
+      c(1L, 3L, 2L, 4L),
+      2,
+      dimnames = list(c("deparse.level", "deparse.level"), NULL)
+    )
+  )
+  expect_identical(
+    bind_list(twice, "cbind"),
+    matrix(1:4, 2, dimnames = list(NULL, c("deparse.level", "deparse.level")))
+  )
 })

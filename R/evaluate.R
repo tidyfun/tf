@@ -101,27 +101,27 @@ tf_evaluate.tfb <- function(object, arg, ...) {
   }
   arg <- ensure_list(arg)
   assert_arg(arg, object, check_unique = FALSE)
-  if (!length(object)) {
-    # length-0 prototypes carry no basis/family: nothing to evaluate (as tfd)
-    return(list())
+  na_entries <- is.na(object)
+  if (all(na_entries)) {
+    # nothing to evaluate (also for length 0), and prototypes and vectors of
+    # only NA entries may carry no basis/family: NA evaluations as for tfd
+    ret <- map(rep_len(arg, length(object)), \(a) rep(NA_real_, length(a)))
+    return(setNames(ret, names(object)))
   }
   if (length(arg) == 1) {
     arg <- unlist(arg, use.names = FALSE)
-    na_entries <- is.na(object)
     ret <- vector("list", length(object))
-    if (any(!na_entries)) {
-      evals <- evaluate_tfb_once(
-        x = arg,
-        arg = tf_arg(object),
-        coefs = do.call(cbind, unname(coef(object[!na_entries]))),
-        basis = attr(object, "basis"),
-        X = attr(object, "basis_matrix")
-      )
-      # one column per curve, also for a single `arg` value or an empty `arg`
-      # (then every curve gets numeric(0), like for tfd) (#322)
-      dimnames(evals) <- NULL
-      ret[!na_entries] <- map(seq_len(ncol(evals)), \(i) evals[, i])
-    }
+    evals <- evaluate_tfb_once(
+      x = arg,
+      arg = tf_arg(object),
+      coefs = do.call(cbind, unname(coef(object[!na_entries]))),
+      basis = attr(object, "basis"),
+      X = attr(object, "basis_matrix")
+    )
+    # one column per curve, also for a single `arg` value or an empty `arg`
+    # (then every curve gets numeric(0), like for tfd) (#322)
+    dimnames(evals) <- NULL
+    ret[!na_entries] <- map(seq_len(ncol(evals)), \(i) evals[, i])
     if (any(na_entries)) {
       ret[na_entries] <- list(rep(NA_real_, length(arg)))
     }
