@@ -75,15 +75,6 @@ tf_invert.tf_mv <- function(x, ...) {
   )
 }
 
-# ---- fwise.R: tf_crosscov / tf_crosscor --------------------------------------
-# Converted to generics in fwise.R (default method retains the univariate body).
-
-#' @export
-tf_crosscov.tf_mv <- function(x, y, ...) mv_unimplemented("tf_crosscov")
-
-#' @export
-tf_crosscor.tf_mv <- function(x, y, ...) mv_unimplemented("tf_crosscor")
-
 #' Methods registered on vector-valued (`tf_mv`) classes
 #'
 #' `tf_mv` classes (`tfd_mv` / `tfb_mv`) inherit from `"tf"` so that
@@ -107,9 +98,7 @@ tf_crosscor.tf_mv <- function(x, y, ...) mv_unimplemented("tf_crosscor")
 #' method and errors (`range(0, f)` returns a meaningless `c(0, 0)`).
 #'
 #' Real component-wise semantics (joint vs. per-component, norm-based, ...) are
-#' being designed verb-by-verb in <https://github.com/tidyfun/tf/issues/255>;
-#' `tf_crosscov()` / `tf_crosscor()` remain blocked pending their joint design
-#' (<https://github.com/tidyfun/tf/issues/274>).
+#' being designed verb-by-verb in <https://github.com/tidyfun/tf/issues/255>.
 #'
 #' @name tf_mv_unimplemented
 #' @keywords internal

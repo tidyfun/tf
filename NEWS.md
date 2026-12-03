@@ -4,6 +4,11 @@
 
 * New `gait_mv` dataset: the `gait` hip- and knee-angle trajectories as a single
   vector-valued `tfd_mv` curve per subject (#300).
+* `tf_crosscov()` and `tf_crosscor()` work for vector-valued functions:
+  `tf_crosscov(x)` returns the function-wise cross-covariances between all
+  pairs of components of a `tf_mv` as a (functions x components x components)
+  array, `tf_crosscov(x, y)` those between the components of `x` and the
+  components of `y`, where either can also be a univariate `tf` (#274).
 
 ## Bug fixes
 

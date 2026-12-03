@@ -7,13 +7,17 @@
 #' that does inter- and extrapolation for them beforehand.
 #'
 #' @param x  a `tf` object.
-#' @param y  a `tf` object.
+#' @param y  a `tf` object. Defaults to `x` for vector-valued `x` (`tf_mv`).
 #' @param arg defaults to standard argument values of `x`.
 #' @param ... additional arguments for [purrr::as_mapper()].
 #' @name functionwise
 #' @family tidyfun summary functions
 #' @return a list (or vector) of the same length as `x` with the respective
-#'   summaries.
+#'   summaries. For vector-valued functions (`tf_mv`), a matrix with one row
+#'   per function and one column per component. `tf_crosscov` and
+#'   `tf_crosscor` for `tf_mv` return an array with one matrix of
+#'   cross-covariances/-correlations between components for each function:
+#'   its dimensions are (functions, components of `x`, components of `y`).
 NULL
 
 #' @export
@@ -43,6 +47,11 @@ NULL
 #'
 #' tf_crosscor(x, -x)
 #' tf_crosscov(x, x) == tf_fvar(x)
+#' # vector-valued functions: (co)variances between components, per function
+#' xy <- tfd_mv(list(x = x, y = x^2))
+#' tf_crosscov(xy)[1, , ]
+#' tf_crosscor(xy)[1, , ]
+#' tf_crosscor(xy, exp(x))[, , 1]
 tf_fwise <- function(x, .f, arg = tf_arg(x), ...) {
   UseMethod("tf_fwise")
 }
@@ -242,7 +251,11 @@ tf_mv_component_arg <- function(arg, nm, comp_names) {
 
 #' @export
 #' @describeIn functionwise cross-covariances between two functional vectors:
-#'   \eqn{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x(t)) (y_i(t)-\bar y(t)) dt}
+#'   \eqn{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x(t)) (y_i(t)-\bar y(t)) dt}.
+#'   For vector-valued functions (`tf_mv`), `tf_crosscov(x)` returns the
+#'   cross-covariances between all pairs of components of each function, and
+#'   `tf_crosscov(x, y)` those between the components of `x` and the
+#'   components of `y`, see Value.
 tf_crosscov <- function(x, y, arg = tf_arg(x)) {
   UseMethod("tf_crosscov")
 }
@@ -252,6 +265,9 @@ tf_crosscov.default <- function(x, y, arg = tf_arg(x)) {
   # check same domain, arg
   assert_tf(x)
   assert_tf(y)
+  if (is_tf_mv(y)) {
+    return(tf_mv_crosspairs(x, y, arg, tf_crosscov))
+  }
   if (length(x) != length(y) && length(x) != 1 && length(y) != 1) {
     cli::cli_abort(
       "{.arg x} or {.arg y} must have length 1 or the same lengths."
@@ -281,5 +297,64 @@ tf_crosscor <- function(x, y, arg = tf_arg(x)) {
 
 #' @export
 tf_crosscor.default <- function(x, y, arg = tf_arg(x)) {
+  assert_tf(x)
+  assert_tf(y)
+  if (is_tf_mv(y)) {
+    return(tf_mv_crosspairs(x, y, arg, tf_crosscor))
+  }
   tf_crosscov(x, y, arg) / sqrt(tf_fvar(x, arg) * tf_fvar(y, arg))
+}
+
+#' @export
+#' @rdname functionwise
+tf_crosscov.tf_mv <- function(x, y = x, arg = tf_arg(x)) {
+  tf_mv_crosspairs(x, y, arg, tf_crosscov)
+}
+
+#' @export
+#' @rdname functionwise
+tf_crosscor.tf_mv <- function(x, y = x, arg = tf_arg(x)) {
+  tf_mv_crosspairs(x, y, arg, tf_crosscor)
+}
+
+# function-wise cross-(co)variances/-correlations `.f` between all pairs of
+# components of `x` and `y`, at least one of which is a `tf_mv` (a univariate
+# `tf` counts as a single unnamed component).
+# Returns an array with dims (functions, components of x, components of y).
+# Each pair is evaluated on the `arg` of the respective component of `x`, just
+# like the univariate methods use the `arg` of `x`.
+tf_mv_crosspairs <- function(x, y, arg, .f) {
+  assert_tf(x)
+  assert_tf(y)
+  if (!identical(tf_domain(x), tf_domain(y))) {
+    cli::cli_abort("{.arg x} and {.arg y} must have the same domain.")
+  }
+  n_x <- vec_size(x)
+  n_y <- vec_size(y)
+  if (n_x != n_y && n_x != 1 && n_y != 1) {
+    cli::cli_abort(
+      "{.arg x} or {.arg y} must have length 1 or the same lengths."
+    )
+  }
+  x_names <- if (is_tf_mv(x)) attr(x, "comp_names")
+  y_names <- if (is_tf_mv(y)) attr(y, "comp_names")
+  x_comps <- if (is_tf_mv(x)) tf_components(x) else list(x)
+  y_comps <- if (is_tf_mv(y)) tf_components(y) else list(y)
+  x_args <- if (is_tf_mv(x)) {
+    map(x_names, \(nm) tf_mv_component_arg(arg, nm, x_names))
+  } else {
+    list(arg)
+  }
+  n <- if (n_x == 1) n_y else n_x
+  f_names <- if (n_x == n) names(x) else names(y)
+  dims <- c(n, length(x_comps), length(y_comps))
+  # arrays fill their first dims fastest: loop over the components of y, then x
+  pairs <- map(y_comps, function(y_comp) {
+    map2(x_comps, x_args, \(x_comp, x_arg) .f(x_comp, y_comp, arg = x_arg))
+  })
+  array(
+    as.numeric(unlist(pairs, use.names = FALSE)),
+    dim = dims,
+    dimnames = list(f_names, x_names, y_names)
+  )
 }
