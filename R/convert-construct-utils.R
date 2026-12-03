@@ -2,7 +2,13 @@
 
 # replaces functionality of tf_unnest.tf
 # turn a tf object into a data.frame evaluated on arg with cols id-arg-value
-tf_2_df <- function(tf, arg, interpolate = TRUE, ...) {
+# `na_rows`: give NA functions without evaluation points a placeholder row
+# (arg = NA, value = NA), so that tfd.data.frame() can restore them. Only for
+# data frames handed to users (as.data.frame(unnest = TRUE)) and callers that
+# need every position (tf_combine); other internal consumers (tfb
+# constructors, tf_rebase, ...) can't handle rows with arg = NA. (NA functions
+# of regular data always have rows with value = NA on the grid.)
+tf_2_df <- function(tf, arg, interpolate = TRUE, na_rows = FALSE, ...) {
   assert_tf(tf)
   # tf_2_df is the univariate (id, arg, value) builder. For a tf_mv, hand off
   # to the multivariate-aware as.data.frame.tf_mv() instead of running the
@@ -16,25 +22,31 @@ tf_2_df <- function(tf, arg, interpolate = TRUE, ...) {
       ...
     ))
   }
+  if (!length(tf)) {
+    return(data.frame(
+      id = factor(character()),
+      arg = numeric(),
+      value = numeric()
+    ))
+  }
   if (missing(arg)) {
     arg <- tf_arg(tf)
   }
   arg <- ensure_list(arg)
   assert_arg(arg, tf)
 
-  tmp <- do.call(
-    rbind,
-    args = tf[, arg, matrix = FALSE, interpolate = interpolate]
-  )
-  n_evals <- lengths(arg)
-  tmp$id <-
-    if (length(n_evals) == 1) {
-      rep(unique_id(names(tf)) %||% seq_along(tf), each = n_evals)
-    } else {
-      rep(unique_id(names(tf)) %||% seq_along(tf), times = n_evals)
-    }
+  evals <- tf[, arg, matrix = FALSE, interpolate = interpolate]
+  if (na_rows) {
+    # NA functions without any arg to evaluate on (e.g. in irregular data)
+    # (observed functions evaluated on an empty `arg` get no rows):
+    empty <- map_int(evals, nrow) == 0 & is.na(tf)
+    evals[empty] <- list(data.frame(arg = NA_real_, value = NA_real_))
+  }
+  tmp <- do.call(rbind, args = evals)
+  ids <- unique_id(names(tf)) %||% seq_along(tf)
+  id <- rep(ids, times = map_int(evals, nrow))
   # factor id avoids reordering of rows in tfb_fpc constructor and elsewhere..
-  tmp$id <- factor(tmp$id, unique(tmp$id))
+  tmp$id <- factor(id, levels = unique(id))
   tmp[, c("id", "arg", "value")]
 }
 
@@ -43,6 +55,8 @@ df_2_mat <- function(data, binning = FALSE, maxbins = 1000) {
   data <- data[complete.cases(data), ]
   # a factor id fixes the row layout: one row PER LEVEL, so curves whose
   # rows were all dropped as incomplete (all-NA curves) stay row-aligned
+  # (only if the id level exists: NA functions of irregular data have no rows
+  # in tf_2_df() output and hence no level)
   # with the input (their row is all-NA). A non-factor id gets one row per
   # id actually present.
   if (is.factor(data$id)) {

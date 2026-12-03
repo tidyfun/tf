@@ -10,12 +10,12 @@ test_that("tfd.numeric works", {
   expect_function(attr(f, "evaluator"), args = c("x", "arg", "evaluations"))
   expect_identical(attr(f, "evaluator_name"), "tf_approx_linear")
 
-  # irregular data
+  # missing values: dropped with their arg, domain unchanged
   x[c(2, 4, 6)] <- NA
   f <- tfd(x)
-  expect_s3_class(f, "tfd_irreg")
+  expect_s3_class(f, "tfd_reg")
   expect_length(f, 1)
-  expect_identical(attr(f, "arg"), numeric())
+  expect_identical(attr(f, "arg"), list((1:100)[-c(2, 4, 6)]))
   expect_identical(attr(f, "domain"), c(1L, 100L))
   expect_function(attr(f, "evaluator"), args = c("x", "arg", "evaluations"))
   expect_identical(attr(f, "evaluator_name"), "tf_approx_linear")
@@ -268,25 +268,6 @@ test_that("tfd.data.frame reports duplicated (id, arg) pairs informatively (#311
   )))
   expect_no_match(msg, "padded")
 
-  # NA values duplicating an (id, arg) in regular data: NA rows are kept there,
-  # so these are reported, too (previously cryptic error or corrupt object)
-  na_dups <- list(
-    single = data.frame(id = 1, arg = c(0, 0, 1), value = c(NA, 1, 2)),
-    later_id = data.frame(
-      id = c("a", "a", "b", "b", "b"),
-      arg = c(0, 1, 0, 0, 1),
-      value = c(1, 2, NA, 3, 4)
-    ),
-    all_na = data.frame(id = 1, arg = c(0, 0, 1, 1), value = NA_real_)
-  )
-  for (d in na_dups) {
-    err <- tryCatch(tfd(d), error = identity)
-    expect_s3_class(err, "rlang_error")
-    msg <- cli::ansi_strip(conditionMessage(err))
-    expect_match(msg, "duplicated \\(id, arg\\) pairs")
-    expect_match(msg, "missing values")
-  }
-
   # many duplicated args for one id: listing is capped
   long <- data.frame(id = 1, arg = rep(1:8, 2), value = 1)
   msg <- cli::ansi_strip(conditionMessage(tryCatch(
@@ -335,4 +316,665 @@ test_that("duplicated (id, arg) error message (#311)", {
   expect_snapshot(tfd(dat$irreg), error = TRUE)
   expect_snapshot(tfd(dat$many), error = TRUE)
   expect_snapshot(tfd(dat$mixed), error = TRUE)
+})
+
+test_that("tfd.data.frame handles NA rows in regular data (#314)", {
+  # NA values at args not observed in all functions, incl. duplicated
+  # (id, arg) pairs (#311) and leading all-NA functions on another grid:
+  # previously cryptic errors or corrupt objects
+  cases <- list(
+    leading_all_na = list(
+      data.frame(
+        id = c(1, 1, 2, 2, 2),
+        arg = c(0, .5, 0, .7, 1),
+        value = c(NA, NA, 1, 2, 3)
+      ),
+      arg = c(0, .7, 1),
+      evals = list(NULL, c(1, 2, 3))
+    ),
+    # same grid length, different args
+    leading_all_na_same_length = list(
+      data.frame(
+        id = c(1, 1, 2, 2),
+        arg = c(0, .5, 0, 1),
+        value = c(NA, NA, 1, 2)
+      ),
+      arg = c(0, 1),
+      evals = list(NULL, c(1, 2))
+    ),
+    first_partial = list(
+      data.frame(
+        id = c(1, 1, 1, 2, 2),
+        arg = c(0, .5, 1, 0, 1),
+        value = c(1, NA, 2, 3, 4)
+      ),
+      arg = c(0, 1),
+      evals = list(c(1, 2), c(3, 4))
+    ),
+    later_partial = list(
+      data.frame(
+        id = c(1, 1, 2, 2, 2),
+        arg = c(0, 1, 0, .5, 1),
+        value = c(1, 2, 3, NA, 4)
+      ),
+      arg = c(0, 1),
+      evals = list(c(1, 2), c(3, 4))
+    ),
+    dup_single = list(
+      data.frame(id = 1, arg = c(0, 0, 1), value = c(NA, 1, 2)),
+      arg = c(0, 1),
+      evals = list(c(1, 2))
+    ),
+    dup_later_id = list(
+      data.frame(
+        id = c("a", "a", "b", "b", "b"),
+        arg = c(0, 1, 0, 0, 1),
+        value = c(1, 2, NA, 3, 4)
+      ),
+      arg = c(0, 1),
+      evals = list(c(1, 2), c(3, 4))
+    ),
+    # NA at an arg shared by all functions: reduced grid, same domain
+    shared_na = list(
+      data.frame(
+        id = rep(1:2, each = 3),
+        arg = rep(c(0, .5, 1), 2),
+        value = c(1, NA, 2, 3, NA, 4)
+      ),
+      arg = c(0, 1),
+      evals = list(c(1, 2), c(3, 4))
+    )
+  )
+  for (case in cases) {
+    f <- suppressWarnings(tfd(case[[1]]))
+    expect_s3_class(f, "tfd_reg")
+    expect_no_error(validate_tf(f))
+    expect_equal(tf_arg(f), case$arg)
+    expect_equal(tf_domain(f), range(case[[1]]$arg))
+    expect_equal(unname(unclass(f)), case$evals, ignore_attr = TRUE)
+    # round trip on the observed values
+    back <- suppressWarnings(tfd(
+      as.data.frame(f, unnest = TRUE),
+      domain = tf_domain(f)
+    ))
+    expect_equal(tf_evaluations(back), tf_evaluations(f))
+    expect_equal(tf_arg(back), tf_arg(f))
+  }
+  expect_warning(tfd(cases$leading_all_na[[1]]), "1 `NA` entry")
+
+  # NA at the end of the grid: reduced grid, domain kept
+  f <- tfd(data.frame(id = 1, arg = 0:2, value = c(1, 2, NA)))
+  expect_equal(tf_arg(f), 0:1)
+  expect_equal(tf_domain(f), c(0, 2))
+  f <- tfd(data.frame(id = 1, arg = c(0, 0, 1, 2), value = c(NA, 1, 2, NA)))
+  expect_equal(tf_arg(f), c(0, 1))
+  expect_equal(tf_domain(f), c(0, 2))
+
+  # order of functions doesn't change when leading NA rows are dropped
+  d <- data.frame(
+    id = factor(c("b", "a", "a", "a", "b", "b"), levels = c("a", "b", "x")),
+    arg = c(.5, 0, .5, 1, 0, 1),
+    value = c(NA, 1, NA, 2, 3, 4)
+  )
+  f <- tfd(d)
+  expect_equal(names(f), c("b", "a"))
+  expect_equal(unname(tf_evaluations(f)), list(c(3, 4), c(1, 2)))
+
+  # two observed values at one (id, arg) still error, also next to an NA row
+  expect_error(
+    tfd(data.frame(id = 1, arg = c(0, 0, 0, 1), value = c(1, 2, NA, 3))),
+    "duplicated \\(id, arg\\) pairs"
+  )
+
+  # all-NA data with duplicated (id, arg) pairs: valid NA function
+  expect_warning(
+    f <- tfd(data.frame(id = 1, arg = c(1, 0, 0, 1), value = NA_real_)),
+    "1 `NA` entry"
+  )
+  expect_equal(tf_arg(f), c(0, 1))
+  expect_no_error(validate_tf(f))
+  # same for all-NA matrices
+  f <- suppressWarnings(tfd(matrix(NA_real_, 2, 3), arg = c(0, 0, 1)))
+  expect_equal(tf_arg(f), c(0, 1))
+})
+
+test_that("tfd constructors handle missing values consistently (#314)", {
+  # missing evaluations are dropped; functions observed on the same grid are
+  # regular, also for unsorted input
+  expect_reg <- function(f, arg, domain = range(arg)) {
+    expect_s3_class(f, "tfd_reg")
+    expect_no_error(validate_tf(f))
+    expect_equal(tf_arg(f), arg)
+    expect_equal(tf_domain(f), domain)
+  }
+  expect_reg(
+    tfd(list(cbind(c(0, .5, 1), c(1, NA, 2)), cbind(c(1, 0), c(4, 3)))),
+    c(0, 1)
+  )
+  expect_reg(
+    tfd(data.frame(id = c(1, 1, 2, 2), arg = c(0, 1, 1, 0), value = 1:4)),
+    c(0, 1)
+  )
+  # the same rule for all input formats: an arg that is NA in every function
+  # drops out of the shared grid ...
+  mat <- rbind(c(0, NA, 4), c(2, NA, 6))
+  df <- data.frame(id = rep(1:2, each = 3), arg = 0:2, value = c(t(mat)))
+  for (f in list(
+    tfd(mat, arg = 0:2),
+    tfd(df),
+    tfd(list(mat[1, ], mat[2, ]), arg = 0:2)
+  )) {
+    expect_reg(f, c(0, 2))
+  }
+  expect_reg(tfd(c(1, NA, 3)), c(1, 3))
+  # ... while missing values at different args give irregular data
+  f <- tfd(rbind(c(1, NA, 2), c(3, 4, NA)), arg = c(0, .5, 1))
+  expect_s3_class(f, "tfd_irreg")
+  expect_equal(tf_domain(f), c(0, 1))
+
+  # leading all-NA entries without arg, incl. logical NA vectors
+  for (data in list(list(c(NA, NA), 1:2), list(NA_real_, c(3, 4)))) {
+    f <- suppressWarnings(tfd(data))
+    expect_reg(f, 1:2)
+    expect_true(is.na(f[1]))
+  }
+
+  # all-NA functions don't constrain an explicit domain ...
+  d <- data.frame(
+    id = c(1, 1, 2, 2, 2),
+    arg = c(-5, 10, 0, .7, 1),
+    value = c(NA, NA, 1, 2, 3)
+  )
+  expect_reg(suppressWarnings(tfd(d, domain = c(0, 1))), c(0, .7, 1))
+  # ... but count for the default domain
+  expect_equal(tf_domain(suppressWarnings(tfd(d))), c(-5, 10))
+  # observed values outside an explicit domain still error
+  expect_error(
+    suppressWarnings(tfd(d, domain = c(0, .5))),
+    "inside the domain"
+  )
+
+  # all-NA input: valid vectors of NA functions on the supplied grid
+  all_na <- list(
+    tfd(data.frame(id = c(1, 1, 2, 2), arg = c(0, .5, 0, 2), value = NA)),
+    tfd(data.frame(id = 1, arg = c(0, 5), value = NA_real_), domain = c(0, 1)),
+    tfd(data.frame(id = 1, arg = c(0, Inf), value = NA_real_)),
+    tfd(NA_real_)
+  ) |>
+    suppressWarnings()
+  for (f in all_na) {
+    expect_true(all(is.na(f)))
+    expect_no_error(validate_tf(f))
+  }
+  expect_equal(tf_arg(all_na[[1]]), c(0, .5, 2))
+  expect_equal(tf_arg(all_na[[2]]), 0)
+
+  # no usable id or arg: length-0 prototype
+  f <- tfd(data.frame(id = c(NA, NA), arg = c(0, 1), value = c(1, 2)))
+  expect_length(f, 0)
+  expect_no_error(validate_tf(f))
+  # non-finite args with missing values are dropped
+  expect_reg(
+    tfd(data.frame(id = 1, arg = c(0, 1, Inf), value = c(1, 2, NA))),
+    c(0, 1)
+  )
+})
+
+test_that("tfd.list handles missing values like tfd.matrix (#314)", {
+  # NAs are not moved to other args (previously: values at arg 3 put at 2)
+  for (data in list(
+    list(c(1, NA, 3), c(4, NA, 6)),
+    list(c(1, NA, 3), c(4, 5, 6))
+  )) {
+    f <- suppressWarnings(tfd(data))
+    m <- suppressWarnings(tfd(do.call(rbind, data)))
+    expect_identical(class(f), class(m))
+    expect_equal(tf_arg(f), tf_arg(m), ignore_attr = TRUE)
+    expect_equal(tf_evaluations(f), tf_evaluations(m), ignore_attr = TRUE)
+  }
+  f <- tfd(
+    list(c(1, NA, 3), c(2, NA, 4)),
+    arg = list(c(0, .5, 1), c(0, .5, 1))
+  )
+  expect_equal(tf_arg(f), c(0, 1))
+  # default domain includes args of missing values
+  f <- tfd(list(c(1, 2, NA), c(1, NA, NA)), arg = 0:2)
+  expect_equal(tf_domain(f), c(0, 2))
+  f <- suppressWarnings(tfd(list(c(NA, 1), c(NA, NA)), arg = list(0:1, 2:3)))
+  expect_equal(tf_domain(f), c(0, 3))
+  expect_no_error(validate_tf(f))
+
+  # NA entries next to 2-column entries
+  for (data in list(
+    list(NA, data.frame(a = 0:1, v = 1:2)),
+    list(c(NA, NA), cbind(0:1, 3:4))
+  )) {
+    f <- suppressWarnings(tfd(data))
+    expect_equal(tf_arg(f), 0:1)
+    expect_true(is.na(f[1]))
+  }
+  expect_error(tfd(list(1:2, cbind(1:2, 3:4))), "dimension 2")
+  expect_error(tfd(list(1:2, 1:3)), "different lengths")
+
+  # arg names are dropped
+  f <- tfd(list(1:3, 4:6), arg = list(c(a = 0, b = .5, c = 1), c(0, .6, 1)))
+  expect_null(names(tf_arg(f)[[1]]))
+})
+
+test_that("tfd constructors give clear errors for unusable arg/domain (#314)", {
+  expect_error(
+    tfd(data.frame(id = 1, arg = c(0, 1, Inf), value = 1:3)),
+    "must be finite"
+  )
+  expect_error(
+    tfd(data.frame(id = 1:2, arg = 0, value = 1:2)),
+    "single `arg` value"
+  )
+  # explicit domains are checked, also for all-NA input
+  for (domain in list(c(1, 0), c(0, NA), c(0, 0))) {
+    expect_error(
+      suppressWarnings(tfd(
+        data.frame(id = 1, arg = 0:1, value = NA_real_),
+        domain = domain
+      )),
+      "domain"
+    )
+  }
+  # names are repaired for all-NA input, too
+  f <- suppressWarnings(suppressMessages(
+    tfd(list(a = c(NA, NA), a = c(NA, NA)), arg = 1:2)
+  ))
+  expect_equal(anyDuplicated(names(f)), 0)
+  # all-NA irregular input (as from new_tfd(regular = FALSE))
+  f <- suppressWarnings(new_tfd(
+    list(1:2),
+    list(c(NA_real_, NA_real_)),
+    regular = FALSE,
+    evaluator = "tf_approx_linear"
+  ))
+  expect_s3_class(f, "tfd_irreg")
+  expect_no_error(validate_tf(f))
+})
+
+test_that("validate_tf accepts the NA domain only for all-NA vectors (#314)", {
+  f <- suppressWarnings(tfd(NA_real_))
+  expect_no_error(validate_tf(f))
+  g <- tfd(1:3)
+  attr(g, "domain") <- c(NA_real_, NA_real_)
+  expect_error(validate_tf(g), "domain")
+  attr(f, "domain") <- c(0, NA_real_)
+  expect_error(validate_tf(f), "domain")
+})
+
+test_that("missing values from re-evaluation are handled centrally (#314)", {
+  # all evaluations NA: NA function, not a length-0 vector
+  f <- tfd(1:2, arg = 0:1, domain = c(0, 3))
+  g <- suppressWarnings(tfd(f, arg = 2:3))
+  expect_length(g, 1)
+  expect_true(is.na(g))
+  expect_no_error(validate_tf(g))
+  # warning matches result: all-NA functions don't make the rest irregular
+  x <- c(tfd(rbind(1:3, 4:6), arg = 0:2, domain = c(0, 3)), NA)
+  expect_warning(
+    expect_warning(g <- tfd(x, arg = c(1, 2.5)), "reduced grid"),
+    "NA` entry"
+  )
+  expect_s3_class(g, "tfd_reg")
+  expect_equal(tf_arg(g), 1)
+  # grids are compared by value, not storage mode
+  f <- tfd(list(cbind(0:1, 2:3), cbind(c(1, 0), c(5, 4))))
+  expect_s3_class(f, "tfd_reg")
+  expect_equal(tf_evaluations(f), list(c(2, 3), c(4, 5)), ignore_attr = TRUE)
+  # all-missing 2-column entries are NA functions
+  f <- suppressWarnings(
+    tfd(list(data.frame(arg = c(0, .5, 1), value = NA_real_)))
+  )
+  expect_true(is.na(f))
+  expect_equal(tf_arg(f), c(0, .5, 1))
+  # zooming into a window without data for some functions
+  x <- suppressWarnings(tfd(rbind(1:3, rep(NA_real_, 3))))
+  z <- suppressWarnings(tf_zoom(x, 1, 3))
+  expect_length(z, 2)
+  expect_true(is.na(z[2]))
+  x <- tfd(list(cbind(c(0, .2, 1), 1:3), cbind(c(0, .5, 1), 1:3)))
+  z <- suppressWarnings(tf_zoom(x, .3, .8))
+  expect_true(is.na(z[1]))
+  expect_no_error(validate_tf(z))
+})
+
+test_that("NA handling: regressions from review of #314", {
+  # concatenation must not merge different single-point grids
+  x <- tfd(data.frame(id = "a", arg = 0:1, value = c(2, NA)))
+  y <- tfd(data.frame(id = "b", arg = 0:1, value = c(NA, 3)))
+  for (xy in list(c(x, y), vctrs::vec_c(x, y))) {
+    m <- as.matrix(xy)
+    expect_equal(attr(m, "arg"), c(0, 1))
+    expect_equal(unname(m), rbind(c(2, NA), c(NA, 3)), ignore_attr = TRUE)
+  }
+
+  # tfd.tf: vectors of NA functions (unknown domain) and explicit domains
+  na_f <- suppressWarnings(tfd(NA_real_))
+  expect_no_error(validate_tf(suppressWarnings(tfd(na_f))))
+  expect_error(tfd(tfd(1:3), domain = c(3, 2, 1)), "domain")
+  expect_equal(tf_domain(tfd(tfd(1:3), domain = c(0, 4))), c(0, 4))
+  # warning must match the returned class
+  f <- tfd(rbind(1:3, 4:6), arg = 0:2, domain = c(0, 4))
+  expect_warning(
+    g <- tfd(f, arg = list(c(0, 1, 3), c(0, 2, 3))),
+    "irregular"
+  )
+  expect_s3_class(g, "tfd_irreg")
+
+  # objects from older versions storing NA evaluations in a tfd_reg
+  legacy <- tfd(rbind(1:3, 4:6, 7:9), arg = 0:2)
+  attr_bak <- attributes(legacy)
+  legacy <- unclass(legacy)
+  legacy[[1]] <- c(NA, 10, 20)
+  legacy[[2]] <- c(NA_real_, NA, NA)
+  attributes(legacy) <- attr_bak
+  expect_identical(is.na(legacy), c(FALSE, TRUE, FALSE))
+  g <- suppressWarnings(tfd(legacy, arg = c(0, 2)))
+  expect_equal(tf_evaluations(g)[[1]], 20)
+  expect_null(tf_evaluations(g)[[2]])
+  expect_no_error(validate_tf(suppressWarnings(tfd(legacy))))
+
+  # invalid inputs error in the constructor, not later
+  expect_error(tfd(list(NA_real_), arg = c(FALSE, TRUE)), "numeric")
+  expect_error(
+    tfd(data.frame(id = 1, arg = 0, value = 1)[0, ], domain = "bad"),
+    "domain"
+  )
+  p <- matrix(numeric(), 0, 2)
+  expect_no_error(validate_tf(tfd(list(p, p))))
+
+  # logical NA input gives NA functions
+  expect_length(suppressWarnings(tfd(NA)), 1)
+  f <- suppressWarnings(
+    tfd(list(
+      data.frame(arg = 0:1, value = NA),
+      data.frame(arg = 0:1, value = 1:2)
+    ))
+  )
+  expect_true(is.na(f[1]))
+  expect_equal(tf_arg(f), 0:1)
+
+  # plotting only NA functions errors informatively
+  expect_error(plot(na_f), "all functions")
+})
+
+test_that("NA handling: regressions from 2nd review of #314", {
+  # distinct single-point grids are never merged, also far from 0
+  for (offset in c(1e9, 1e15)) {
+    a <- tfd(c(2, NA), arg = offset + 0:1)
+    b <- tfd(c(NA, 3), arg = offset + 0:1)
+    expect_equal(attr(as.matrix(c(a, b)), "arg"), offset + 0:1)
+  }
+  # ... while identical ones are
+  expect_s3_class(c(a, a), "tfd_reg")
+  # explicit unknown domain is invalid for observed data, fine for NA input
+  expect_error(tfd(1:3, domain = c(NA_real_, NA_real_)), "domain")
+  expect_no_error(validate_tf(
+    suppressWarnings(tfd(NA_real_, domain = c(NA_real_, NA_real_)))
+  ))
+  # empty input keeps the domain of a supplied grid
+  expect_equal(tf_domain(tfd(tfd(), arg = 2:4)), c(2, 4))
+  # zero-row (arg, value)-pairs give the length-0 prototype
+  p <- matrix(numeric(), 0, 2)
+  expect_length(tfd(list(p, p)), 0)
+  expect_length(tfd(list(p)), 0)
+  # cleaning up legacy NAs uses the replacement evaluator
+  legacy <- tfd(matrix(c(4, 5, 6, 7), 1), arg = 0:3)
+  attr_bak <- attributes(legacy)
+  legacy <- unclass(legacy)
+  legacy[[1]] <- c(4, NA, 6, 7)
+  attributes(legacy) <- attr_bak
+  attr(legacy, "evaluator_name") <- "not_a_function_anywhere"
+  expect_equal(
+    tf_evaluations(tfd(
+      legacy,
+      arg = c(0, 2, 3),
+      evaluator = "tf_approx_linear"
+    ))[[1]],
+    c(4, 6, 7)
+  )
+  # all-NA plots: empty panel with explicit ylim, informative error otherwise
+  na3 <- suppressWarnings(tfd(rep(NA_real_, 3)))
+  pdf(NULL)
+  on.exit(dev.off())
+  expect_no_error(plot(na3, ylim = 0:1))
+  # unknown domain: needs xlim, too
+  na1 <- suppressWarnings(tfd(NA_real_))
+  expect_error(plot(na1, ylim = 0:1), "xlim")
+  expect_no_error(plot(na1, ylim = 0:1, xlim = 0:1))
+  expect_no_error(plot(as.tfd_irreg(na3), ylim = 0:1))
+  expect_error(plot(na3), "ylim")
+  expect_error(plot(na3, type = "lasagna", ylim = 0:1), "spaghetti")
+})
+
+test_that("long-format round trips keep NA functions in place (#314)", {
+  reg <- suppressWarnings(tfd(rbind(a = 1:3, z = NA, b = 4:6)))
+  irreg <- suppressWarnings(tfd(rbind(a = c(1, NA, 3), z = NA_real_, b = 4:6)))
+  for (x in list(reg, irreg)) {
+    d <- as.data.frame(x, unnest = TRUE)
+    y <- suppressWarnings(tfd(d, domain = tf_domain(x)))
+    expect_equal(y, x)
+  }
+  d <- as.data.frame(irreg, unnest = TRUE)
+  expect_identical(levels(d$id), c("a", "z", "b"))
+  expect_true(is.na(d$arg[d$id == "z"]) && is.na(d$value[d$id == "z"]))
+  # explicit arg: NA functions are NA there
+  d <- tf_2_df(irreg, arg = c(1, 2.5))
+  expect_identical(nrow(d), 6L)
+  expect_true(all(is.na(d$value[d$id == "z"])))
+  # no placeholder rows for observed functions on an empty grid
+  expect_identical(nrow(tf_2_df(tfd(1:3), arg = numeric())), 0L)
+  d <- tf_2_df(
+    irreg[c("a", "z")],
+    arg = list(numeric(), numeric()),
+    na_rows = TRUE
+  )
+  expect_identical(nrow(d), 1L)
+  expect_identical(as.character(d$id), "z")
+
+  # ids whose rows all have NA arg (or value) become NA functions, in order
+  f <- suppressWarnings(tfd(data.frame(
+    id = c("z", "a", "a", "b"),
+    arg = c(NA, 0, 1, 1),
+    value = c(1, 1, 2, NA)
+  )))
+  expect_identical(names(f), c("z", "a", "b"))
+  expect_identical(is.na(f), c(z = TRUE, a = FALSE, b = TRUE))
+  expect_equal(tf_domain(f), c(0, 1))
+  # logical all-NA arg column
+  f <- suppressWarnings(tfd(data.frame(id = "a", arg = NA, value = 1)))
+  expect_length(f, 1)
+  expect_true(is.na(f))
+  # rows without id are still dropped
+  expect_length(
+    tfd(data.frame(id = c(1, 1, NA), arg = c(0, 1, 0), value = 1:3)),
+    1
+  )
+})
+
+test_that("internal consumers of unnested data ignore NA functions (#317)", {
+  set.seed(2)
+  g <- tf_jiggle(tf_sparsify(tf_rgp(4), dropout = .3))
+  g[2] <- NA
+  set.seed(3)
+  bs <- tfb(tf_rgp(3), verbose = FALSE)
+  expect_no_error(suppressWarnings(tf_rebase(g, bs)))
+  set.seed(4)
+  fp <- tfb_fpc(tf_rgp(6))
+  expect_no_error(suppressWarnings(tf_rebase(g, fp)))
+  set.seed(5)
+  h <- tf_jiggle(tf_sparsify(tf_rgp(4), dropout = .3))
+  h[2] <- NA
+  expect_no_warning(gh <- tf_combine(g, h))
+  expect_length(gh, 4)
+  expect_identical(unname(which(is.na(gh))), 2L)
+  # placeholder rows only in user-facing unnested data frames
+  expect_true(anyNA(as.data.frame(g, unnest = TRUE)$arg))
+  expect_false(anyNA(tf_2_df(g)$arg))
+  mv <- suppressWarnings(tfd_mv(list(x = g, y = g)))
+  expect_identical(
+    nrow(as.data.frame(mv, unnest = TRUE)),
+    nrow(as.data.frame(mv, unnest = TRUE, grids = "component"))
+  )
+})
+
+test_that("multi-point grids far from 0 are compared on the scale of arg", {
+  a <- tfd(1:3, arg = 1e9 + c(0, 1, 2))
+  b <- tfd(4:6, arg = 1e9 + c(0, 1, 3))
+  expect_warning(ab <- c(a, b), "incompatible")
+  expect_s3_class(ab, "tfd_irreg")
+  expect_equal(tf_arg(ab)[[2]], 1e9 + c(0, 1, 3))
+  expect_s3_class(c(a, a), "tfd_reg")
+})
+
+test_that("NA handling: fixes from council review of #317", {
+  # tfd.tf() leaves the unknown-domain sentinel to new_tfd()
+  na1 <- suppressWarnings(tfd(NA_real_))
+  expect_no_error(validate_tf(
+    suppressWarnings(tfd(na1, domain = c(NA_real_, NA_real_)))
+  ))
+  expect_error(tfd(tfd(1:3), domain = c(NA_real_, NA_real_)), "domain")
+
+  # only numeric/logical NA vectors are NA functions
+  expect_error(tfd(list(NA_character_)))
+  expect_error(
+    tfd(list(data.frame(arg = 0:1, v = NA_character_))),
+    "numeric"
+  )
+  expect_no_warning(e <- tfd(list(numeric(0), numeric(0))))
+  expect_length(e, 0)
+  expect_no_error(validate_tf(e))
+
+  # empty input with a supplied grid gives valid prototypes
+  for (e in list(
+    suppressWarnings(tfd(NULL, arg = 2:4)),
+    tfd(matrix(numeric(), 0, 3), arg = c(2, 1, 1)),
+    tfd(matrix(numeric(), 0, 2), arg = 0:1, domain = 2:3),
+    tfd(tfd(), arg = c(0, 1, Inf))
+  )) {
+    expect_length(e, 0)
+    expect_no_error(validate_tf(e))
+  }
+  expect_equal(tf_arg(suppressWarnings(tfd(NULL, arg = 2:4))), 2:4)
+
+  # evaluation at a single arg far from 0 is not snapped to another arg
+  grid <- 1e15 + 0:1
+  x <- suppressWarnings(tfd(c(7, NA), arg = grid))
+  expect_true(is.na(tf_evaluate(x, arg = grid[2])[[1]]))
+  expect_equal(tf_evaluate(x, arg = grid[1])[[1]], 7)
+})
+
+test_that("args equal up to float noise are the same point (#317)", {
+  a <- seq(0.1, 0.7, length.out = 7)
+  b <- a
+  b[3] <- 0.1 + 0.2 # differs from a[3] by float noise
+  for (ev in c(
+    "tf_approx_linear",
+    "tf_approx_none",
+    "tf_approx_nocb",
+    "tf_approx_fill_extend"
+  )) {
+    f <- tfd(matrix(sin(a), 1), arg = a, evaluator = !!ev)
+    expect_identical(tf_evaluate(f, arg = b)[[1]], sin(a), info = ev)
+  }
+  f <- tfd(matrix(sin(a), 1), arg = a, evaluator = tf_approx_none)
+  expect_identical(tf_arg(tfd(f, arg = b)), b)
+  # ... but distinct args far from 0 are not
+  g <- suppressWarnings(tfd(c(7, NA), arg = 1e15 + 0:1))
+  expect_true(is.na(tf_evaluate(g, arg = 1e15 + 1)[[1]]))
+  # single-point grids in c(): float noise merges, distinct values don't
+  p <- tfd(matrix(1), arg = 0.3, domain = 0:1)
+  q <- tfd(matrix(2), arg = 0.1 + 0.2, domain = 0:1)
+  expect_s3_class(c(p, q), "tfd_reg")
+  r <- tfd(matrix(2), arg = 0.4, domain = 0:1)
+  expect_warning(pr <- c(p, r), "incompatible")
+  expect_s3_class(pr, "tfd_irreg")
+})
+
+test_that("tfd.list(): empty entries next to observed ones are NA functions", {
+  for (data in list(
+    list(1:3, numeric(0)),
+    list(cbind(1:3, 1:3), numeric(0)),
+    list(logical(0), 1:2)
+  )) {
+    f <- suppressWarnings(tfd(data))
+    expect_length(f, 2)
+    expect_identical(sum(is.na(f)), 1L)
+    expect_no_error(validate_tf(f))
+  }
+  # logical NA domain is the unknown-domain sentinel, too
+  expect_error(tfd(1:3, domain = c(NA, NA)), "unknown")
+})
+
+test_that("tf_combine() keeps NA functions in place (#317)", {
+  set.seed(3)
+  g <- as.tfd_irreg(tf_rgp(3, arg = seq(0, 1, length.out = 11)))
+  h <- as.tfd_irreg(tf_rgp(3, arg = seq(1.1, 2, length.out = 10)))
+  g1 <- g
+  g1[1] <- NA
+  gh <- tf_combine(g1, h)
+  expect_length(gh, 3)
+  expect_false(any(is.na(gh)))
+  expect_equal(tf_arg(gh)[[1]], tf_arg(h)[[1]])
+  expect_equal(
+    tf_evaluations(gh)[[2]],
+    c(tf_evaluations(g)[[2]], tf_evaluations(h)[[2]])
+  )
+  h1 <- h
+  h1[1] <- NA
+  gh <- tf_combine(g1, h1, strict = TRUE)
+  expect_length(gh, 3)
+  expect_identical(unname(which(is.na(gh))), 1L)
+  # regular input
+  r <- tf_combine(
+    tfd(rbind(NA, 1:3), arg = 1:3),
+    tfd(rbind(NA, 4:6), arg = 4:6)
+  )
+  expect_length(r, 2)
+  expect_identical(unname(which(is.na(r))), 1L)
+})
+
+test_that("component export of tf_mv with an all-NA component works (#317)", {
+  empty <- as.tfd_irreg(suppressWarnings(tfd(
+    matrix(NA_real_, 2, 2),
+    arg = 0:1
+  )))
+  x <- tfd_mv(list(x = tfd(rbind(2:3, 4:5), arg = 0:1), y = empty))
+  long <- as.data.frame(x, unnest = TRUE, grids = "component")
+  expect_identical(nrow(long), 4L)
+  expect_true(all(long$component == "x"))
+  wide <- as.data.frame(x, unnest = TRUE, grids = "component", long = FALSE)
+  expect_true(all(is.na(wide$y)))
+})
+
+test_that("evaluation tolerance scales with the domain (#317)", {
+  s <- tfd(
+    matrix(2),
+    arg = 0.3,
+    domain = 0:1,
+    evaluator = tf_approx_fill_extend
+  )
+  expect_identical(tf_evaluate(s, arg = 0.1 + 0.2)[[1]], 2)
+  f <- tfd(1:4, arg = 0:3, domain = c(-1, 4))
+  expect_identical(tf_evaluate(f, arg = c(-1e-16, 3 + 4e-16))[[1]], c(1, 4))
+  f <- tfd(1:11, arg = seq(0, 1, length.out = 11), evaluator = tf_approx_locf)
+  expect_equal(tf_evaluate(f, arg = (0:10) / 10)[[1]], 1:11)
+})
+
+test_that("plot() of only NA functions: add = TRUE, xlim and y (#317)", {
+  pdf(NULL)
+  on.exit(dev.off())
+  na3 <- suppressWarnings(tfd(matrix(NA_real_, 2, 3), arg = 1:3))
+  plot(tfd(1:3), ylim = c(0, 5))
+  usr <- par("usr")
+  expect_no_warning(plot(na3, add = TRUE))
+  expect_identical(par("usr"), usr)
+  plot(na3, ylim = 0:1, xlim = NULL)
+  expect_equal(mean(par("usr")[1:2]), 2)
+  plot(na3, y = c(1.5, 2), ylim = 0:1)
+  expect_equal(mean(par("usr")[1:2]), 1.75)
 })

@@ -103,11 +103,14 @@ tf_combine <- function(..., strict = FALSE) {
       args <- map_if(args, !irreg, \(x) replicate(size, x))
     }
 
-    arg_mins <- do.call(cbind, map_depth(args, pluck_depth(args) - 1, min))
-    arg_maxs <- do.call(cbind, map_depth(args, pluck_depth(args) - 1, max))
-
-    min_overlap <- apply(arg_mins, 1, \(x) is.unsorted(as.numeric(x)))
-    max_overlap <- apply(arg_maxs, 1, \(x) is.unsorted(as.numeric(x)))
+    # NA functions (no args) don't constrain the ordering:
+    safe_min <- \(a) if (length(a)) min(a) else NA_real_
+    safe_max <- \(a) if (length(a)) max(a) else NA_real_
+    arg_mins <- do.call(cbind, map_depth(args, pluck_depth(args) - 1, safe_min))
+    arg_maxs <- do.call(cbind, map_depth(args, pluck_depth(args) - 1, safe_max))
+    unordered <- \(x) is.unsorted(na.omit(as.numeric(x)))
+    min_overlap <- apply(arg_mins, 1, unordered)
+    max_overlap <- apply(arg_maxs, 1, unordered)
     if (any(min_overlap) || any(max_overlap)) {
       cli::cli_abort(
         "{.fn tf_arg} ranges of input data are not strictly ordered."
@@ -122,15 +125,23 @@ tf_combine <- function(..., strict = FALSE) {
     x
   })
   # TODO: add check for names and reuse for output if identical?  map(tfs, names) |> reduce(identical)
+  # NA functions get a placeholder row (arg = NA), so that functions missing
+  # in all inputs stay NA functions at their position; positions are kept by
+  # the id factor levels
   tfs_data <- do.call(
     rbind,
     map(tfs, \(x) {
       names(x) <- seq_along(x)
-      tf_2_df(x)
+      tf_2_df(x, na_rows = TRUE)
     })
   )
+  tfs_data$id <- factor(as.character(tfs_data$id), levels = seq_len(size))
+  tfs_data <- tfs_data[order(tfs_data$id), , drop = FALSE]
 
-  duplicates <- which(duplicated(tfs_data[, -3])) #check for multiple values at some id&arg
+  # check for multiple values at some id & arg (placeholders don't count):
+  duplicates <- which(
+    duplicated(tfs_data[, -3]) & !is.na(tfs_data$arg)
+  )
   if (length(duplicates)) {
     if (strict) {
       cli::cli_abort(
@@ -144,5 +155,9 @@ tf_combine <- function(..., strict = FALSE) {
     tfs_data <- tfs_data[-duplicates, ]
   }
 
-  tfd(tfs_data, domain = new_domain)
+  # NA functions in the result were NA in all inputs: nothing to warn about
+  withCallingHandlers(
+    tfd(tfs_data, domain = new_domain),
+    tf_na_entries_created = \(w) invokeRestart("muffleWarning")
+  )
 }

@@ -50,6 +50,17 @@ test_that("as.matrix on length-0 tf vectors returns 0-row matrices", {
   expect_identical(dim(e5), c(0L, 5L))
 })
 
+test_that("unnesting length-0 tf vectors gives 0-row data frames", {
+  set.seed(4713)
+  x <- tf_rgp(3)
+  for (e in list(x[0], tfd(), tfb(x)[0])) {
+    d <- as.data.frame(e, unnest = TRUE)
+    expect_identical(nrow(d), 0L)
+    expect_named(d, c("id", "arg", "value"))
+  }
+  expect_length(tfd(as.data.frame(x[0], unnest = TRUE)), 0)
+})
+
 test_that("tf_mfpc_scores works on length-0 tfb_mfpc", {
   set.seed(4714)
   m <- tfb_mfpc(tfd_mv(list(x = tf_rgp(6), y = tf_rgp(6))), npc = 2)

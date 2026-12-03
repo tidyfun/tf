@@ -203,7 +203,7 @@ mv_df_component_grids <- function(
     } else {
       tf_2_df(comp, arg = arg, interpolate = interpolate, ...)
     }
-    df$component <- nm
+    df$component <- rep(nm, nrow(df))
     df
   })
   stacked <- do.call(rbind, per_comp)

@@ -110,7 +110,7 @@ tf_rebase.tfd.tfb_spline <- function(
     new_tfb_spline,
     c(
       list(
-        data = as.data.frame(object, unnest = TRUE),
+        data = tf_2_df(object),
         domain = tf_domain(basis_from),
         sp = basis_args$sp,
         family = attr(basis_from, "family"),
@@ -142,7 +142,7 @@ tf_rebase.tfd.tfb_fpc <- function(
   ...
 ) {
   assert_same_domains(object, basis_from)
-  data <- tf_interpolate(object, arg = arg) |> as.data.frame(unnest = TRUE)
+  data <- tf_interpolate(object, arg = arg) |> tf_2_df()
   new_tfb_fpc(
     data = data,
     basis_from = basis_from,

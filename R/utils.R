@@ -51,6 +51,39 @@ domains_overlap <- function(x, y) {
 
 # default resolution is ~ smallest observed interval/10
 # rounded down to the nearest decimal
+# Tolerance for treating two arg values as the same point: tiny relative to
+# the *spread* of the values (e.g. the grid or the domain), not to their
+# magnitude, so that float noise (0.3 vs 0.1 + 0.2) is absorbed, but distinct
+# values far from 0 (1e15 vs 1e15 + 1) are not. 0 (exact matching) if the
+# values have no spread.
+arg_tolerance <- function(...) {
+  vals <- c(...)
+  vals <- vals[is.finite(vals)]
+  if (length(vals) < 2) {
+    return(0)
+  }
+  sqrt(.Machine$double.eps) * diff(range(vals))
+}
+
+# match() for arg values up to `tol`: index of the (nearest) value in the
+# sorted vector `table` within `tol` of each `x`, NA if there is none
+match_arg <- function(x, table, tol = arg_tolerance(x, table)) {
+  exact <- match(x, table)
+  if (tol == 0 || !anyNA(exact) || !length(table)) {
+    return(exact)
+  }
+  todo <- which(is.na(exact) & is.finite(x))
+  j <- findInterval(x[todo], table)
+  lower <- pmax(j, 1L)
+  upper <- pmin(j + 1L, length(table))
+  d_lower <- abs(x[todo] - table[lower])
+  d_upper <- abs(x[todo] - table[upper])
+  nearest <- ifelse(d_lower <= d_upper, lower, upper)
+  close <- pmin(d_lower, d_upper) <= tol
+  exact[todo[close]] <- nearest[close]
+  exact
+}
+
 get_resolution <- function(arg) {
   .min_diff <- function(x) {
     suppressWarnings(ifelse(length(x) - 1, min(abs(diff(x))), NA))
