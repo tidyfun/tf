@@ -1,3 +1,22 @@
+# tf (development version)
+
+## Bug fixes
+
+* Curve, component and argument names that match formal arguments of
+  `rbind()`, `cbind()` or `data.frame()` (e.g. `"deparse.level"`,
+  `"make.row.names"`, `".size"`) no longer break or silently corrupt
+  `as.data.frame(unnest = TRUE)`, `x[i, j]`, `tf_where(return = "range")`,
+  `tf_combine()`, the `tfb_spline()` list and data frame methods, `tfb_mfpc()`
+  and `tf_mv` summaries and conversions (#322).
+* Evaluating `tfb` objects on an empty grid (`arg = numeric()`) via
+  `tf_evaluate()`, `x[, numeric()]` or `tf_2_df()` now returns empty
+  evaluations like for `tfd` instead of failing; `tf_evaluate()` on `tfb_fpc`
+  with per-curve `arg` lists no longer returns named evaluation vectors (#322).
+* `tfd()`, `tfd_mv()`, `tfb_spline()`, `tfb_fpc()` and `fpc_wsvd()` data frame
+  methods now abort informatively if distinct numeric ids have the same
+  character label (e.g. `1` and `1 + 1e-15`), instead of failing with a
+  cryptic error or silently merging the functions (#322).
+
 # tf 0.5.1
 
 ## New features

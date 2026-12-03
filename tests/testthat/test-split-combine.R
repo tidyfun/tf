@@ -101,3 +101,19 @@ test_that("tf_combine works as expected", {
     c(0, 1)
   )
 })
+
+test_that("tf_combine() ignores argument names matching rbind() formals (#322)", {
+  set.seed(322)
+  x <- tf_rgp(3, arg = 21L)
+  parts <- tf_split(x, 0.5, include = "left")
+  for (strict in c(FALSE, TRUE)) {
+    named <- tf_combine(
+      deparse.level = parts[[1]],
+      make.row.names = parts[[2]],
+      strict = strict
+    )
+    expect_identical(named, tf_combine(parts[[1]], parts[[2]], strict = strict))
+    expect_length(named, 3)
+    expect_equal(tf_evaluations(named), tf_evaluations(x))
+  }
+})

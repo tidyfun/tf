@@ -745,3 +745,35 @@ test_that("tf_evaluate.tf_mv recycles a length-1 arg list (#305)", {
     ignore_attr = TRUE
   )
 })
+
+test_that("component names matching cbind() formals: summaries (#322)", {
+  set.seed(322)
+  x <- tf_rgp(3, arg = 11L)
+  y <- tf_rgp(3, arg = 11L)
+  nms <- c("deparse.level", "make.row.names")
+  mv <- tfd_mv(setNames(list(x, y), nms))
+  # (regular components: one count per component)
+  counts <- tf_count(mv)
+  expect_identical(colnames(counts), nms)
+  expect_identical(
+    unname(counts),
+    unname(tf_count(tfd_mv(list(a = x, b = y))))
+  )
+  expect_true(all(counts == 11L))
+  counts_irreg <- tf_count(tfd_mv(setNames(
+    list(tf_sparsify(x, 0.3), tf_sparsify(y, 0.3)),
+    nms
+  )))
+  expect_identical(dim(counts_irreg), c(3L, 2L))
+  expect_identical(colnames(counts_irreg), nms)
+  means <- tf_fmean(mv)
+  expect_identical(dim(means), c(3L, 2L))
+  expect_identical(colnames(means), nms)
+  expect_equal(unname(means[, 1]), unname(tf_fmean(x)))
+  expect_equal(unname(means[, 2]), unname(tf_fmean(y)))
+  ints <- tf_integrate(mv)
+  expect_identical(dim(ints), c(3L, 2L))
+  expect_identical(colnames(ints), nms)
+  expect_equal(unname(ints[, 1]), unname(tf_integrate(x)))
+  expect_equal(unname(ints[, 2]), unname(tf_integrate(y)))
+})

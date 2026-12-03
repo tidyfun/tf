@@ -95,3 +95,57 @@ test_that("tf_evaluate.tfb with per-curve arg lists matches shared-arg results",
     expect_equal(per_curve[[i]], tf_evaluate(f[i], arg = args[[i]])[[1]])
   }
 })
+
+test_that("evaluation on an empty arg is consistent across tf classes (#322)", {
+  set.seed(322)
+  x <- tf_rgp(3, arg = 11L)
+  names(x) <- c("a", "b", "c")
+  xs <- list(
+    tfd_reg = x,
+    tfd_irreg = tf_sparsify(x, dropout = 0.3),
+    tfb_spline = tfb(x, k = 5, verbose = FALSE),
+    tfb_fpc = tfb_fpc(x)
+  )
+  for (nm in names(xs)) {
+    xs[[nm]][2] <- NA
+    expect_identical(unname(is.na(xs[[nm]])), c(FALSE, TRUE, FALSE))
+  }
+  empty_evals <- setNames(rep(list(numeric(0)), 3), names(x))
+  empty_mat <- structure(
+    matrix(numeric(0), nrow = 3, ncol = 0, dimnames = list(names(x), NULL)),
+    arg = numeric(0)
+  )
+  empty_df <- data_frame0(arg = numeric(0), value = numeric(0))
+  for (nm in names(xs)) {
+    f <- xs[[nm]]
+    expect_identical(tf_evaluate(f, arg = numeric()), empty_evals, info = nm)
+    expect_identical(
+      tf_evaluate(f, arg = rep(list(numeric()), 3)),
+      empty_evals,
+      info = nm
+    )
+    expect_identical(f[, numeric()], empty_mat, info = nm)
+    df_list <- f[, numeric(), matrix = FALSE]
+    expect_named(df_list, names(x))
+    for (d in df_list) {
+      expect_identical(dim(d), c(0L, 2L), info = nm)
+      expect_named(d, c("arg", "value"))
+    }
+    # per-curve args mixing empty and non-empty grids: lengths & NA entry
+    mixed <- tf_evaluate(f, arg = list(numeric(), c(0.2, 0.4), 0.5))
+    expect_named(mixed, names(x))
+    expect_identical(lengths(mixed), c(a = 0L, b = 2L, c = 1L), info = nm)
+    expect_identical(mixed$b, c(NA_real_, NA_real_), info = nm)
+    expect_equal(mixed$c, tf_evaluate(f[3], arg = 0.5)[[1]], info = nm)
+  }
+  # tfb: shared-arg path still returns unnamed vectors of the right length
+  fb <- xs$tfb_spline
+  one <- tf_evaluate(fb, arg = 0.5)
+  two <- tf_evaluate(fb, arg = c(0.5, 0.7))
+  expect_identical(lengths(one), c(a = 1L, b = 1L, c = 1L))
+  expect_identical(lengths(two), c(a = 2L, b = 2L, c = 2L))
+  expect_null(names(one$a))
+  expect_null(names(two$c))
+  expect_identical(one$b, NA_real_)
+  expect_equal(two$c[1], one$c)
+})

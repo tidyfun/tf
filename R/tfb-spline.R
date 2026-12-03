@@ -388,7 +388,10 @@ tfb_spline.list <- function(
   if (all(vectors)) {
     lens <- lengths(data)
     if (all(lens == lens[1])) {
-      data <- do.call(rbind, data)
+      # unname: list names must not be matched to formals of rbind() (#322)
+      data_mat <- do.call(rbind, unname(data))
+      rownames(data_mat) <- names(data)
+      data <- data_mat
       # dispatch to matrix method
       return(tfb_spline(
         data,
@@ -406,7 +409,8 @@ tfb_spline.list <- function(
     if (length(arg) != length(data) || any(lengths(arg) != lens)) {
       cli::cli_abort("Length of {.arg arg} does not match {.arg data}.")
     }
-    data <- map2(arg, data, \(x, y) data_frame0(arg = x, value = y))
+    data <- map2(arg, data, \(x, y) data_frame0(arg = x, value = y)) |>
+      setNames(names(data))
   }
   dims <- map(data, dim)
   if (any(lengths(dims) != 2) || any(map_int(dims, 2) != 2)) {
@@ -416,7 +420,7 @@ tfb_spline.list <- function(
     cli::cli_abort("{.arg data} and {.arg arg} must all be numeric.")
   }
   n_evals <- map(dims, 1)
-  tmp <- do.call(rbind, data)
+  tmp <- do.call(rbind, unname(data))
   tmp <- cbind(
     rep(unique_id(names(data)) %||% seq_along(data), times = n_evals),
     tmp

@@ -447,7 +447,7 @@ tf_integrate.tfd <- function(
   arg_out <- if (length(arg_non_na) == 1) arg_non_na[[1]] else arg_non_na
   # with per-curve limits (irregular f, default args) `limits` is a list of
   # 2-vectors; collapse to a single [min(lower), max(upper)] domain.
-  lims <- do.call(rbind, limits)
+  lims <- do.call(rbind, unname(limits))
   domain_out <- c(min(lims[, 1]), max(lims[, 2]))
   ret <- tfd(
     data = data_list,

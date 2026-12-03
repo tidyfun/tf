@@ -93,12 +93,12 @@ as.data.frame.tf_mv <- function(
     )
   }
   empty_wide <- function() {
-    do.call(
-      data_frame0,
-      c(
-        list(id = factor(character(0), levels = id_levels), arg = numeric(0)),
-        setNames(rep(list(numeric(0)), length(comp_names)), comp_names)
-      )
+    # splice the component columns with `!!!` instead of do.call(): component
+    # names must not be matched to formals of data_frame() (.size, ...) (#322)
+    data_frame0(
+      id = factor(character(0), levels = id_levels),
+      arg = numeric(0),
+      !!!setNames(rep(list(numeric(0)), length(comp_names)), comp_names)
     )
   }
 
@@ -159,12 +159,10 @@ as.data.frame.tf_mv <- function(
       value = unlist(map(comp_names, comp_col), use.names = FALSE)
     )
   } else {
-    do.call(
-      data_frame0,
-      c(
-        list(id = id_all, arg = arg_all),
-        map(setNames(comp_names, comp_names), comp_col)
-      )
+    data_frame0(
+      id = id_all,
+      arg = arg_all,
+      !!!map(setNames(comp_names, comp_names), comp_col)
     )
   }
   mv_df_sort_rows(out)
@@ -206,7 +204,7 @@ mv_df_component_grids <- function(
     df$component <- rep(nm, nrow(df))
     df
   })
-  stacked <- do.call(rbind, per_comp)
+  stacked <- do.call(rbind, unname(per_comp))
   if (!nrow(stacked)) {
     return(if (long) empty_long() else empty_wide())
   }
@@ -230,8 +228,5 @@ mv_df_component_grids <- function(
     v[loc[sel]] <- stacked$value[sel]
     v
   })
-  do.call(
-    data_frame0,
-    c(list(id = ukeys$id, arg = ukeys$arg), setNames(cols, comp_names))
-  )
+  data_frame0(id = ukeys$id, arg = ukeys$arg, !!!setNames(cols, comp_names))
 }

@@ -284,6 +284,54 @@ test_that("tfd.data.frame reports duplicated (id, arg) pairs informatively (#311
   expect_no_match(msg, "\"f\"", fixed = TRUE)
 })
 
+test_that("tfd.data.frame aborts on ids that collide as labels (#322)", {
+  noisy <- data.frame(
+    id = c(1, 1, 1 + 1e-15, 1 + 1e-15),
+    arg = c(0, 1, 0, 1),
+    value = 1:4
+  )
+  err <- tryCatch(tfd(noisy), error = identity)
+  expect_s3_class(err, "rlang_error")
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(msg, "distinct as labels", fixed = TRUE)
+  expect_match(msg, "2 different id values collapse to the label \"1\"")
+  expect_match(msg, "unambiguous ids")
+  # also when the colliding ids are not adjacent, and via tfd_mv()
+  sums <- data.frame(id = c(0.1 + 0.2, 2, 0.3), arg = 0, value = 1:3)
+  expect_error(tfd(sums), "label \"0.3\"")
+  expect_error(tfd_mv(cbind(noisy, v2 = 1), value = 3:4), "distinct as labels")
+  # several collision groups are all listed
+  two <- data.frame(
+    id = c(1, 1 + 1e-15, 2, 2 + 1e-15),
+    arg = 0,
+    value = 1:4
+  )
+  expect_match(
+    cli::ansi_strip(conditionMessage(tryCatch(tfd(two), error = identity))),
+    "4 different id values collapse to the labels \"1\" and \"2\""
+  )
+  # unambiguous numeric ids, NA ids, factor and character ids are fine
+  ok <- data.frame(
+    id = c(0.3, 0.3, 1e-15, 1e-15, NA),
+    arg = c(0, 1, 0, 1, 0),
+    value = 1:5
+  )
+  f <- tfd(ok)
+  expect_named(f, c("0.3", "1e-15"))
+  expect_equal(tf_evaluations(f), list(`0.3` = c(1, 2), `1e-15` = c(3, 4)))
+  ok$id <- factor(ok$id)
+  expect_named(tfd(ok), c("0.3", "1e-15"))
+})
+
+test_that("assert_unambiguous_ids() checks labels, not values (#322)", {
+  expect_identical(assert_unambiguous_ids(c(2, 1, 2)), c(2, 1, 2))
+  expect_identical(assert_unambiguous_ids(c("a", "a")), c("a", "a"))
+  expect_silent(assert_unambiguous_ids(factor(c("b", "a", "b"))))
+  expect_silent(assert_unambiguous_ids(c(1, NA, NA)))
+  expect_silent(assert_unambiguous_ids(integer(0)))
+  expect_error(assert_unambiguous_ids(c(1, 1 + 1e-15)), "label \"1\"")
+})
+
 test_that("tfd.data.frame duplicate check has no false positives (#311)", {
   set.seed(1312)
   arg <- c(0, 0.5, 1)

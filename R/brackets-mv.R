@@ -77,7 +77,7 @@ tf_evaluate.tf_mv <- function(object, arg, ...) {
   # matrix-index i: (function, arg) pairs -> (nrow(i) x d) matrix
   if (!missing(i) && is.matrix(i)) {
     cols <- map(comps, \(comp) comp[i, interpolate = interpolate])
-    ret <- do.call(cbind, cols)
+    ret <- do.call(cbind, unname(cols))
     colnames(ret) <- comp_names
     return(ret)
   }

@@ -352,3 +352,31 @@ test_that("re-scoring new data with NA curves yields NA scores, not zeros", {
   expect_true(all(is.na(s[2, ])))
   expect_false(anyNA(s[c(1, 3), ]))
 })
+
+test_that("MFPC with names matching rbind()/cbind() formals (#322)", {
+  set.seed(322)
+  x <- tf_rgp(6)
+  y <- tf_rgp(6)
+  curve_names <- c("deparse.level", "make.row.names", letters[1:4])
+  names(x) <- names(y) <- curve_names
+  g_odd <- tfd_mv(list(deparse.level = x, make.row.names = y))
+  g_ref <- tfd_mv(list(u = setNames(x, NULL), v = setNames(y, NULL)))
+  m_odd <- tfb_mfpc(g_odd, npc = 3)
+  m_ref <- tfb_mfpc(g_ref, npc = 3)
+  s_odd <- tf_mfpc_scores(m_odd)
+  expect_identical(dim(s_odd), c(6L, 3L))
+  expect_identical(rownames(s_odd), curve_names)
+  expect_equal(unname(s_odd), unname(tf_mfpc_scores(m_ref)))
+  # re-scoring new data: one score row per new curve, in order
+  r_odd <- tf_rebase(g_odd[c(2, 1)], m_odd)
+  r_ref <- tf_rebase(g_ref[c(2, 1)], m_ref)
+  expect_equal(unname(tf_mfpc_scores(r_odd)), unname(tf_mfpc_scores(r_ref)))
+  expect_equal(unname(tf_mfpc_scores(r_odd)), unname(s_odd[c(2, 1), ]))
+  # demotion of a component assigned via $<-
+  suppressWarnings(m_odd$deparse.level <- m_odd$make.row.names)
+  suppressWarnings(m_ref$u <- m_ref$v)
+  expect_equal(
+    unname(as.matrix(tf_component(m_odd, 1))),
+    unname(as.matrix(tf_component(m_ref, 1)))
+  )
+})

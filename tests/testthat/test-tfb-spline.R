@@ -320,3 +320,87 @@ test_that("global and pre-specified smoothing options work", {
     tolerance = 1e-2
   )
 })
+
+test_that("tfb_spline inputs named like rbind()/cbind() formals (#322)", {
+  nms <- c("deparse.level", "make.row.names")
+  arg <- seq(0, 1, length.out = 6)
+  vals <- list(sin(2 * arg), cos(2 * arg))
+  ref <- tfb_spline(
+    do.call(rbind, vals),
+    arg = arg,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  # list of vectors on a common grid (-> matrix method)
+  from_vecs <- tfb_spline(
+    setNames(vals, nms),
+    arg = arg,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_named(from_vecs, nms)
+  expect_equal(tf_evaluations(from_vecs), setNames(tf_evaluations(ref), nms))
+  # list of vectors on different grids (-> data.frame method)
+  args <- list(arg, arg[-6])
+  from_irreg <- tfb_spline(
+    setNames(list(vals[[1]], vals[[2]][-6]), nms),
+    arg = args,
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_named(from_irreg, nms)
+  expect_equal(
+    tf_evaluations(from_irreg)[[1]],
+    tf_evaluations(ref)[[1]],
+    tolerance = 1e-8
+  )
+  # list of data.frames
+  dfs <- map2(args, list(vals[[1]], vals[[2]][-6]), \(a, v) {
+    data.frame(arg = a, value = v)
+  })
+  from_dfs <- tfb_spline(
+    setNames(dfs, nms),
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  expect_named(from_dfs, nms)
+  expect_equal(tf_evaluations(from_dfs), tf_evaluations(from_irreg))
+  # long data.frame with such ids (unpenalized least squares on a regular grid)
+  long <- data.frame(
+    id = rep(nms, each = 6),
+    arg = rep(arg, 2),
+    value = unlist(vals)
+  )
+  from_long <- tfb_spline(long, k = 4, penalized = FALSE, verbose = FALSE)
+  expect_named(from_long, nms)
+  expect_equal(
+    tf_evaluations(from_long),
+    setNames(tf_evaluations(ref), nms),
+    tolerance = 1e-8
+  )
+})
+
+test_that("tfb constructors abort on ids that collide as labels (#322)", {
+  arg <- seq(0, 1, length.out = 6)
+  d <- data.frame(
+    id = rep(c(1, 1 + 1e-15, 2), each = 6),
+    arg = rep(arg, 3),
+    value = c(sin(arg), cos(arg), arg)
+  )
+  expect_error(
+    tfb_spline(d, k = 4, verbose = FALSE),
+    "distinct as labels",
+    class = "rlang_error"
+  )
+  expect_error(tfb_fpc(d), "distinct as labels")
+  expect_error(fpc_wsvd(d), "distinct as labels")
+  # unambiguous numeric ids still work and keep their order
+  d$id <- rep(c(3, 1, 2), each = 6)
+  f <- tfb_spline(d, k = 4, penalized = FALSE, verbose = FALSE)
+  expect_named(f, c("3", "1", "2"))
+  expect_equal(tf_evaluations(f)[["2"]], arg, tolerance = 1e-8)
+})

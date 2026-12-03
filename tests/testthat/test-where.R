@@ -37,3 +37,18 @@ test_that("tf_where basics work", {
   )
   expect_error(tf_where(lin, value + 1), "logical")
 })
+
+test_that("tf_where(return = 'range') with names matching rbind() formals (#322)", {
+  y <- tfd(rbind(1:3, 4:6), arg = 1:3)
+  names(y) <- c("deparse.level", "make.row.names")
+  ranges <- tf_where(y, value > 2, "range")
+  expect_identical(dim(ranges), c(2L, 2L))
+  expect_named(ranges, c("begin", "end"))
+  expect_identical(rownames(ranges), names(y))
+  expect_equal(ranges$begin, c(3, 1))
+  expect_equal(ranges$end, c(3, 3))
+  expect_equal(
+    tf_where(y, value > 2),
+    list(deparse.level = 3L, make.row.names = 1:3)
+  )
+})

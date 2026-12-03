@@ -113,13 +113,10 @@ tf_evaluate.tfb <- function(object, arg, ...) {
         basis = attr(object, "basis"),
         X = attr(object, "basis_matrix")
       )
-      ret_non_na <- if (length(arg) == 1) {
-        # avoid cast to simple vector for point evaluations
-        split(evals, seq_along(evals))
-      } else {
-        split(evals, col(as.matrix(evals)))
-      }
-      ret[!na_entries] <- ret_non_na
+      # one column per curve, also for a single `arg` value or an empty `arg`
+      # (then every curve gets numeric(0), like for tfd) (#322)
+      dimnames(evals) <- NULL
+      ret[!na_entries] <- map(seq_len(ncol(evals)), \(i) evals[, i])
     }
     if (any(na_entries)) {
       ret[na_entries] <- list(rep(NA_real_, length(arg)))
@@ -134,6 +131,8 @@ tf_evaluate.tfb <- function(object, arg, ...) {
       basis = attr(object, "basis"),
       X = attr(object, "basis_matrix")
     )
+    # (row names of stored basis matrices must not name the evaluations)
+    dimnames(X_union) <- NULL
     ret <- map2(arg, unname(coef(object)), function(x, z) {
       if (!length(z) || anyNA(z)) {
         return(rep(NA_real_, length(x)))
@@ -165,6 +164,7 @@ tfb_design_rows <- function(x, arg, basis, X) {
   Xnew
 }
 
+# returns a [length(x), ncol(coefs)] matrix (never dropped to a vector)
 evaluate_tfb_once <- function(x, arg, coefs, basis, X) {
-  drop(tfb_design_rows(x, arg, basis, X) %*% coefs)
+  tfb_design_rows(x, arg, basis, X) %*% coefs
 }

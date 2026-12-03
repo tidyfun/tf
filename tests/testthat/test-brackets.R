@@ -95,3 +95,38 @@ test_that("existing bracket behavior is preserved", {
   expect_length(result, 3)
   expect_s3_class(result[[1]], "data.frame")
 })
+
+test_that("x[i, j] with names matching rbind() formals (#322)", {
+  y <- tfd(rbind(1:3, 4:6), arg = 1:3)
+  names(y) <- c("deparse.level", "make.row.names")
+  yb <- tfb(
+    tfd(rbind(1:5, c(6, 9, 7, 8, 10)), arg = 1:5),
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  names(yb) <- names(y)
+  for (f in list(y, yb)) {
+    m <- f[, 1:3]
+    expect_identical(dim(m), c(2L, 3L))
+    expect_identical(rownames(m), names(y))
+    expect_identical(colnames(m), c("1", "2", "3"))
+    evals <- tf_evaluate(f, arg = 1:3)
+    expect_equal(unname(m[1, ]), evals[[1]])
+    expect_equal(unname(m[2, ]), evals[[2]])
+  }
+  expect_equal(
+    unname(y[, 1:3]),
+    structure(rbind(c(1, 2, 3), c(4, 5, 6)), arg = 1:3)
+  )
+  # tf_mv: component names matching cbind() formals, matrix i
+  set.seed(322)
+  mv <- tfd_mv(list(deparse.level = tf_rgp(2), make.row.names = tf_rgp(2)))
+  at <- mv[cbind(1:2, c(0, 0.5))]
+  expect_identical(dim(at), c(2L, 2L))
+  expect_identical(colnames(at), c("deparse.level", "make.row.names"))
+  expect_equal(
+    at[, "make.row.names"],
+    tf_component(mv, "make.row.names")[cbind(1:2, c(0, 0.5))]
+  )
+})
