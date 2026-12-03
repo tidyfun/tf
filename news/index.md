@@ -1,5 +1,70 @@
 # Changelog
 
+## tf (development version)
+
+### Bug fixes
+
+- Curve, component and argument names that match formal arguments of
+  [`rbind()`](https://rdrr.io/r/base/cbind.html),
+  [`cbind()`](https://rdrr.io/r/base/cbind.html),
+  [`c()`](https://rdrr.io/r/base/c.html),
+  [`rbind.data.frame()`](https://rdrr.io/r/base/cbind.html),
+  [`vctrs::data_frame()`](https://vctrs.r-lib.org/reference/data_frame.html),
+  [`vctrs::vec_c()`](https://vctrs.r-lib.org/reference/vec_c.html) or
+  internal helpers (e.g. `"deparse.level"`, `"make.row.names"`,
+  `"recursive"`, `".size"`, `".ptype"`, `"verbose"`) no longer break or
+  silently corrupt `as.data.frame(unnest = TRUE)`, `x[i, j]`,
+  `tf_where(return = "range")`,
+  [`tf_combine()`](https://tidyfun.github.io/tf/reference/tf_splitcombine.md),
+  `tf_integrate(definite = FALSE)`, the
+  [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md)
+  list and data frame methods,
+  [`tfb()`](https://tidyfun.github.io/tf/reference/tfb.md) and
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md) from
+  `tfd`,
+  [`tfb_mfpc()`](https://tidyfun.github.io/tf/reference/tfb_mfpc.md),
+  and `tf_mv` summaries and conversions
+  ([\#322](https://github.com/tidyfun/tf/issues/322)).
+- Named `tf` operands of [`sum()`](https://rdrr.io/r/base/sum.html),
+  [`prod()`](https://rdrr.io/r/base/prod.html) and of pointwise
+  [`min()`](https://rdrr.io/r/base/Extremes.html),
+  [`max()`](https://rdrr.io/r/base/Extremes.html) and
+  [`range()`](https://rdrr.io/r/base/range.html) (i.e., without `depth`)
+  are no longer matched to arguments of internal helpers:
+  e.g. `sum(x, verbose = y)` used to silently ignore `y`, and
+  `sum(x, op = y)` failed
+  ([\#322](https://github.com/tidyfun/tf/issues/322)).
+- `as.data.frame(unnest = TRUE)` now always has row names 1..N; for
+  named `tf` vectors these used to be derived from the names (`"a.1"`,
+  `"a.2"`, …) ([\#322](https://github.com/tidyfun/tf/issues/322)).
+- Evaluating `tfb` objects on an empty grid via
+  `tf_evaluate(x, numeric())` or `x[, numeric()]` now returns empty
+  evaluations as for `tfd` instead of failing (also for non-identity
+  links such as [`binomial()`](https://rdrr.io/r/stats/family.html)),
+  and `as.matrix(x, arg = numeric())` returns an n x 0 matrix. Length-0
+  prototypes such as
+  [`tfb()`](https://tidyfun.github.io/tf/reference/tfb.md) and vectors
+  of only `NA` entries without a basis
+  (e.g. `rep(tfb(), length.out = 2)`) can now be evaluated on any valid
+  explicit `arg` grid
+  ([\#322](https://github.com/tidyfun/tf/issues/322)).
+- [`tf_evaluate()`](https://tidyfun.github.io/tf/reference/tf_evaluate.md)
+  on `tfb` no longer returns evaluation vectors named by the grid
+  values; this happened for `tfb_fpc` and for spline bases whose basis
+  matrix has row names (e.g. `bs = "re"`), for per-curve grids and for a
+  single curve on a shared grid
+  ([\#322](https://github.com/tidyfun/tf/issues/322)).
+- [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md),
+  [`tfd_mv()`](https://tidyfun.github.io/tf/reference/tfd_mv.md),
+  [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md),
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md) and
+  [`fpc_wsvd()`](https://tidyfun.github.io/tf/reference/fpc_wsvd.md)
+  data frame methods now abort informatively for distinct ids that
+  collapse to the same character label (e.g. numeric `1` and
+  `1 + 1e-15`), instead of failing with a cryptic error or silently
+  merging the functions
+  ([\#322](https://github.com/tidyfun/tf/issues/322)).
+
 ## tf 0.5.1
 
 ### New features
