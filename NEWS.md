@@ -1,9 +1,20 @@
-# tf (development version)
+# tf 0.5.1
 
 ## New features
 
 * New `gait_mv` dataset: the `gait` hip- and knee-angle trajectories as a single
   vector-valued `tfd_mv` curve per subject (#300).
+
+## Changed behaviour
+
+* `tfd()` decides whether data are regular in the same way for all input
+  formats: the result is a `tfd_reg` whenever all non-`NA` functions are
+  observed on the same grid. Matrices and vectors whose missing values all sit
+  at the same `arg`s therefore now give a `tfd_reg` on the reduced grid instead
+  of a `tfd_irreg` (#314). Their domain is unchanged, so e.g.
+  `tf_integrate(tfd(c(NA, 1, 1)))` is now `NA` (the function is unobserved on
+  part of its domain) instead of the integral over each function's own
+  observed range.
 
 ## Bug fixes
 
@@ -18,10 +29,8 @@
     could build a `tfd_reg` whose grid did not fit its values, e.g. with a
     leading all-`NA` function on another grid or `NA`s at `arg`s that only
     some functions have, and kept `NA`s inside `tfd_reg` objects.
-  * the result is a `tfd_reg` whenever all non-`NA` functions are observed on
-    the same grid, for every input format and regardless of row order. In
-    particular, matrices and vectors whose missing values all sit at the same
-    `arg`s now give a `tfd_reg` on the reduced grid instead of a `tfd_irreg`.
+  * data frames and lists of (`arg`, `value`) pairs observed on the same grid
+    give a `tfd_reg` regardless of row order (see "Changed behaviour").
   * `tfd.list()` no longer moves values to the wrong `arg` for vectors with
     `NA`s and no `arg` (e.g. `list(c(1, NA, 3), c(4, NA, 6))` was stored on
     `arg = 1:2`), and accepts `NA` entries and (`arg`, `value`) pairs without
@@ -31,7 +40,7 @@
     explicit `domain`.
   * all-`NA` input (incl. `tfd(NA)`) gives valid vectors of `NA` functions on
     the supplied grid, and `tfd()` on such vectors works. Data frames without
-    any usable `id` or `arg` give the length-0 prototype. Non-numeric `arg`s
+    any usable `id` give the length-0 prototype. Non-numeric `arg`s
     and invalid explicit domains (also in `tfd.tf()`, which used to replace
     them by their range) now error in the constructor.
   * `tfd.tf()` and `is.na()` handle objects from earlier versions that store
@@ -78,6 +87,9 @@
 
 ## Internal
 
+* Lookup constants are defined inside the functions that use them, which also
+  fixes the roxygen block of `summary.tf_registration()` (`document()`
+  exported a constant instead of the S3 method) (#316).
 * `tf_evaluate.tfb()` with a per-curve list of `arg` values builds the basis
   design matrix once on the union of all requested values instead of once per
   curve.
