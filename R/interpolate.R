@@ -66,15 +66,19 @@ tf_interpolate.tfb <- function(object, arg, ...) {
 #' @rdname tf_interpolate
 #' @family tidyfun setters
 tf_interpolate.tfd <- function(object, arg, ...) {
-  tfd(object, arg = arg, ...)
+  # resolve an `evaluator` here, where the caller's environment is known (#323)
+  dots <- resolve_dots_evaluator(..., .env = caller_env())
+  do.call(tfd, c(list(object, arg = arg), dots))
 }
 
 #' @export
 #' @rdname tf_interpolate
 tf_interpolate.tf_mv <- function(object, arg, ...) {
   comp_names <- attr(object, "comp_names")
+  dots <- resolve_dots_evaluator(..., .env = caller_env())
   comps <- imap(tf_components(object), function(comp, nm) {
-    tf_interpolate(comp, arg = tf_mv_component_arg(arg, nm, comp_names), ...)
+    comp_arg <- tf_mv_component_arg(arg, nm, comp_names)
+    do.call(tf_interpolate, c(list(comp, arg = comp_arg), dots))
   })
   new_tf_mv(comps, domain = tf_domain(object), mfpc = attr(object, "mfpc"))
 }

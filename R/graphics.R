@@ -179,6 +179,10 @@ linespoints_tf <- function(
   ...
 ) {
   assert_number(n_grid, na.ok = TRUE)
+  if (!missing(arg)) {
+    # (as in as.matrix() below: invalid `arg` is an error also without data)
+    assert_arg_vector(arg, x, check_unique = FALSE)
+  }
   if (!length(x) || all(is.na(x))) {
     # nothing to draw: a silent no-op (#323)
     return(invisible(NULL))

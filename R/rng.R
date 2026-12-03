@@ -180,11 +180,17 @@ tf_jiggle.default <- function(f, amount = 0.4, ...) {
   }
   f <- as.tfd_irreg(f)
   new_args <- map(tf_arg(f), tf_jiggle_args, amount = amount)
-  evaluator <- stored_evaluator(f)
-  ret <- tfd(
-    map2(new_args, tf_evaluations(f), cbind),
-    domain = tf_domain(f),
-    ...
+  # an `evaluator` in `...` is resolved where the user wrote it and used
+  # instead of the stored one (#323)
+  dots <- resolve_dots_evaluator(..., .env = caller_env())
+  evaluator <- dots$evaluator %||% stored_evaluator(f)
+  dots$evaluator <- NULL
+  ret <- do.call(
+    tfd,
+    c(
+      list(map2(new_args, tf_evaluations(f), cbind), domain = tf_domain(f)),
+      dots
+    )
   )
   tf_evaluator(ret) <- evaluator
   ret
@@ -193,8 +199,9 @@ tf_jiggle.default <- function(f, amount = 0.4, ...) {
 #' @export
 #' @rdname tf_jiggle
 tf_jiggle.tf_mv <- function(f, amount = 0.4, same_arg = TRUE, ...) {
+  dots <- resolve_dots_evaluator(..., .env = caller_env())
   tf_mv_perturb(f, same_arg, "tf_jiggle", \(comp) {
-    tf_jiggle(comp, amount = amount, ...)
+    do.call(tf_jiggle, c(list(comp, amount = amount), dots))
   })
 }
 

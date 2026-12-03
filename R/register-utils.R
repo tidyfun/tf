@@ -175,7 +175,13 @@ unwarp_non_domain_preserving <- function(
   )
 }
 
-unwarp_domain_preserving <- function(x_evals, warp_evals, arg_list, domain) {
+unwarp_domain_preserving <- function(
+  x_evals,
+  warp_evals,
+  arg_list,
+  domain,
+  evaluator = default_evaluator()
+) {
   warp_evals <- map(
     warp_evals,
     strictify_domain_preserving_warp,
@@ -186,7 +192,7 @@ unwarp_domain_preserving <- function(x_evals, warp_evals, arg_list, domain) {
     tfd(arg = arg_list, domain = domain)
   inv_warp_evals <- tf_evaluations(inv_warp) |>
     map(\(vals) stabilize_warp_values(vals, domain))
-  tfd(x_evals, arg = inv_warp_evals, domain = domain)
+  tfd(x_evals, arg = inv_warp_evals, domain = domain, evaluator = evaluator)
 }
 
 #-------------------------------------------------------------------------------

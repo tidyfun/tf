@@ -27,7 +27,8 @@
 #' @param x `tf` vector of functions. For `tf_warp()`, these should be
 #'   registered/aligned functions and unaligned functions for `tf_align()`.
 #' @param warp `tf` vector of warping functions used for transformation. See Details.
-#' @param ... additional arguments passed to [tfd()].
+#' @param ... additional arguments passed to [tfd()]. An `evaluator` given
+#'   here is used for the result instead of the one of `x`.
 #' @param keep_new_arg keep new `arg` values after (un)warping or return
 #'   `tfd` vector on `arg` values of the input (default `FALSE` is the latter)? See Details.
 #' @returns
@@ -75,6 +76,16 @@ retfd_keep_domain <- function(ret, arg, domain, dots) {
   do.call(tfd, c(list(ret, arg = arg), dots))
 }
 
+# the `...` of tf_warp()/tf_align(), with `evaluator` resolved once where the
+# user wrote it and defaulting to the stored evaluator of `x` (#323)
+warp_dots <- function(x, ..., .env, .call = caller_env()) {
+  dots <- resolve_dots_evaluator(..., .env = .env, .call = .call)
+  dots$evaluator <- dots$evaluator %||%
+    stored_evaluator(x) %||%
+    default_evaluator()
+  dots
+}
+
 #' @rdname tf_warp
 #' @export
 tf_warp.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
@@ -86,10 +97,14 @@ tf_warp.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
     tf_evaluations(warp),
     \(vals) stabilize_warp_values(vals, domain)
   )
-  ret <- tfd(tf_evaluations(x), warp_evals, domain = domain, ...)
+  dots <- warp_dots(x, ..., .env = caller_env())
+  ret <- do.call(
+    tfd,
+    c(list(tf_evaluations(x), warp_evals, domain = domain), dots)
+  )
 
   if (!keep_new_arg) {
-    ret <- retfd_keep_domain(ret, arg, domain, list(...))
+    ret <- retfd_keep_domain(ret, arg, domain, dots)
   }
   ret
 }
@@ -97,7 +112,8 @@ tf_warp.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
 #' @rdname tf_warp
 #' @export
 tf_warp.tfb <- function(x, warp, ...) {
-  apply_tfb_warp(tf_warp, x = x, warp = warp, dots = list(...))
+  dots <- resolve_dots_evaluator(..., .env = caller_env())
+  apply_tfb_warp(tf_warp, x = x, warp = warp, dots = dots)
 }
 
 #-------------------------------------------------------------------------------
@@ -151,18 +167,18 @@ tf_align.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
   #   - Expansion: warp values extend OUTSIDE domain (shift)
   #   - Shrinkage: warp values stay in PROPER SUBSET (scale with a < 1)
   is_non_domain_preserving <- is_non_domain_preserving_warp(warp_evals, domain)
+  dots <- warp_dots(x, ..., .env = caller_env())
 
   if (is_non_domain_preserving) {
     # For warps that go outside the domain (true affine warps), compute x(h(t))
     # The optimizer finds h such that x(h(s)) ~ template(s)
     # Create irregular tfd with only valid points, then re-evaluate on grid
-    evaluator <- stored_evaluator(x) %||% default_evaluator()
     ret <- unwarp_non_domain_preserving(
       arg_list = arg_list,
       x_evals = x_evals,
       warp_evals = warp_evals,
       domain = domain,
-      evaluator = evaluator
+      evaluator = dots$evaluator
     )
   } else {
     # Original approach for domain-preserving warps
@@ -170,19 +186,21 @@ tf_align.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
       x_evals = x_evals,
       warp_evals = warp_evals,
       arg_list = arg_list,
-      domain = domain
+      domain = domain,
+      evaluator = dots$evaluator
     )
   }
   if (!keep_new_arg) {
     # Re-evaluate on the input grid (evaluator returns NA outside valid range)
-    ret <- retfd_keep_domain(ret, arg, domain, list(...))
+    ret <- retfd_keep_domain(ret, arg, domain, dots)
   }
   ret
 }
 #' @rdname tf_align
 #' @export
 tf_align.tfb <- function(x, warp, ...) {
-  apply_tfb_warp(tf_align, x = x, warp = warp, dots = list(...))
+  dots <- resolve_dots_evaluator(..., .env = caller_env())
+  apply_tfb_warp(tf_align, x = x, warp = warp, dots = dots)
 }
 
 #-------------------------------------------------------------------------------

@@ -265,18 +265,12 @@ tfd_op_tfd <- function(op, x, y) {
     names(evals_ret) <- names(y)
   }
 
-  # the longer operand's evaluator wins; use its stored function, never a
-  # lookup of its label (#323). Evaluators are compared by label.
+  # the longer operand's evaluator wins (the left one if equally long); its
+  # stored function is used and evaluators are compared by function (#323)
   evaluator_ret <- if (vec_size(x) >= vec_size(y)) {
-    stored_evaluator(x)
+    pick_evaluator(list(x, y))
   } else {
-    stored_evaluator(y)
-  }
-  if (attr(x, "evaluator_name") != attr(y, "evaluator_name")) {
-    evaluator_name <- evaluator_ret$name
-    cli::cli_inform(c(
-      "!" = "Inputs have different evaluators, result has {evaluator_name}."
-    ))
+    pick_evaluator(list(y, x))
   }
 
   do.call(

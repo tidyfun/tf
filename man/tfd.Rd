@@ -124,18 +124,46 @@ values, if any are supplied.
 
 \strong{\code{evaluator}}: a function with signature \verb{function(x, arg, evaluations)}
 that returns the functions' (approximated/interpolated) values at locations
-\code{x} based on the function \code{evaluations} available at locations \code{arg}. It can
-be given as a bare name (\code{evaluator = my_ev}), as \code{pkg::fn}, as a string
-naming a function (\code{evaluator = "my_ev"}), or as an anonymous function. It
-is resolved once, in the environment of the call that creates the \code{tfd}
-(so evaluators defined inside a function work), and the function itself is
-stored in the object (see \code{\link[=tf_evaluator]{tf_evaluator()}}) and re-used by all later
-operations. A short label for printing is stored as well: the name, the
-string, \code{"pkg::fn"}, or \code{"<anonymous>"}.
-Note that a function created inside another function keeps that function's
-environment (with all objects in it) alive as long as the \code{tfd} exists, and
-this environment is also written by \code{saveRDS()}/\code{save()}: define evaluators
-that would capture large objects at top level.\cr
+\code{x} based on the function \code{evaluations} available at locations \code{arg}.
+\itemize{
+\item \emph{Forms}: a bare name (\code{evaluator = my_ev}), \code{pkg::fn}, a string naming a
+function (\code{evaluator = "my_ev"}), any other expression that returns a
+function (e.g. an anonymous function), or \code{NULL} for the default
+(\code{tf_approx_linear}; for \verb{tfd(<tfd>)}: keep the evaluator of the input).
+\item \emph{Lookup}: the argument is evaluated once, where it is written, i.e. in the
+environment of the call to the tf function (\code{tfd()}, \code{\link[=as.tfd]{as.tfd()}},
+\code{\link[=tfd_mv]{tfd_mv()}}, \code{\link[=tf_interpolate]{tf_interpolate()}}, \code{\link[=tf_warp]{tf_warp()}}, \code{\link[=tf_rebase]{tf_rebase()}}, ...), so
+evaluators defined inside a function work. A bare name or a string is
+looked up as a \emph{function} from there upwards, as for any function call in
+R (so a local function masks a built-in of the same name), and finally in
+\pkg{tf}'s namespace (so built-ins also work if \pkg{tf} is not
+attached). A string is resolved where the tf function is called: if your
+own wrapper passes on a \emph{name} of a function defined in its caller, it is
+not found -- pass the function itself instead.
+\item \emph{Storage}: the function itself is stored in the object (see
+\code{\link[=tf_evaluator]{tf_evaluator()}}) and used by the operations that re-build \code{tfd}s from
+existing ones (arithmetic, summaries, \code{\link[=tf_derive]{tf_derive()}}, \code{\link[=tf_integrate]{tf_integrate()}},
+\code{\link[=tf_smooth]{tf_smooth()}}, \code{\link[=tf_zoom]{tf_zoom()}}, re-evaluation with \code{tfd(x, arg = ...)},
+\code{\link[=tf_rebase]{tf_rebase()}}, \code{\link[=tf_warp]{tf_warp()}}, \code{\link[=tf_align]{tf_align()}}, \code{\link[=tf_combine]{tf_combine()}}, \code{\link[=tf_jiggle]{tf_jiggle()}},
+\code{\link[=tf_sparsify]{tf_sparsify()}}, ...). Results that are \emph{new} functions computed from the
+input (e.g. warping functions, registration templates, \code{\link[=tf_invert]{tf_invert()}},
+and the norms, inner products and arc lengths of \code{tfd_mv}) use the default
+evaluator unless another one is given. When inputs with different
+evaluators are combined (arithmetic, \code{\link[=tf_combine]{tf_combine()}}), the evaluator of the
+longer (or first) input is used, with a message; evaluators are compared
+as functions.
+\item \emph{Label}: a short label for printing is stored as well: the name of the
+built-in evaluator if the function is one of them (however it was
+given), otherwise the string, bare name or \code{pkg::fn} that was given
+(e.g. the argument name of a wrapper that passes it on), and
+\code{"<anonymous>"} for all other expressions.
+\item \emph{Memory}: a function created inside another function keeps that
+function's environment (with all objects in it) alive as long as the
+\code{tfd} exists, and this environment is also written by
+\code{saveRDS()}/\code{save()}: define evaluators that would capture large objects
+at top level.
+}
+
 Available \code{evaluator}-functions:
 \itemize{
 \item \code{tf_approx_linear} for linear interpolation without extrapolation (i.e.,

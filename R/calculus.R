@@ -81,7 +81,9 @@ tf_invert.tfd <- function(x, ...) {
   if (length(x) > 1 && length(arg) == 1) {
     arg <- rep(arg, length(x))
   }
-  tfd(arg, arg = tf_evaluations(x), ...)
+  # an `evaluator` in `...` is resolved where the user wrote it (#323)
+  dots <- resolve_dots_evaluator(..., .env = caller_env())
+  do.call(tfd, c(list(arg, arg = tf_evaluations(x)), dots))
 }
 
 #' @export

@@ -151,18 +151,18 @@ tf_evaluator <- function(f) {
 #' @export
 `tf_evaluator<-` <- function(x, value) {
   # `value` arrives evaluated; its expression gives the label (#323)
+  assert_tfd(x)
   evaluator <- as_resolved_evaluator(
     value,
     expr = substitute(value),
-    env = parent.frame()
+    env = parent.frame(),
+    arg = "value"
   )
   if (is.null(evaluator)) {
     cli::cli_abort(
       "{.arg value} must be a function or the name of a function, not {.code NULL}."
     )
   }
-  assert_tfd(x)
-  assert_set_equal(formalArgs(evaluator$fun), c("x", "arg", "evaluations"))
   attr(x, "evaluator_name") <- evaluator$name
   attr(x, "evaluator") <- evaluator$fun
   x

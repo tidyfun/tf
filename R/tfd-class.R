@@ -105,7 +105,8 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator, na_known = NULL) {
     ))
   }
   assert_string(evaluator)
-  assert_function(evaluator_f, args = c("x", "arg", "evaluations"), nargs = 3)
+  # (the signature of `evaluator_f` is checked where it is resolved, see
+  # R/evaluator.R)
   domain <- canon_domain(canon, "supplied")
   if (any(new_na)) {
     warn_na_entries_created(which(new_na))
@@ -184,18 +185,44 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator, na_known = NULL) {
 #'
 #' **`evaluator`**: a function with signature `function(x, arg, evaluations)`
 #' that returns the functions' (approximated/interpolated) values at locations
-#' `x` based on the function `evaluations` available at locations `arg`. It can
-#' be given as a bare name (`evaluator = my_ev`), as `pkg::fn`, as a string
-#' naming a function (`evaluator = "my_ev"`), or as an anonymous function. It
-#' is resolved once, in the environment of the call that creates the `tfd`
-#' (so evaluators defined inside a function work), and the function itself is
-#' stored in the object (see [tf_evaluator()]) and re-used by all later
-#' operations. A short label for printing is stored as well: the name, the
-#' string, `"pkg::fn"`, or `"<anonymous>"`.
-#' Note that a function created inside another function keeps that function's
-#' environment (with all objects in it) alive as long as the `tfd` exists, and
-#' this environment is also written by `saveRDS()`/`save()`: define evaluators
-#' that would capture large objects at top level.\cr
+#' `x` based on the function `evaluations` available at locations `arg`.
+#' * *Forms*: a bare name (`evaluator = my_ev`), `pkg::fn`, a string naming a
+#'   function (`evaluator = "my_ev"`), any other expression that returns a
+#'   function (e.g. an anonymous function), or `NULL` for the default
+#'   (`tf_approx_linear`; for `tfd(<tfd>)`: keep the evaluator of the input).
+#' * *Lookup*: the argument is evaluated once, where it is written, i.e. in the
+#'   environment of the call to the tf function (`tfd()`, [as.tfd()],
+#'   [tfd_mv()], [tf_interpolate()], [tf_warp()], [tf_rebase()], ...), so
+#'   evaluators defined inside a function work. A bare name or a string is
+#'   looked up as a *function* from there upwards, as for any function call in
+#'   R (so a local function masks a built-in of the same name), and finally in
+#'   \pkg{tf}'s namespace (so built-ins also work if \pkg{tf} is not
+#'   attached). A string is resolved where the tf function is called: if your
+#'   own wrapper passes on a *name* of a function defined in its caller, it is
+#'   not found -- pass the function itself instead.
+#' * *Storage*: the function itself is stored in the object (see
+#'   [tf_evaluator()]) and used by the operations that re-build `tfd`s from
+#'   existing ones (arithmetic, summaries, [tf_derive()], [tf_integrate()],
+#'   [tf_smooth()], [tf_zoom()], re-evaluation with `tfd(x, arg = ...)`,
+#'   [tf_rebase()], [tf_warp()], [tf_align()], [tf_combine()], [tf_jiggle()],
+#'   [tf_sparsify()], ...). Results that are *new* functions computed from the
+#'   input (e.g. warping functions, registration templates, [tf_invert()],
+#'   and the norms, inner products and arc lengths of `tfd_mv`) use the default
+#'   evaluator unless another one is given. When inputs with different
+#'   evaluators are combined (arithmetic, [tf_combine()]), the evaluator of the
+#'   longer (or first) input is used, with a message; evaluators are compared
+#'   as functions.
+#' * *Label*: a short label for printing is stored as well: the name of the
+#'   built-in evaluator if the function is one of them (however it was
+#'   given), otherwise the string, bare name or `pkg::fn` that was given
+#'   (e.g. the argument name of a wrapper that passes it on), and
+#'   `"<anonymous>"` for all other expressions.
+#' * *Memory*: a function created inside another function keeps that
+#'   function's environment (with all objects in it) alive as long as the
+#'   `tfd` exists, and this environment is also written by
+#'   `saveRDS()`/`save()`: define evaluators that would capture large objects
+#'   at top level.
+#'
 #' Available `evaluator`-functions:
 #' - `tf_approx_linear` for linear interpolation without extrapolation (i.e.,
 #' [zoo::na.approx()] with `na.rm = FALSE`)  -- this is the default,
@@ -248,7 +275,11 @@ tfd.matrix <- function(
   ...
 ) {
   assert_numeric(data)
-  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   raw <- canon_split_matrix(data, arg)
   # regular iff all non-NA rows are observed on the same grid (see new_tfd())
   new_tfd(raw$arg, raw$data, regular = TRUE, domain, evaluator)
@@ -263,7 +294,11 @@ tfd.numeric <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   if (!length(data)) {
     # no data: a length-0 prototype on the grid in `arg` (if any)
     return(new_tfd(arg, list(), regular = TRUE, domain, evaluator))
@@ -385,7 +420,11 @@ tfd.data.frame <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   raw <- canon_split_df(data, id = id, arg = arg, value = value)
   # (id, arg) pairs of observed values must be unique (#311), checked in
   # tf_canonicalize()
@@ -414,7 +453,11 @@ tfd.list <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   raw <- canon_split_list(data, arg)
   # regular iff all non-NA entries are observed on the same grid (new_tfd())
   new_tfd(
@@ -453,7 +496,11 @@ tfd.list <- function(
 tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
   # NULL: keep the stored evaluator of a tfd (its function, not a lookup of
   # its label, #323), the default for tfb
-  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env()) %||%
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  ) %||%
     stored_evaluator(data) %||%
     default_evaluator()
   re_eval <- !is.null(arg)
@@ -586,7 +633,11 @@ tfd.default <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   if (!missing(data) && is.logical(data) && length(data) && allMissing(data)) {
     # logical NA (e.g. `tfd(NA)`): an NA function, like `tfd(NA_real_)`
     data <- if (is.matrix(data)) {
@@ -620,7 +671,12 @@ as.tfd <- function(data, ...) UseMethod("as.tfd")
 
 #' @export
 as.tfd.default <- function(data, ...) {
-  tfd(data, ...)
+  if (!...length()) {
+    return(tfd(data))
+  }
+  # resolve an `evaluator` here, where the caller's environment is known (#323)
+  dots <- resolve_dots_evaluator(..., .env = caller_env())
+  do.call(tfd, c(list(data), dots))
 }
 
 #' @rdname tfd

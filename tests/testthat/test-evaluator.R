@@ -73,34 +73,45 @@ test_that("multiple arg-vectors work for tfb", {
   )
 })
 
+
 # locally defined evaluators (#323) -------------------------------------------
 
-# an evaluator whose values differ from all built-in ones: linear + 100
-make_offset_ev <- function() {
-  function(x, arg, evaluations) tf_approx_linear(x, arg, evaluations) + 100
+# an evaluator whose values differ from all built-in ones: linear + `offset`.
+# It reads `offset` from its enclosure, so it only works if that is kept.
+make_offset_ev <- function(offset = 100) {
+  force(offset)
+  function(x, arg, evaluations) {
+    tf_approx_linear(x, arg, evaluations) + offset
+  }
 }
 
-# checks that `x` uses `ev` (with label `label`): stored function, label and an
-# off-grid evaluation of its first non-NA function
-expect_custom_ev <- function(x, ev, label = "my_ev") {
+# checks that `x` uses `ev` (if not NULL) with label `label`, and evaluates
+# off-grid like linear interpolation + `offset` (first non-NA function)
+expect_custom_ev <- function(x, ev, label = "my_ev", offset = 100) {
   if (!is.null(ev)) {
     expect_identical(attr(x, "evaluator"), ev)
   }
   expect_identical(attr(x, "evaluator_name"), label)
   x1 <- x[!is.na(x)][1]
   arg <- tf_arg(x1)
-  if (is.list(arg)) arg <- arg[[1]]
+  if (is.list(arg)) {
+    arg <- arg[[1]]
+  }
   at <- mean(arg[1:2])
   expect_equal(
     tf_evaluate(x1, at)[[1]],
-    tf_approx_linear(at, arg, tf_evaluations(x1)[[1]]) + 100
+    tf_approx_linear(at, arg, tf_evaluations(x1)[[1]]) + offset
   )
+}
+
+m3 <- function() {
+  matrix(c(1, 2, 4, 3, 5, 9), 2, dimnames = list(NULL, 1:3))
 }
 
 test_that("local evaluators work in every constructor (#323)", {
   make_all <- function() {
     my_ev <- make_offset_ev()
-    m <- matrix(c(1, 2, 4, 3, 5, 9), 2, dimnames = list(NULL, 1:3))
+    m <- m3()
     df <- data.frame(id = rep(1:2, each = 3), arg = rep(1:3, 2), value = 1:6)
     list(
       ev = my_ev,
@@ -118,20 +129,25 @@ test_that("local evaluators work in every constructor (#323)", {
         data.frame(df, value2 = 6:1),
         value = c("value", "value2"),
         evaluator = my_ev
-      )
+      ),
+      mv_tfs = tfd_mv(list(a = tfd(m), b = tfd(m)), evaluator = my_ev),
+      as_mv = as.tfd_mv(list(a = m), evaluator = my_ev),
+      as_mv_mv = as.tfd_mv(tfd_mv(list(a = tfd(m))), evaluator = my_ev)
     )
   }
   res <- make_all()
   ev <- res$ev
-  for (nm in setdiff(names(res), c("ev", "mv_list", "mv_array", "mv_df"))) {
+  mv <- c("mv_list", "mv_array", "mv_df", "mv_tfs", "as_mv", "as_mv_mv")
+  for (nm in setdiff(names(res), c("ev", mv))) {
     expect_custom_ev(res[[nm]], ev)
   }
-  for (nm in c("mv_list", "mv_array", "mv_df")) {
+  for (nm in mv) {
     walk(tf_components(res[[nm]]), \(comp) expect_custom_ev(comp, ev))
   }
   # re-evaluation on a new grid used the new evaluator, too (row 1 of `m` is
   # (1, 4, 5) on 1:3, so linear interpolation at 1.5 gives 2.5):
   expect_equal(tf_evaluations(res$tfd_arg)[[1]][2], 2.5 + 100)
+  expect_output(print(res$mv_list), "interpolation by my_ev")
 })
 
 test_that("local evaluators work when forwarded by wrappers (#323)", {
@@ -145,56 +161,313 @@ test_that("local evaluators work when forwarded by wrappers (#323)", {
       embrace = wrap_embrace(1:4, my_ev),
       dots = wrap_dots(1:4, evaluator = my_ev),
       plain = wrap_plain(1:4, my_ev),
-      mv_dots = as.tfd_mv(
-        list(a = matrix(1:4, 1, dimnames = list(NULL, 1:4))),
-        evaluator = my_ev
-      )
+      lapply = lapply(list(my_ev), \(e) tfd(1:4, evaluator = e))[[1]],
+      map = map(list(my_ev), \(e) tfd(1:4, evaluator = e))[[1]]
     )
   }
   res <- make()
   expect_custom_ev(res$embrace, res$ev)
   expect_custom_ev(res$dots, res$ev)
-  # the label of a plain forwarded argument is the wrapper's argument name
+  # a plain forwarded argument is labelled by its name in the wrapper
   expect_custom_ev(res$plain, res$ev, label = "ev")
-  expect_custom_ev(tf_components(res$mv_dots)$a, res$ev)
+  expect_custom_ev(res$lapply, res$ev, label = "e")
+  expect_custom_ev(res$map, res$ev, label = "e")
 })
 
-test_that("evaluator forms give the expected function and label (#323)", {
+test_that("evaluator labels follow the expression form (#323)", {
   make <- function() {
     my_ev <- make_offset_ev()
+    evs <- list(my_ev)
     ev_name <- "tf_approx_spline"
+    x <- tfd(1:4, evaluator = my_ev)
+    tf_approx_linear <- make_offset_ev() # masks the built-in
     list(
+      ev = my_ev,
       ns = tfd(1:4, evaluator = tf::tf_approx_spline),
       string_tf = tfd(1:4, evaluator = "tf_approx_spline"),
       string_var = tfd(1:4, evaluator = ev_name),
+      get_builtin = tfd(1:4, evaluator = get("tf_approx_locf")),
+      lapply_builtin = lapply(
+        list(tf_approx_nocb),
+        \(e) tfd(1:4, evaluator = e)
+      )[[1]],
       anon = tfd(
         1:4,
         evaluator = \(x, arg, evaluations) {
-          tf_approx_linear(x, arg, evaluations) + 100
+          tf::tf_approx_linear(x, arg, evaluations) + 100
         }
       ),
       do_call = do.call(tfd, list(1:4, evaluator = my_ev)),
-      do_call_builtin = do.call(tfd, list(1:4, evaluator = tf_approx_spline))
+      do_call_builtin = do.call(tfd, list(1:4, evaluator = tf_approx_spline)),
+      subset = tfd(1:4, evaluator = evs[[1]]),
+      copy = tfd(1:4, evaluator = tf_evaluator(x)),
+      masked = tfd(1:4, evaluator = tf_approx_linear)
     )
   }
   res <- make()
-  expect_identical(attr(res$ns, "evaluator"), tf_approx_spline)
-  expect_identical(attr(res$ns, "evaluator_name"), "tf::tf_approx_spline")
-  for (x in res[c("string_tf", "string_var", "do_call_builtin")]) {
-    expect_identical(attr(x, "evaluator"), tf_approx_spline)
-    expect_identical(attr(x, "evaluator_name"), "tf_approx_spline")
+  builtin_label <- c(
+    ns = "tf_approx_spline",
+    string_tf = "tf_approx_spline",
+    string_var = "tf_approx_spline",
+    get_builtin = "tf_approx_locf",
+    lapply_builtin = "tf_approx_nocb",
+    do_call_builtin = "tf_approx_spline"
+  )
+  for (nm in names(builtin_label)) {
+    expect_identical(
+      attr(res[[nm]], "evaluator"),
+      get(builtin_label[[nm]], envir = asNamespace("tf"))
+    )
+    expect_identical(attr(res[[nm]], "evaluator_name"), builtin_label[[nm]])
   }
-  expect_custom_ev(res$anon, attr(res$anon, "evaluator"), "<anonymous>")
-  expect_custom_ev(res$do_call, attr(res$do_call, "evaluator"), "<anonymous>")
+  for (nm in c("do_call", "subset", "copy")) {
+    expect_custom_ev(res[[nm]], res$ev, "<anonymous>")
+  }
+  expect_custom_ev(res$anon, NULL, "<anonymous>")
   expect_output(print(res$anon), "interpolation by <anonymous>")
+  # a local function that masks a built-in is used, also after re-building
+  expect_custom_ev(res$masked, NULL, "tf_approx_linear (local)")
+  expect_custom_ev(res$masked + res$masked, NULL, "tf_approx_linear (local)")
+})
+
+test_that("built-in evaluators are found when tf is not attached (#323)", {
+  # an environment that sees neither tf nor anything else, like a call to
+  # tf::tfd() from a session in which tf is not attached
+  env <- new.env(parent = emptyenv())
+  env$tfd <- tfd
+  x <- eval(call("tfd", 1:3, evaluator = quote(tf_approx_spline)), env)
+  expect_identical(attr(x, "evaluator"), tf_approx_spline)
+  y <- eval(call("tfd", 1:3, evaluator = "tf_approx_nocb"), env)
+  expect_identical(attr(y, "evaluator"), tf_approx_nocb)
+  # a non-function object of the same name (e.g. a data column) is skipped
+  z <- rlang::eval_tidy(
+    quote(tfd(1:3, evaluator = tf_approx_spline)),
+    data = list(tf_approx_spline = 1)
+  )
+  expect_identical(attr(z, "evaluator"), tf_approx_spline)
+  tf_approx_locf <- "not a function"
+  expect_identical(
+    attr(tfd(1:3, evaluator = tf_approx_locf), "evaluator"),
+    tf::tf_approx_locf
+  )
+  # a string naming a variable that holds the name (as before #323)
+  my_alias_323 <- "tf_approx_spline"
+  expect_identical(
+    attr(tfd(1:3, evaluator = "my_alias_323"), "evaluator"),
+    tf_approx_spline
+  )
+  expect_error(tfd(1:3, evaluator = no_such_evaluator_323), "Can't find")
   expect_error(tfd(1:3, evaluator = "no_such_evaluator_323"), "Can't find")
   expect_error(tfd(1:3, evaluator = 1), "must be a function")
+})
+
+test_that("evaluator expressions are evaluated once, as usual (#323)", {
+  make <- function() {
+    n <- 0
+    x <- tfd(1:3, evaluator = {
+      n <- n + 1
+      tf_approx_spline
+    })
+    y <- tfd(1:3, evaluator = \(x, arg, evaluations) {
+      tf::tf_approx_linear(x, arg, evaluations)
+    })
+    list(n = n, x = x, y = y, env = environment())
+  }
+  res <- make()
+  # side effects happen in the caller's environment:
+  expect_identical(res$n, 1)
+  expect_identical(attr(res$x, "evaluator"), tf_approx_spline)
+  # an inline closure encloses the caller's environment, not a data mask:
+  expect_identical(environment(attr(res$y, "evaluator")), res$env)
+})
+
+test_that("forwarding entry points evaluate the evaluator once (#323)", {
+  grid <- seq(0, 1, length.out = 11)
+  make <- function() {
+    n <- 0
+    # returns a different closure on every call
+    fac <- function() {
+      n <<- n + 1
+      make_offset_ev(100 * n)
+    }
+    x <- tfd(rbind(grid^2, sqrt(grid)), arg = grid)
+    w <- tfd(rbind(grid, grid, deparse.level = 0), arg = grid)
+    b <- tfb(tf_rgp(2, arg = grid), k = 5, penalized = FALSE, verbose = FALSE)
+    count <- function(expr) {
+      n <<- 0
+      ret <- expr
+      list(n = n, ret = ret)
+    }
+    list(
+      tfd_mv = count(tfd_mv(
+        list(
+          a = rbind(grid, deparse.level = 0),
+          b = rbind(grid, deparse.level = 0)
+        ),
+        arg = grid,
+        evaluator = fac()
+      )),
+      as.tfd_mv = count(as.tfd_mv(
+        list(
+          a = rbind(grid, deparse.level = 0),
+          b = rbind(grid, deparse.level = 0)
+        ),
+        arg = grid,
+        evaluator = fac()
+      )),
+      as.tfd_mv_mv = count(as.tfd_mv(
+        tfd_mv(list(a = x, b = x)),
+        evaluator = fac()
+      )),
+      as.tfd = count(as.tfd(
+        rbind(grid, deparse.level = 0),
+        arg = grid,
+        evaluator = fac()
+      )),
+      tf_interpolate = count(tf_interpolate(
+        x,
+        arg = grid[-2],
+        evaluator = fac()
+      )),
+      tf_interpolate_mv = count(tf_interpolate(
+        tfd_mv(list(a = x, b = x)),
+        arg = grid[-2],
+        evaluator = fac()
+      )),
+      tf_warp = count(tf_warp(x, w, evaluator = fac())),
+      tf_align = count(tf_align(x, w, evaluator = fac())),
+      tf_rebase_tfb = count(tf_rebase(b, x, evaluator = fac())),
+      tf_rebase_tfd = count(tf_rebase(
+        x,
+        x[2:1],
+        arg = grid[-2],
+        evaluator = fac()
+      )),
+      tf_jiggle = count(tf_jiggle(x, evaluator = fac())),
+      tf_jiggle_mv = count(tf_jiggle(
+        tfd_mv(list(a = x, b = x)),
+        evaluator = fac()
+      )),
+      tf_invert = count(tf_invert(x, evaluator = fac()))
+    )
+  }
+  res <- make()
+  for (nm in names(res)) {
+    expect_identical(res[[nm]]$n, 1, info = nm)
+    ret <- res[[nm]]$ret
+    comps <- if (is_tf_mv(ret)) tf_components(ret) else list(ret)
+    for (comp in comps) {
+      expect_custom_ev(comp, NULL, "<anonymous>")
+    }
+    if (length(comps) == 2) {
+      expect_identical(
+        attr(comps[[1]], "evaluator"),
+        attr(comps[[2]], "evaluator"),
+        info = nm
+      )
+    }
+  }
+})
+
+test_that("local evaluator names work through tf's forwarding functions (#323)", {
+  grid <- seq(0, 1, length.out = 11)
+  make <- function() {
+    my_ev <- make_offset_ev()
+    x <- tfd(rbind(grid^2, sqrt(grid)), arg = grid)
+    w <- tfd(rbind(grid, grid, deparse.level = 0), arg = grid)
+    b <- tfb(tf_rgp(2, arg = grid), k = 5, penalized = FALSE, verbose = FALSE)
+    mv <- tfd_mv(list(a = x, b = x))
+    list(
+      ev = my_ev,
+      as.tfd = as.tfd(
+        rbind(grid, deparse.level = 0),
+        arg = grid,
+        evaluator = "my_ev"
+      ),
+      as.tfd_mv = as.tfd_mv(
+        list(a = rbind(grid, deparse.level = 0)),
+        arg = grid,
+        evaluator = "my_ev"
+      ),
+      as.tfd_mv_mv = as.tfd_mv(mv, evaluator = "my_ev"),
+      tfd_mv = tfd_mv(
+        list(a = rbind(grid, deparse.level = 0)),
+        arg = grid,
+        evaluator = "my_ev"
+      ),
+      tf_interpolate = tf_interpolate(x, arg = grid[-2], evaluator = "my_ev"),
+      tf_interpolate_mv = tf_interpolate(
+        mv,
+        arg = grid[-2],
+        evaluator = "my_ev"
+      ),
+      tf_warp = tf_warp(x, w, evaluator = "my_ev"),
+      tf_warp_tfb = tf_warp(b, w, evaluator = "my_ev"),
+      tf_align = tf_align(x, w, evaluator = "my_ev"),
+      tf_rebase = tf_rebase(b, x, evaluator = "my_ev"),
+      tf_rebase_tfd = tf_rebase(x, x[2:1], evaluator = "my_ev"),
+      tf_jiggle = tf_jiggle(x, evaluator = "my_ev"),
+      tf_jiggle_mv = tf_jiggle(mv, evaluator = "my_ev"),
+      tf_invert = tf_invert(x, evaluator = "my_ev")
+    )
+  }
+  res <- suppressWarnings(make())
+  for (nm in setdiff(names(res), c("ev", "tf_warp_tfb"))) {
+    ret <- res[[nm]]
+    comps <- if (is_tf_mv(ret)) tf_components(ret) else list(ret)
+    for (comp in comps) expect_custom_ev(comp, res$ev)
+  }
+  # (a tfb result has no evaluator, but the name was found)
+  expect_s3_class(res$tf_warp_tfb, "tfb")
+})
+
+test_that("names from a foreign wrapper's frame are not searched for (#323)", {
+  # like tidyfun::tf_nest(): the string comes from the wrapper, not the user
+  foreign <- function(data, ev) {
+    ev_name <- as.character(ev)
+    tfd(data, evaluator = ev_name)
+  }
+  make <- function() {
+    my_ev <- make_offset_ev()
+    list(
+      ev = my_ev,
+      string = tryCatch(foreign(1:3, "my_ev"), error = identity),
+      fun = tfd(1:3, evaluator = my_ev)
+    )
+  }
+  res <- make()
+  expect_s3_class(res$string, "error")
+  expect_match(conditionMessage(res$string), "Can't find evaluator")
+  # passing the function itself works:
+  expect_custom_ev(res$fun, res$ev)
+})
+
+test_that("evaluators are validated before they are stored or used (#323)", {
+  bad <- function(x) x
+  expect_error(
+    tfd(numeric(0), evaluator = bad),
+    "evaluator.*must be a function with"
+  )
+  expect_error(
+    suppressWarnings(tfd(c(NA_real_, NA), evaluator = bad)),
+    "evaluator.*must be a function with"
+  )
+  expect_error(
+    tfd(tfd(1:3), arg = c(1, 1.5), evaluator = bad),
+    "must be a function with"
+  )
+  expect_error(as.tfd(1:3, evaluator = bad), "must be a function with")
+  x <- tfd(1:3)
+  expect_error(tf_evaluator(x) <- bad, "value.*must be a function with")
+  # the error points to the user's call:
+  err <- tryCatch(tfd(1:3, evaluator = bad), error = identity)
+  expect_match(deparse(conditionCall(err))[1], "tfd")
 })
 
 test_that("tf_evaluator<- resolves locally defined evaluators (#323)", {
   make <- function() {
     my_ev <- make_offset_ev()
-    x <- tfd(matrix(c(1, 2, 4, 3, 5, 9), 2, dimnames = list(NULL, 1:3)))
+    x <- tfd(m3())
     y <- x
     tf_evaluator(x) <- my_ev
     tf_evaluator(y) <- "my_ev"
@@ -206,8 +479,7 @@ test_that("tf_evaluator<- resolves locally defined evaluators (#323)", {
   z <- tfd(1:3)
   tf_evaluator(z) <- tf::tf_approx_spline
   expect_identical(attr(z, "evaluator"), tf_approx_spline)
-  expect_identical(attr(z, "evaluator_name"), "tf::tf_approx_spline")
-  expect_error(tf_evaluator(z) <- function(x) x)
+  expect_identical(attr(z, "evaluator_name"), "tf_approx_spline")
 })
 
 test_that("operations re-use a local evaluator after its scope is gone (#323)", {
@@ -239,61 +511,143 @@ test_that("operations re-use a local evaluator after its scope is gone (#323)", 
   x2[2] <- x[1] * 3
   expect_custom_ev(x2, ev)
   expect_output(print(x), "interpolation by my_ev")
+  # tf_combine() (#323) keeps it, too
+  expect_custom_ev(tf_combine(tf_zoom(x, 1, 3), tf_zoom(x, 4, 6)), ev)
   # tf_rebase onto the local-evaluator tfd
   b <- tfb(tf_rgp(2, arg = 1:6), k = 5, penalized = FALSE, verbose = FALSE)
   expect_custom_ev(tf_rebase(b, x), ev)
   expect_custom_ev(tf_rebase(tfd(matrix(1:6 + 0.5, 1), arg = 1:6), x), ev)
-  # serialization keeps the function (and its enclosure)
+  # serialization keeps the function and the enclosure it reads `offset` from
   file <- tempfile(fileext = ".rds")
   on.exit(unlink(file), add = TRUE)
   saveRDS(x, file)
-  # (a deserialized closure has a copy of its enclosure, so it is not
-  # identical() to the original: check label and values only)
   expect_custom_ev(readRDS(file), NULL)
 })
 
-test_that("non-domain-preserving alignment keeps a local evaluator (#323)", {
+test_that("warping and alignment keep a local evaluator (#323)", {
   grid <- seq(0, 1, length.out = 31)
   make <- function() {
     my_ev <- make_offset_ev()
-    x <- tfd(matrix(sin(3 * grid), 1), arg = grid)
+    x <- tfd(rbind(sin(3 * grid), cos(2 * grid)), arg = grid)
     tf_evaluator(x) <- my_ev
     list(ev = my_ev, x = x)
   }
   res <- make()
+  identity_warp <- tfd(rbind(grid, grid, deparse.level = 0), arg = grid)
+  # domain-preserving (identity) warps:
+  expect_custom_ev(tf_warp(res$x, identity_warp), res$ev)
+  expect_custom_ev(tf_align(res$x, identity_warp), res$ev)
+  expect_custom_ev(tf_align(res$x, identity_warp, keep_new_arg = TRUE), res$ev)
   # a shift warp leaves the domain: x(h(t)) is only partially observed
-  warp <- tfd(matrix(grid * 0.8 + 0.2, 1), arg = grid)
-  aligned <- suppressWarnings(tf_align(res$x, warp))
-  expect_identical(attr(aligned, "evaluator"), res$ev)
-  expect_identical(attr(aligned, "evaluator_name"), "my_ev")
+  shift <- tfd(rbind(grid * 0.8 + 0.2, grid * 0.8 + 0.2), arg = grid)
+  aligned <- suppressWarnings(tf_align(res$x, shift))
+  expect_custom_ev(aligned, res$ev)
+  # an explicit evaluator overrides the stored one:
+  expect_identical(
+    attr(
+      tf_warp(res$x, identity_warp, evaluator = tf_approx_spline),
+      "evaluator"
+    ),
+    tf_approx_spline
+  )
 })
 
-test_that("combining with a local evaluator keeps the precedence (#323)", {
+test_that("evaluators are compared by function, the first one wins (#323)", {
   make <- function() {
     my_ev <- make_offset_ev()
-    x <- tfd(matrix(c(1, 2, 4), 1, dimnames = list(NULL, 1:3)))
-    tf_evaluator(x) <- my_ev
-    list(ev = my_ev, x = x)
+    ev2 <- my_ev
+    m <- m3()
+    list(
+      ev = my_ev,
+      x = tfd(m[1, , drop = FALSE], evaluator = my_ev),
+      x_alias = tfd(m[2, , drop = FALSE], evaluator = ev2)
+    )
   }
   res <- make()
   x <- res$x
   y <- tfd(matrix(c(3, 2, 1), 1, dimnames = list(NULL, 1:3)))
+  # the same function under two labels: no message
+  expect_no_message(xx <- x + res$x_alias)
+  expect_custom_ev(xx, res$ev)
+  # built-ins are recognized whatever their expression:
+  expect_no_message(
+    tfd(m3(), evaluator = tf::tf_approx_spline) +
+      tfd(m3(), evaluator = tf_approx_spline)
+  )
+  # two different anonymous functions: a message
+  expect_message(
+    tfd(m3(), evaluator = \(x, arg, evaluations) rep(1, length(x))) +
+      tfd(m3(), evaluator = \(x, arg, evaluations) rep(2, length(x))),
+    "different evaluators"
+  )
   # the first argument's evaluator wins in c()/vec_c(), as before
   expect_custom_ev(c(x, y), res$ev)
   expect_custom_ev(vec_c(x, y), res$ev)
   expect_identical(attr(c(y, x), "evaluator"), tf_approx_linear)
   expect_identical(attr(vec_c(y, x), "evaluator_name"), "tf_approx_linear")
   # arithmetic: the longer (or, if equal, the left) operand's evaluator wins
-  expect_message(xy <- x + y, "different evaluators")
+  expect_message(xy <- x + y, "different evaluators, result has my_ev")
   expect_custom_ev(xy, res$ev)
-  expect_message(yx <- y + x, "different evaluators")
+  expect_message(yx <- y + x, "result has tf_approx_linear")
   expect_identical(attr(yx, "evaluator"), tf_approx_linear)
   expect_message(yyx <- c(y, y) + x, "tf_approx_linear")
   expect_identical(attr(yyx, "evaluator_name"), "tf_approx_linear")
+  # tf_combine(): the same rule
+  suppressWarnings(
+    expect_message(xy_comb <- tf_combine(x, y), "result has my_ev"),
+    classes = "tf_combine_duplicates"
+  )
+  expect_custom_ev(xy_comb, res$ev)
+  suppressWarnings(
+    expect_message(yx_comb <- tf_combine(y, x), "result has tf_approx_linear"),
+    classes = "tf_combine_duplicates"
+  )
+  expect_identical(attr(yx_comb, "evaluator"), tf_approx_linear)
+  # legacy objects with an NA label don't error
+  z <- x
+  attr(z, "evaluator_name") <- NA_character_
+  expect_no_error(zz <- z + z)
+  expect_custom_ev(zz, res$ev, "<anonymous>")
+})
+
+test_that("explicit evaluators in tfd_mv() and tf_rebase() (#323)", {
+  m <- m3()
+  mv <- tfd_mv(list(a = tfd(m), b = tfd(m)), evaluator = tf_approx_none)
+  expect_identical(
+    map(tf_components(mv), \(comp) attr(comp, "evaluator")),
+    list(a = tf_approx_none, b = tf_approx_none)
+  )
+  # without an explicit evaluator, the components are used as they are:
+  mv <- tfd_mv(list(a = tfd(m, evaluator = tf_approx_spline), b = tfd(m)))
+  expect_identical(
+    attr(tf_components(mv)$a, "evaluator"),
+    tf_approx_spline
+  )
+  set.seed(323)
+  grid <- seq(0, 1, length.out = 11)
+  b <- tfb(tf_rgp(2, arg = grid), k = 5, penalized = FALSE, verbose = FALSE)
+  x <- tfd(tf_rgp(2, arg = grid), evaluator = tf_approx_spline)
+  # tfb -> tfd: omitted: basis_from's evaluator; explicit NULL: the default
+  expect_identical(attr(tf_rebase(b, x), "evaluator"), tf_approx_spline)
+  expect_identical(
+    attr(tf_rebase(b, x, evaluator = NULL), "evaluator"),
+    tf_approx_linear
+  )
+  # tfd -> tfd: the same, and an explicit evaluator is stored
+  y <- tfd(tf_rgp(2, arg = grid))
+  expect_identical(attr(tf_rebase(y, x), "evaluator"), tf_approx_spline)
+  expect_identical(
+    attr(tf_rebase(y, x, evaluator = tf_approx_nocb), "evaluator"),
+    tf_approx_nocb
+  )
+  expect_identical(
+    attr(tf_rebase(y, x, arg = grid[-2], evaluator = NULL), "evaluator"),
+    tf_approx_linear
+  )
 })
 
 test_that("built-in evaluators are stored as before (#323)", {
-  m <- matrix(1:6, 2, dimnames = list(NULL, 1:3))
+  m <- m3()
   check_builtin <- function(
     x,
     fun = tf_approx_linear,
@@ -337,9 +691,9 @@ test_that("built-in evaluators are stored as before (#323)", {
   expect_output(print(tfd(m)), "interpolation by tf_approx_linear")
 })
 
-test_that("objects with a stale evaluator label keep their function (#323)", {
+test_that("stored evaluators: stale labels and outdated built-ins (#323)", {
   my_ev <- make_offset_ev()
-  x <- tfd(matrix(c(1, 2, 4, 3, 5, 9), 2, dimnames = list(NULL, 1:3)))
+  x <- tfd(m3())
   attr(x, "evaluator") <- my_ev
   attr(x, "evaluator_name") <- "no_longer_existing_ev_323"
   expect_custom_ev(x + x, my_ev, "no_longer_existing_ev_323")
@@ -349,4 +703,12 @@ test_that("objects with a stale evaluator label keep their function (#323)", {
     "no_longer_existing_ev_323"
   )
   expect_custom_ev(tf_derive(x), my_ev, "no_longer_existing_ev_323")
+  # an object read from disk carries its own copy of a built-in, which may
+  # be outdated: re-built objects use the current built-in of that name
+  y <- tfd(m3(), evaluator = tf_approx_spline)
+  attr(y, "evaluator") <- make_offset_ev() # "outdated copy"
+  for (res in list(y + y, mean(y), tfd(y, arg = c(1, 1.5, 3)), tf_derive(y))) {
+    expect_identical(attr(res, "evaluator"), tf_approx_spline)
+    expect_identical(attr(res, "evaluator_name"), "tf_approx_spline")
+  }
 })

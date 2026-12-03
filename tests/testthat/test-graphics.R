@@ -47,8 +47,14 @@ test_that("lines()/points() of only NA functions are a silent no-op (#323)", {
   plot(tfd(1:3))
   calls <- 0
   na_x <- suppressWarnings(tfd(c(NA_real_, NA, NA)))
-  na_irreg <- suppressWarnings(tfd(list(c(NA_real_, NA)), arg = list(1:2)))
-  for (x in list(na_x, na_x[0], tfd(), na_irreg, tfb(tf_rgp(2))[0])) {
+  na_irreg <- suppressWarnings(
+    as.tfd_irreg(tfd(matrix(NA_real_, 2, 3), arg = 1:3))
+  )
+  expect_s3_class(na_irreg, "tfd_irreg")
+  na_tfb <- tfb(tf_rgp(3), verbose = FALSE)
+  na_tfb[1:3] <- NA
+  expect_length(na_tfb, 3)
+  for (x in list(na_x, na_x[0], tfd(), na_irreg, na_tfb, na_tfb[0])) {
     expect_silent(lines(x))
     expect_silent(points(x))
     expect_silent(lines(x, n_grid = NA))
@@ -56,6 +62,9 @@ test_that("lines()/points() of only NA functions are a silent no-op (#323)", {
   expect_silent(lines(na_x, arg = 1:3))
   expect_identical(calls, 0)
   expect_identical(lines(na_x), na_x)
+  # an invalid `arg` is still an error
+  expect_error(lines(na_x, arg = c(3, 1)), "sorted")
+  expect_error(points(na_x, arg = c(0, 10)), ">= 1")
 })
 
 test_that("lines()/points() of tf_mv with only NA curves are a no-op (#323)", {
@@ -65,10 +74,16 @@ test_that("lines()/points() of tf_mv with only NA curves are a no-op (#323)", {
   na_mv <- suppressWarnings(
     tfd_mv(list(a = tfd(c(NA_real_, NA)), b = tfd(c(NA_real_, NA))))
   )
+  calls <- 0
+  local_mocked_bindings(
+    draw_trajectory = function(...) calls <<- calls + 1,
+    matlines = function(...) calls <<- calls + 1
+  )
   for (type in c("trajectory", "facet")) {
     expect_silent(lines(na_mv, type = type))
     expect_silent(points(na_mv, type = type))
   }
+  expect_identical(calls, 0)
 })
 
 test_that("lines()/points() draw the non-NA functions as before (#323)", {

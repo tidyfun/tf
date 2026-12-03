@@ -18,7 +18,8 @@ registered/aligned functions and unaligned functions for \code{tf_align()}.}
 
 \item{warp}{\code{tf} vector of warping functions used for transformation. See Details.}
 
-\item{...}{additional arguments passed to \code{\link[=tfd]{tfd()}}.}
+\item{...}{additional arguments passed to \code{\link[=tfd]{tfd()}}. An \code{evaluator} given
+here is used for the result instead of the one of \code{x}.}
 
 \item{keep_new_arg}{keep new \code{arg} values after (un)warping or return
 \code{tfd} vector on \code{arg} values of the input (default \code{FALSE} is the latter)? See Details.}

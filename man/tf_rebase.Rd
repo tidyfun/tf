@@ -19,7 +19,9 @@ tf_rebase(object, basis_from, arg = tf_arg(basis_from), ...)
 
 \item{arg}{optional new \code{arg} values, defaults to those of \code{basis_from}.}
 
-\item{...}{forwarded to the \code{tfb} or \code{tfd} constructors.}
+\item{...}{forwarded to the \code{tfb} or \code{tfd} constructors. For a \code{tfd}
+result, an \code{evaluator} given here is used and stored instead of that of
+\code{basis_from}; \code{evaluator = NULL} means the default \code{tf_approx_linear}.}
 }
 \value{
 a \code{tf}-vector containing the data of \code{object} in the same representation

@@ -270,10 +270,22 @@ tfd_mv.list <- function(
   if (!length(data)) {
     return(new_tf_mv(list(), domain = domain, class = "tfd_mv"))
   }
+  explicit_evaluator <- !missing(evaluator)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   if (all(map_lgl(data, is_tf))) {
+    if (explicit_evaluator && !is.null(evaluator)) {
+      # an explicit evaluator replaces that of tfd components (#323)
+      data <- map(data, \(comp) {
+        if (is_tfd(comp)) tf_evaluator(comp) <- evaluator
+        comp
+      })
+    }
     return(new_tf_mv(data, domain = domain))
   }
-  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
   components <- build_components(
     data,
     constructor = tfd,
@@ -313,7 +325,11 @@ tfd_mv.array <- function(
     }
   ) |>
     setNames(comp_names)
-  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   components <- build_components(
     slices,
     constructor = tfd,
@@ -340,7 +356,11 @@ tfd_mv.data.frame <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   col_nm <- function(sel) if (is.character(sel)) sel else names(data)[sel]
   components <- map(value, function(v) {
     rlang::inject(
@@ -365,7 +385,11 @@ tfd_mv.tf_mv <- function(
   evaluator = NULL,
   ...
 ) {
-  evaluator <- resolve_evaluator(enquo(evaluator), env = caller_env())
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   components <- build_components(
     tf_components(data),
     constructor = tfd,
@@ -396,11 +420,19 @@ as.tfd_mv <- function(data, ...) UseMethod("as.tfd_mv")
 
 #' @rdname tfd_mv
 #' @export
-as.tfd_mv.default <- function(data, ...) tfd_mv(data, ...)
+as.tfd_mv.default <- function(data, ...) {
+  # resolve an `evaluator` here, where the caller's environment is known (#323)
+  dots <- resolve_dots_evaluator(..., .env = caller_env())
+  do.call(tfd_mv, c(list(data), dots))
+}
 
 #' @rdname tfd_mv
 #' @export
 as.tfd_mv.tf_mv <- function(data, ...) {
-  components <- map(tf_components(data), \(comp) as.tfd(comp, ...))
+  dots <- resolve_dots_evaluator(..., .env = caller_env())
+  components <- map(
+    tf_components(data),
+    \(comp) do.call(as.tfd, c(list(comp), dots))
+  )
   new_tf_mv(components, domain = tf_domain(data))
 }
