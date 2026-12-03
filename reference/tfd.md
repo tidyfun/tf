@@ -110,6 +110,16 @@ obviously).
 `tfd`-objects are list-`vctrs` of numeric vectors containing function
 evaluations.
 
+**Missing values**: `NA` evaluations are not stored, they are dropped
+together with their `arg` values. Functions without any observed value
+become `NA` functions. For data frames, matrices, vectors and lists, the
+result is regular (`tfd_reg`) if all non-`NA` functions are observed on
+the same grid (`tfd.tf` with a list of `arg` vectors gives irregular
+data). So an `arg` where *all* functions are `NA` drops out of the grid
+and evaluating the functions there interpolates, as everywhere between
+grid points. The default `domain` is the range of all supplied `arg`
+values, including those of missing evaluations.
+
 **`evaluator`**: must be the (quoted or bare) name of a function with
 signature `function(x, arg, evaluations)` that returns the functions'
 (approximated/interpolated) values at locations `x` based on the

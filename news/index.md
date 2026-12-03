@@ -1,5 +1,169 @@
 # Changelog
 
+## tf 0.5.1
+
+### New features
+
+- New `gait_mv` dataset: the `gait` hip- and knee-angle trajectories as
+  a single vector-valued `tfd_mv` curve per subject
+  ([\#300](https://github.com/tidyfun/tf/issues/300)).
+
+### Changed behaviour
+
+- [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) decides
+  whether raw data are regular in the same way for data frames,
+  matrices, vectors and lists: the result is a `tfd_reg` whenever all
+  non-`NA` functions are observed on the same grid
+  ([`tfd.tf()`](https://tidyfun.github.io/tf/reference/tfd.md) with a
+  list of per-function `arg`s still gives a `tfd_irreg`). Matrices and
+  vectors whose missing values all sit at the same `arg`s therefore now
+  give a `tfd_reg` on the reduced grid instead of a `tfd_irreg`
+  ([\#314](https://github.com/tidyfun/tf/issues/314)). Their domain is
+  unchanged, so e.g. `tf_integrate(tfd(c(NA, 1, 1)))` is now `NA` (the
+  function is unobserved on part of its domain) instead of the integral
+  over each function’s own observed range.
+- Round trips through long data frames keep `NA` functions in place
+  ([\#314](https://github.com/tidyfun/tf/issues/314)):
+  - `as.data.frame(<tfd_irreg>, unnest = TRUE)` gives `NA` functions one
+    row with `arg` and `value` `NA` (previously: no rows). Code
+    computing e.g. `range(d$arg)` on such data needs `na.rm = TRUE`.
+  - [`tfd.data.frame()`](https://tidyfun.github.io/tf/reference/tfd.md)
+    keeps ids whose rows all have missing `value`s or `arg`s as `NA`
+    functions instead of dropping them; only rows with a missing `id`
+    are dropped. Values at missing `arg`s are treated as missing.
+  - The long format does not store `domain` or `evaluator`: pass them to
+    [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) to restore
+    them.
+
+### Bug fixes
+
+- [`tfd.data.frame()`](https://tidyfun.github.io/tf/reference/tfd.md)
+  now detects duplicated `(id, arg)` pairs up front and aborts with an
+  informative error naming the affected ids and `arg` values, telling
+  exact duplicate rows apart from conflicting values, instead of a
+  cryptic `purrr` index error from deep inside the constructor
+  ([\#311](https://github.com/tidyfun/tf/issues/311)).
+- [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) constructors
+  now handle missing values the same way
+  ([\#314](https://github.com/tidyfun/tf/issues/314)), which fixes
+  several cases that created corrupt `tfd_reg` objects or errored:
+  - missing evaluations are dropped together with their `arg`; entries
+    without any observed value become `NA` functions. Previously,
+    [`tfd.data.frame()`](https://tidyfun.github.io/tf/reference/tfd.md)
+    could build a `tfd_reg` whose grid did not fit its values, e.g. with
+    a leading all-`NA` function on another grid or `NA`s at `arg`s that
+    only some functions have, and kept `NA`s inside `tfd_reg` objects.
+  - data frames and lists of (`arg`, `value`) pairs observed on the same
+    grid give a `tfd_reg` regardless of row order (see “Changed
+    behaviour”).
+  - [`tfd.list()`](https://tidyfun.github.io/tf/reference/tfd.md) no
+    longer moves values to the wrong `arg` for vectors with `NA`s and no
+    `arg` (e.g. `list(c(1, NA, 3), c(4, NA, 6))` was stored on
+    `arg = 1:2`), and accepts `NA` entries and (`arg`, `value`) pairs
+    without observed values next to 2-column entries.
+  - the default domain is the range of all supplied finite `arg`s,
+    including those of missing values and `NA` functions; only observed
+    `arg`s must lie inside an explicit `domain`.
+  - all-`NA` input (incl. `tfd(NA)`) gives valid vectors of `NA`
+    functions on the supplied grid, and
+    [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) on such
+    vectors works. Data frames without any usable `id` and empty input
+    give valid length-0 prototypes, also with a supplied `arg`.
+    Non-numeric `arg`s and invalid explicit domains (also in
+    [`tfd.tf()`](https://tidyfun.github.io/tf/reference/tfd.md), which
+    used to replace them by their range) now error in the constructor.
+  - [`tfd.tf()`](https://tidyfun.github.io/tf/reference/tfd.md) and
+    [`is.na()`](https://rdrr.io/r/base/NA.html) handle objects from
+    earlier versions that store `NA` evaluations: these are dropped
+    before re-evaluating on a new `arg`, instead of being interpolated
+    or turning the whole function into `NA`.
+  - `NA` rows that duplicate an observed `(id, arg)` in
+    [`tfd.data.frame()`](https://tidyfun.github.io/tf/reference/tfd.md)
+    are dropped, as for irregular data, instead of being reported as
+    duplicates.
+- [`c()`](https://rdrr.io/r/base/c.html)/`vec_c()` of `tfd_reg`s no
+  longer treats clearly different grids as equal, which put values at
+  the wrong `arg`: single-point grids (e.g. after dropping missing
+  values) must match up to float noise relative to the domain’s width,
+  and multi-point grids are compared by absolute differences (at most a
+  tenth of their spacing) instead of relative ones, so grids far from 0
+  (e.g. `1e9 + c(0, 1, 2)` and `1e9 + c(0, 1, 3)`) are no longer merged.
+- [`tf_evaluate()`](https://tidyfun.github.io/tf/reference/tf_evaluate.md)
+  on `tfd` returns stored values only for requested `arg`s that coincide
+  with stored ones up to float noise relative to the domain’s width;
+  previously a tolerance relative to the size of `arg` returned values
+  from other `arg`s far from 0 (e.g. at `1e15 + 1` the value at `1e15`).
+- `as.data.frame(<length-0 tf>, unnest = TRUE)` returns a 0-row data
+  frame instead of erroring.
+  [`plot()`](https://rdrr.io/r/graphics/plot.default.html) of only `NA`
+  functions errors informatively, or draws an empty panel if `ylim`
+  (and, for an unknown domain, `xlim`) is given.
+- [`tf_combine()`](https://tidyfun.github.io/tf/reference/tf_splitcombine.md)
+  keeps `NA` functions of irregular inputs at their position; it used to
+  move functions observed only in later inputs to the end and drop
+  functions missing from all inputs.
+- `as.data.frame(<tf_mv>, unnest = TRUE, grids = "component")` no longer
+  errors if a component has only `NA` functions.
+- `tfd(list())` returns the length-0 prototype instead of erroring with
+  “subscript out of bounds”
+  ([\#296](https://github.com/tidyfun/tf/issues/296)).
+- [`tf_evaluate()`](https://tidyfun.github.io/tf/reference/tf_evaluate.md)
+  on `tfb` objects (and hence `f[i, j]`) no longer errors when
+  evaluating at a single `arg` value that is not on the original grid
+  ([\#302](https://github.com/tidyfun/tf/issues/302)).
+- [`tf_derive()`](https://tidyfun.github.io/tf/reference/tf_derive.md)
+  on `tfd` no longer fails with “Evaluations must be inside the domain”
+  for grids whose endpoints do not round-trip through
+  [`colnames()`](https://rdrr.io/r/base/colnames.html),
+  e.g. `seq(0, 2 * pi, length.out = 101)`
+  ([\#310](https://github.com/tidyfun/tf/issues/310)).
+- `as.data.frame(<tf_mv>, unnest = TRUE)` honours `interpolate = FALSE`
+  on the default union grid, returning `NA` where a component was not
+  observed, like [`as.matrix()`](https://rdrr.io/r/base/matrix.html)
+  does ([\#303](https://github.com/tidyfun/tf/issues/303)).
+- [`rep()`](https://rdrr.io/r/base/rep.html) and `[[` work on `tf_mv`
+  vectors; `f[[i]]` returns the `i`-th curve as a length-1 `tf_mv`
+  ([\#304](https://github.com/tidyfun/tf/issues/304)).
+- `tf_evaluate(<tf_mv>, arg = list(...))` recycles a length-1 `arg` list
+  to all curves, as the univariate method does
+  ([\#305](https://github.com/tidyfun/tf/issues/305)).
+- Cumulative
+  [`tf_arclength()`](https://tidyfun.github.io/tf/reference/tf_arclength.md)
+  keeps the object’s domain, so
+  [`tf_reparam_arclength()`](https://tidyfun.github.io/tf/reference/tf_geom.md)
+  works when `domain` is wider than `range(arg)`
+  ([\#306](https://github.com/tidyfun/tf/issues/306)).
+- [`tf_depth()`](https://tidyfun.github.io/tf/reference/tf_depth.md)
+  returns `NA` for curves that are not completely observed on the common
+  grid instead of silently returning fewer values than curves;
+  `tf_depth(<tf_mv>)` no longer crashes on such input, and the
+  depth-based summaries (`median`, `summary`, `fivenum`) rank the curves
+  with finite depth. All-incomplete input gives an informative error
+  ([\#307](https://github.com/tidyfun/tf/issues/307)).
+- `max(0, f)`, `sum(0, f)` etc. with a `tf_mv` in a non-leading position
+  now error, like they do for univariate `tf`, instead of returning a
+  number silently computed from internal curve indices. (R only
+  dispatches the `Summary` group on the first argument, so put the
+  `tf_mv` first.) ([\#308](https://github.com/tidyfun/tf/issues/308))
+
+### Internal
+
+- Lookup constants are defined inside the functions that use them, which
+  also fixes the roxygen block of
+  [`summary.tf_registration()`](https://tidyfun.github.io/tf/reference/tf_registration.md)
+  (`document()` exported a constant instead of the S3 method)
+  ([\#316](https://github.com/tidyfun/tf/issues/316)).
+- [`tf_evaluate.tfb()`](https://tidyfun.github.io/tf/reference/tf_evaluate.md)
+  with a per-curve list of `arg` values builds the basis design matrix
+  once on the union of all requested values instead of once per curve.
+- Internal deduplication: shared helpers for NULL-propagating
+  element-wise operations (`op_or_null()`), irregular `(arg, value)`
+  pairing (`irreg_pairs()`), derivative assembly, registration backends,
+  printing of `tf` entries and plotting grids;
+  [`tf_integrate.tfd()`](https://tidyfun.github.io/tf/reference/tf_integrate.md)
+  handles `NA` entries in a single code path; `new_tfb_fpc()` reuses the
+  MFPCA component assembler. No user-visible changes.
+
 ## tf 0.5.0
 
 CRAN release: 2026-07-14

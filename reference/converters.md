@@ -60,7 +60,14 @@ one-column `data.frame` with a `tf`-column containing `x`. if `unnest`
 is `TRUE`, a 3-column data frame with columns `id` (containing (unique)
 names of `x` or a numeric identifier if `x` is unnamed), `arg`, and
 `value`, with each row containing one function evaluation at the
-original `arg`-values.
+original `arg`-values. `NA` functions get `NA` values on the common grid
+of regular data, or a single row with `arg` and `value` `NA` for
+irregular data, so that
+[`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) turns them back
+into `NA` functions. The data frame does not store `domain` and
+`evaluator`: supply them to
+[`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) to restore
+them.
 
 **for `as.matrix.tf`:** a matrix with one row per function and one
 column per `arg`.
