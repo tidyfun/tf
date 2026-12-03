@@ -242,14 +242,12 @@ mean_pointwise_variance <- function(x) {
 
 #' @rdname tf_registration
 #' @export
-# quantile levels reported by the registration summaries
-registration_probs <- c(0, 0.1, 0.25, 0.5, 0.75, 0.9, 1)
-
 summary.tf_registration <- function(object, ...) {
   domain <- tf_domain(object$registered)
   domain_length <- diff(domain)
   n <- length(object$registered)
-  probs <- registration_probs
+  # quantile levels reported in the summary:
+  probs <- c(0, 0.1, 0.25, 0.5, 0.75, 0.9, 1)
 
   # Amplitude variance reduction: 1 - mean(pointwise_var(reg)) / mean(pointwise_var(orig))
   # `var(tf_mv)` is component-wise (returns a tf_mv), so handle multivariate
@@ -451,7 +449,8 @@ shape_rotation_angles <- function(rotations) {
 #' @export
 summary.tf_shape_registration <- function(object, ...) {
   base <- NextMethod()
-  probs <- registration_probs
+  # quantile levels reported in the summary:
+  probs <- c(0, 0.1, 0.25, 0.5, 0.75, 0.9, 1)
   angles <- shape_rotation_angles(object$rotations)
   scales <- object$scales %||% numeric(0)
   base$rotation_angles_deg <- if (length(angles) && any(!is.na(angles))) {
