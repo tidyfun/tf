@@ -103,12 +103,10 @@ tf_evaluate.tfb <- function(object, arg, ...) {
   assert_arg(arg, object, check_unique = FALSE)
   na_entries <- is.na(object)
   if (all(na_entries)) {
-    # nothing to evaluate (also for length 0), and prototypes and vectors of
-    # only NA entries may carry no basis/family: NA evaluations as for tfd
+    # no basis evaluation (also for length 0): prototypes and vectors of only
+    # NA entries may carry no basis (#322)
     ret <- map(rep_len(arg, length(object)), \(a) rep(NA_real_, length(a)))
-    return(setNames(ret, names(object)))
-  }
-  if (length(arg) == 1) {
+  } else if (length(arg) == 1) {
     arg <- unlist(arg, use.names = FALSE)
     ret <- vector("list", length(object))
     evals <- evaluate_tfb_once(
@@ -144,10 +142,11 @@ tf_evaluate.tfb <- function(object, arg, ...) {
       drop(X_union[match(x, arg_union), , drop = FALSE] %*% z)
     })
   }
-  if (!is_tfb_fpc(object)) {
-    # some inverse links (e.g. logit's C code) reject zero-length input
-    linkinv <- attr(object, "family")$linkinv
-    ret <- map(ret, \(e) if (length(e)) linkinv(e) else e)
+  family <- attr(object, "family")
+  # (prototypes have no usable family; inverse links are applied to NA
+  # evaluations as well, but some (e.g. logit's C code) reject empty input)
+  if (!is_tfb_fpc(object) && is.list(family) && is.function(family$linkinv)) {
+    ret <- map(ret, \(e) if (length(e)) family$linkinv(e) else e)
   }
   setNames(ret, names(object))
 }

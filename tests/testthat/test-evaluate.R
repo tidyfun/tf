@@ -274,3 +274,40 @@ test_that("non-identity links with NA entries, empty and non-empty grids (#322)"
     )
   )
 })
+
+test_that("all-NA fitted tfb: link applied, arg still checked (#322)", {
+  g <- seq(0, 1, length.out = 12)
+  x <- tfd(rbind(rep(c(0, 1), 6), rep(c(0, 0, 1), 4)), arg = g)
+  fam <- binomial()
+  fam$linkinv <- function(eta) ifelse(is.na(eta), -999, plogis(eta))
+  b <- tfb_spline(x, k = 4, family = fam, verbose = FALSE) |>
+    suppressMessages() |>
+    suppressWarnings()
+  b_na <- b
+  b_na[1:2] <- NA
+  # the inverse link sees the NA evaluations, as for partly NA objects
+  expect_identical(tf_evaluate(b_na, 2 / 11), list(`1` = -999, `2` = -999))
+  expect_identical(
+    tf_evaluate(b_na, list(numeric(), c(0, 1))),
+    list(`1` = numeric(0), `2` = c(-999, -999))
+  )
+  b_one <- b
+  b_one[1] <- NA
+  expect_identical(tf_evaluate(b_one, 2 / 11)[[1]], -999)
+  names(b_na) <- c("a", "b")
+  expect_identical(tf_evaluate(b_na, 0.5), list(a = -999, b = -999))
+  # standard links: NA stays NA
+  b2 <- tfb_spline(x, k = 4, family = binomial(), verbose = FALSE) |>
+    suppressMessages() |>
+    suppressWarnings()
+  b2[1:2] <- NA
+  names(b2) <- c("a", "b")
+  expect_identical(
+    tf_evaluate(b2, c(0, 0.5)),
+    list(a = c(NA_real_, NA_real_), b = c(NA_real_, NA_real_))
+  )
+  # invalid arg still aborts
+  expect_error(tf_evaluate(b2, list(0.5, 0.5, 0.5)))
+  expect_error(tf_evaluate(b2, 2))
+  expect_error(tf_evaluate(b_na, -1))
+})

@@ -290,7 +290,7 @@ na_to_0 <- function(x) replace(x, is.na(x), 0)
 # be user-controlled (curve, component or argument names): do.call() would
 # match an element named "deparse.level" to that formal of rbind()/cbind()
 # (#322). Such names are swapped for a placeholder that occurs neither among
-# the list names nor in the elements' own dimnames on the bound margin, and
+# the list names nor in any of the elements' own dimnames, and
 # restored in the result's dimnames, so the result is that of
 # do.call(bind, x) in all other cases (dimnames incl.).
 # Only for plain vectors and matrices: not for data frames or other classes
@@ -303,10 +303,8 @@ bind_list <- function(x, bind = c("rbind", "cbind")) {
     return(do.call(bind, x))
   }
   margin <- if (bind == "rbind") 1L else 2L
-  taken <- c(
-    nms,
-    unlist(map(x, \(el) dimnames(el)[[margin]]), use.names = FALSE)
-  )
+  # all dimnames of all elements (also of 1-d arrays, which have no `margin`)
+  taken <- c(nms, unlist(map(x, dimnames), use.names = FALSE))
   placeholder <- "deparse.level_"
   while (placeholder %in% taken) {
     placeholder <- paste0(placeholder, "_")

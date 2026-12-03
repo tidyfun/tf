@@ -338,7 +338,7 @@ test_that("tf operands named like formals of internal helpers (#322)", {
       tolerance = 1e-8,
       info = nm
     )
-    # pointwise and depth-based min / max
+    # pointwise min / range
     lower <- setNames(list(y, y - 10), c("", nm))
     upper <- setNames(list(y, y + 10), c("", nm))
     expect_equal(
@@ -347,19 +347,94 @@ test_that("tf operands named like formals of internal helpers (#322)", {
       info = nm
     )
     expect_equal(
-      unname(tf_evaluations(do.call(min, c(lower, depth = "MHI")))),
-      list(-9:-4 + 0),
-      info = nm
-    )
-    expect_equal(
-      unname(tf_evaluations(do.call(max, c(upper, depth = "MHI")))),
-      list(17:22 + 0),
-      info = nm
-    )
-    expect_equal(
       unname(tf_evaluations(do.call(range, upper))),
       list(1:6 + 0, 17:22 + 0),
       info = nm
     )
   }
+})
+
+test_that("pointwise summaries of crossing curves with named operands (#322)", {
+  x <- tfd(c(0, 0, 6, 0, 0, 0))
+  y <- tfd(rep(2, 6))
+  expected <- list(
+    sum = list(c(2, 2, 8, 2, 2, 2)),
+    prod = list(c(0, 0, 12, 0, 0, 0)),
+    min = list(c(0, 0, 2, 0, 0, 0)),
+    max = list(c(2, 2, 6, 2, 2, 2)),
+    range = list(c(0, 0, 2, 0, 0, 0), c(2, 2, 6, 2, 2, 2))
+  )
+  operand_names <- c(
+    "",
+    "verbose",
+    "op",
+    "eval",
+    "recursive",
+    "use.names",
+    "deparse.level",
+    ".ptype",
+    ".name_repair"
+  )
+  for (op in names(expected)) {
+    for (nm in operand_names) {
+      res <- do.call(op, setNames(list(x, y), c("", nm)))
+      expect_s3_class(res, "tfd_reg")
+      expect_null(names(res))
+      expect_length(res, length(expected[[op]]))
+      expect_equal(tf_arg(res), 1:6)
+      expect_equal(
+        unname(tf_evaluations(res)),
+        expected[[op]],
+        info = paste(op, nm)
+      )
+    }
+  }
+  # control arguments keep their meaning
+  x_na <- c(x, NA)
+  expect_equal(
+    tf_evaluations(sum(x_na, y, na.rm = TRUE)),
+    list(c(2, 2, 8, 2, 2, 2))
+  )
+  irreg <- tfd(list(c(1, 2, 3), c(4, 5)), arg = list(1:3, c(1, 3)))
+  expect_warning(sum(irreg), "irregular")
+  expect_no_warning(res <- sum(irreg, verbose = FALSE))
+  expect_equal(tf_evaluations(res), list(c(5, 8)))
+  expect_identical(tf_arg(res), list(c(1, 3)))
+})
+
+test_that("depth-based min / max / range are unchanged by #322", {
+  x <- tfd(c(0, 0, 6, 0, 0, 0))
+  y <- tfd(rep(2, 6))
+  # MHI-based range returns observed curves, the pointwise one does not
+  expect_equal(
+    tf_evaluations(range(x, y, depth = "MHI")),
+    list(c(0, 0, 6, 0, 0, 0), c(2, 2, 2, 2, 2, 2))
+  )
+  expect_equal(
+    tf_evaluations(range(x, y)),
+    list(c(0, 0, 2, 0, 0, 0), c(2, 2, 6, 2, 2, 2))
+  )
+  # outer names reach the depth function, as before
+  d <- function(z) match(names(z), c("second", "first"))
+  res <- min(first = x, second = y, depth = d)
+  expect_length(res, 1)
+  expect_equal(tf_evaluations(res), list(c(2, 2, 2, 2, 2, 2)))
+  # vec_c() control arguments still apply on the depth path
+  res <- max(x, depth = "MHI", .ptype = y)
+  expect_length(res, 1)
+  expect_equal(tf_evaluations(res), list(c(0, 0, 6, 0, 0, 0)))
+})
+
+test_that("pointwise summaries don't evaluate language operands (#322)", {
+  # a quoted call is forwarded to the pointwise `sum()` and evaluated there,
+  # once per arg value (as before #322), not once up front
+  set.seed(322)
+  draws <- as.numeric(replicate(6, sample.int(1e6, 1)))
+  set.seed(322)
+  res <- sum(tfd(rep(0, 6)), quote(sample.int(1e6, 1)))
+  expect_equal(tf_evaluations(res), list(draws))
+  expect_gt(length(unique(draws)), 1)
+  # error calls don't carry deparsed tf objects
+  err <- tryCatch(sum(tfd(rep(0, 6)), "a"), error = identity)
+  expect_lt(nchar(paste(deparse(conditionCall(err)), collapse = "")), 50)
 })

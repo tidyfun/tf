@@ -669,30 +669,34 @@ tf_order.tf_mv <- function(f, by = "norm", ...) {
 #' @export
 #' @name tf_minmax
 min.tf <- function(..., na.rm = FALSE, depth = NULL) {
-  # tf operands' names must not be matched to formals (#322)
-  dots <- unname_tf_dots(list(...))
   if (is.null(depth)) {
-    return(do.call(
-      summarize_tf,
-      c(dots, list(na.rm = na.rm, op = "min", eval = is_tfd(dots[[1]])))
+    # operands as a list: their names can't match formals (#322)
+    dots <- split_verbose(list(...))
+    return(summarize_tf_list(
+      c(dots$operands, list(na.rm = na.rm)),
+      op = "min",
+      eval = is_tfd(..1),
+      verbose = dots$verbose
     ))
   }
-  x <- do.call(vctrs::vec_c, dots)
+  x <- vctrs::vec_c(...)
   depth_extreme(x, depth, which = "min", na.rm = na.rm)
 }
 
 #' @rdname tf_minmax
 #' @export
 max.tf <- function(..., na.rm = FALSE, depth = NULL) {
-  # tf operands' names must not be matched to formals (#322)
-  dots <- unname_tf_dots(list(...))
   if (is.null(depth)) {
-    return(do.call(
-      summarize_tf,
-      c(dots, list(na.rm = na.rm, op = "max", eval = is_tfd(dots[[1]])))
+    # operands as a list: their names can't match formals (#322)
+    dots <- split_verbose(list(...))
+    return(summarize_tf_list(
+      c(dots$operands, list(na.rm = na.rm)),
+      op = "max",
+      eval = is_tfd(..1),
+      verbose = dots$verbose
     ))
   }
-  x <- do.call(vctrs::vec_c, dots)
+  x <- vctrs::vec_c(...)
   depth_extreme(x, depth, which = "max", na.rm = na.rm)
 }
 

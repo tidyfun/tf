@@ -93,7 +93,6 @@ Summary.tf_mv <- function(..., na.rm = FALSE) {
       comp_args <- map(dots, function(arg) {
         if (is_tf_mv(arg)) tf_component(arg, nm) else arg
       })
-      comp_args <- unname_tf_dots(comp_args)
       do.call(generic, c(comp_args, list(na.rm = na.rm)))
     },
     .op = generic

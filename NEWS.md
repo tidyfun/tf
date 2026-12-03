@@ -10,10 +10,11 @@
   `tf_where(return = "range")`, `tf_combine()`, `tf_integrate(definite =
   FALSE)`, the `tfb_spline()` list and data frame methods, `tfb()` and
   `tfb_fpc()` from `tfd`, `tfb_mfpc()`, and `tf_mv` summaries and
-  conversions. Named `tf` operands of `sum()`, `prod()`, `min()`, `max()`
-  (also with `depth`) and `range()` are now always used as operands: e.g.
-  `sum(x, verbose = y)` used to silently ignore `y`, and `sum(x, op = y)`
-  failed (#322).
+  conversions (#322).
+* Named `tf` operands of `sum()`, `prod()` and of pointwise `min()`, `max()`
+  and `range()` (i.e., without `depth`) are no longer matched to arguments of
+  internal helpers: e.g. `sum(x, verbose = y)` used to silently ignore `y`,
+  and `sum(x, op = y)` failed (#322).
 * `as.data.frame(unnest = TRUE)` now always has row names 1..N; for named
   `tf` vectors these used to be derived from the names (`"a.1"`, `"a.2"`, ...)
   (#322).
@@ -22,7 +23,7 @@
   failing (also for non-identity links such as `binomial()`), and
   `as.matrix(x, arg = numeric())` returns an n x 0 matrix. Length-0
   prototypes such as `tfb()` and vectors of only `NA` entries without a basis
-  (e.g. `rep(tfb(), length.out = 2)`) can now be evaluated on any grid (#322).
+  (e.g. `rep(tfb(), length.out = 2)`) can now be evaluated on any valid explicit `arg` grid (#322).
 * `tf_evaluate()` on `tfb_fpc` no longer returns evaluation vectors named by
   the grid values (for per-curve grids and for a single curve on a shared
   grid) (#322).

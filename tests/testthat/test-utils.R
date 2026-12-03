@@ -107,6 +107,33 @@ test_that("bind_list() with matrices, NULLs, NA and repeated names (#322)", {
       dimnames = list(NULL, c("deparse.level", "deparse.level_"))
     )
   )
+  # 1-d arrays with dimnames (no dimnames on the bound margin) (#322)
+  a1 <- array(1:2, dim = 2, dimnames = list(c("r1", "r2")))
+  expect_identical(
+    bind_list(list(deparse.level = 5:6, a1), "cbind"),
+    matrix(
+      c(5L, 6L, 1L, 2L),
+      2,
+      dimnames = list(c("r1", "r2"), c("deparse.level", ""))
+    )
+  )
+  expect_identical(
+    bind_list(list(deparse.level = 5:6, a1)),
+    matrix(
+      c(5L, 1L, 6L, 2L),
+      2,
+      dimnames = list(c("deparse.level", ""), c("r1", "r2"))
+    )
+  )
+  a_ph <- array(1:2, dim = 2, dimnames = list(c("deparse.level_", "r2")))
+  expect_identical(
+    bind_list(list(deparse.level = 5:6, a_ph), "cbind"),
+    matrix(
+      c(5L, 6L, 1L, 2L),
+      2,
+      dimnames = list(c("deparse.level_", "r2"), c("deparse.level", ""))
+    )
+  )
   # mixed vector / matrix / NULL entries: list names only name vectors
   mixed <- list(
     deparse.level = 1:2,

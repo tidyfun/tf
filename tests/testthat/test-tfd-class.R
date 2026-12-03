@@ -336,11 +336,19 @@ test_that("ids with classes are still checked and still work (#322)", {
   f <- tfd(data.frame(id = d, arg = c(0, 1, 0, 1), value = 1:4))
   expect_named(f, c("2022-01-08", "2022-01-09"))
   expect_equal(unname(tf_evaluations(f)), list(c(1, 2), c(3, 4)))
-  # sub-second POSIXct ids: distinct labels work ...
+  # sub-second POSIXct ids: whether their labels differ depends on the R
+  # version's as.character() -- distinct labels work, others abort ...
   p <- as.POSIXct(c(0, 0, 0.5, 0.5), origin = "1970-01-01", tz = "UTC")
-  f <- tfd(data.frame(id = p, arg = c(0, 1, 0, 1), value = 1:4))
-  expect_named(f, c("1970-01-01", "1970-01-01 00:00:00.5"))
-  expect_equal(unname(tf_evaluations(f)), list(c(1, 2), c(3, 4)))
+  labels <- as.character(unique(p))
+  df <- data.frame(id = p, arg = c(0, 1, 0, 1), value = 1:4)
+  if (anyDuplicated(labels)) {
+    expect_error(tfd(df), "distinct as labels")
+  } else {
+    f <- tfd(df)
+    expect_length(f, 2)
+    expect_named(f, labels)
+    expect_equal(unname(tf_evaluations(f)), list(c(1, 2), c(3, 4)))
+  }
   # ... ids that differ below the printed precision are caught
   p_noisy <- as.POSIXct(
     c(0.5, 0.5, 0.5 + 1e-9, 0.5 + 1e-9),
