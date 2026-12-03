@@ -43,6 +43,7 @@ tf_evaluate.tfd <- function(
   }
   arg <- ensure_list(arg)
   assert_arg(arg, object, check_unique = FALSE)
+  tol <- arg_tolerance(tf_domain(object))
   ret <- pmap(
     list(arg, ensure_list(tf_arg(object)), tf_evaluations(object)),
     function(x, y, z) {
@@ -53,7 +54,8 @@ tf_evaluate.tfd <- function(
         new_arg = x,
         arg = y,
         evaluations = z,
-        evaluator = evaluator
+        evaluator = evaluator,
+        tol = tol
       )
     }
   )
@@ -65,12 +67,16 @@ evaluate_tfd_once <- function(
   new_arg,
   arg,
   evaluations,
-  evaluator
+  evaluator,
+  tol = arg_tolerance(new_arg, arg)
 ) {
-  if (isTRUE(all.equal(new_arg, arg))) {
+  # args that coincide with stored ones up to float noise return the stored
+  # values; the tolerance scales with the domain's (or grid's) width, not with
+  # |arg|, so distinct args far from 0 (e.g. 1e15 and 1e15 + 1) are not mixed up
+  seen <- match_arg(new_arg, arg, tol)
+  if (length(new_arg) == length(arg) && identical(seen, seq_along(arg))) {
     return(evaluations)
   }
-  seen <- match(new_arg, arg)
   seen_index <- na.omit(seen)
   seen <- !is.na(seen)
   ret <- rep(NA_real_, length(new_arg))

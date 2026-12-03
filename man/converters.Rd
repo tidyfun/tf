@@ -38,7 +38,11 @@ Basis-represented functional data \code{tfb} are always "interpolated".}
 one-column \code{data.frame} with a \code{tf}-column containing \code{x}. if \code{unnest} is
 \code{TRUE}, a 3-column data frame with columns \code{id} (containing (unique) names of
 \code{x} or a numeric identifier if \code{x} is unnamed), \code{arg}, and \code{value}, with each row containing
-one function evaluation at the original \code{arg}-values.
+one function evaluation at the original \code{arg}-values. \code{NA} functions
+get \code{NA} values on the common grid of regular data, or a single row with
+\code{arg} and \code{value} \code{NA} for irregular data, so that \code{\link[=tfd]{tfd()}} turns them
+back into \code{NA} functions. The data frame does not store \code{domain} and
+\code{evaluator}: supply them to \code{\link[=tfd]{tfd()}} to restore them.
 
 \strong{for \code{as.matrix.tf}:} a matrix with one row per function and one
 column per \code{arg}.
