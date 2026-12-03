@@ -295,6 +295,105 @@ tfd.numeric <- function(
   do.call(tfd, args)
 }
 
+# Abort informatively if long data (columns id, arg, value -- in that order)
+# has more than one row for the same (id, arg) pair (#311).
+check_duplicated_id_arg <- function(
+  data,
+  max_ids = 5,
+  max_args = 5,
+  call = caller_env()
+) {
+  key <- new_data_frame(list(id = data[[1]], arg = data[[2]]))
+  if (!vec_duplicate_any(key)) {
+    return(invisible(NULL))
+  }
+  data <- new_data_frame(list(
+    id = data[[1]],
+    arg = data[[2]],
+    value = data[[3]]
+  ))
+  dups <- data[vec_duplicate_detect(key), , drop = FALSE]
+  # (id, arg) pairs with more than one distinct value are conflicting,
+  # the rest are exact duplicate rows:
+  distinct_rows <- vec_unique(dups)
+  conflicting_keys <- vec_unique(
+    distinct_rows[
+      vec_duplicate_detect(distinct_rows[c("id", "arg")]),
+      c("id", "arg")
+    ]
+  )
+  dup_keys <- vec_unique(dups[c("id", "arg")])
+  key_conflicts <- vec_in(dup_keys, conflicting_keys)
+  bad_ids <- vec_unique(dup_keys$id)
+  n_bad <- length(bad_ids)
+  shown <- bad_ids[seq_len(min(n_bad, max_ids))]
+  shown_ids <- if (is.factor(shown)) as.character(shown) else shown
+  # classify each duplicated (id, arg) pair separately, so mixed ids show
+  # which args need aggregation and which only need deduplication:
+  args_of <- function(i, conflict) {
+    this <- vec_in(dup_keys$id, shown[i]) & key_conflicts == conflict
+    cli::cli_vec(sort(dup_keys$arg[this]), list("vec-trunc" = max_args))
+  }
+  diff_args <- map(seq_along(shown), args_of, conflict = TRUE)
+  same_args <- map(seq_along(shown), args_of, conflict = FALSE)
+  id_bullets <- map_chr(seq_along(shown), \(i) {
+    diff_txt <- sprintf("{.arg arg} {.val {diff_args[[%d]]}}", i)
+    same_txt <- sprintf("{.arg arg} {.val {same_args[[%d]]}}", i)
+    n_diff <- length(diff_args[[i]])
+    n_same <- length(same_args[[i]])
+    what <- if (n_diff > 0 && n_same > 0) {
+      paste(
+        diff_txt,
+        "more than once with different values, and",
+        same_txt,
+        "in identical rows."
+      )
+    } else if (n_diff > 0) {
+      paste(diff_txt, "more than once (with different values).")
+    } else {
+      paste(same_txt, "more than once (in identical rows).")
+    }
+    sprintf("id {.val {shown_ids[%d]}} has %s", i, what)
+  })
+  names(id_bullets) <- rep("x", length(id_bullets))
+  n_other <- n_bad - length(shown)
+  any_exact <- vec_size(dup_keys) > vec_size(conflicting_keys)
+  any_conflict <- vec_size(conflicting_keys) > 0
+  any_na <- anyNA(dups$value)
+  cli::cli_abort(
+    c(
+      "Can't create a {.cls tfd} from {.arg data}: duplicated (id, arg) pairs.",
+      id_bullets,
+      x = if (n_other > 0) "... and {n_other} other id{?s}.",
+      i = if (any_exact) {
+        paste(
+          "Common cause: long data with repeated (\"padded\") rows, e.g. a",
+          "variable observed on a coarser grid than the others."
+        )
+      },
+      i = if (any_exact) {
+        paste(
+          "Keep only distinct (id, arg, value) rows, e.g. with {.fn unique} or",
+          "{.fn dplyr::distinct} on these three columns."
+        )
+      },
+      i = if (any_conflict) {
+        paste(
+          "Rows with different values at the same (id, arg) must be",
+          "aggregated first (e.g. averaged), or indicate an error in the data."
+        )
+      },
+      i = if (any_na) {
+        paste(
+          "Rows with missing values that duplicate an (id, arg) can usually",
+          "be dropped."
+        )
+      }
+    ),
+    call = call
+  )
+}
+
 #' @description `tfd.data.frame` uses the first 3 columns of `data` for
 #'   `id` (function ID), `arg` (argument value) and `value` (function value)
 #'   by default.
@@ -321,18 +420,25 @@ tfd.data.frame <- function(
   # creates NA-functions and risks dropping entire id-levels!
   keep <- which(!(is.na(data[, id]) | is.na(data[, arg])))
   data <- data[keep, c(id, arg, value)]
+  observed <- if (anyNA(data[[3]])) {
+    data[!is.na(data[[3]]), , drop = FALSE]
+  } else {
+    data
+  }
+  # regular data always has non-NA values at all the same args:
+  regular <- {
+    arg_ <- split(observed[[2]], factor(observed[[1]])) # drop missing id levels
+    length(arg_) == 1 || all(duplicated(arg_)[-1])
+  }
+  # (id, arg) pairs must be unique (#311). Irregular data drops rows with NA
+  # values later on, so these may share an (id, arg) with observed rows there;
+  # regular data keeps them, so all rows must have unique (id, arg) pairs.
+  check_duplicated_id_arg(if (regular) data else observed)
 
   # make factor conversion explicit to avoid reordering
   id <- factor(data[[1]], levels = as.factor(unique(data[[1]])))
   datalist <- split(data[[3]], id)
   arg <- split(data[[2]], id)
-
-  # regular data always has non-NA values at all the same args:
-  regular <- {
-    data_ <- na.omit(data)
-    arg_ <- split(data_[[2]], factor(data_[[1]])) # drop missing id levels
-    length(arg_) == 1 || all(duplicated(arg_)[-1])
-  }
 
   new_tfd(arg, datalist, regular, domain, evaluator)
 }
