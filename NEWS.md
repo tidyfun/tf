@@ -20,9 +20,18 @@
     the observed `arg`s (without a warning); a supplied `domain` that excludes
     observed `arg`s aborts, a wider one is reset to the observed range by
     `tfb_fpc()` (with a warning).
-  * Re-evaluating a `tf` on new `arg`s with `tfd()` keeps its domain.
-  * Empty input with `arg` gives a length-0 prototype on the sorted, unique,
-    finite `arg` values in every entry point (#323).
+  * Re-evaluating a `tf` on new `arg`s with `tfd()` or `tf_interpolate()`
+    keeps its domain (before: the range of the new `arg`). Integrals with
+    default limits of a regular `tfd` re-evaluated on a sub-interval are
+    therefore `NA`, now with a warning of class
+    `tf_warning_integration_limits` that suggests explicit limits,
+    `tfd(x, domain = ...)` or `tf_zoom()`; for `tfb`, `tf_integrate()`
+    evaluates the basis at limits outside of `arg`. Internal callers
+    (`tf_fmean()` and friends, registration, derivatives of `tfb` with
+    non-identity links) give the same results as before.
+  * Empty input with `arg` gives a length-0 `tfd` prototype on the sorted,
+    unique, finite `arg` values in every entry point of `tfd()`; the tfb
+    families return their length-0 prototype without basis (#323).
   * Long data frames can be tibbles, and `id`, `arg` and `value` can mix names
     and column numbers.
   * `tfb_fpc()` gains a `list` method and a `domain` argument for `tf` input.
@@ -41,7 +50,11 @@
   functions, and fit the basis on the other functions only (before, they were
   dropped, imputed, replaced by the mean or aborted, depending on input type
   and basis). Raw input yielding `NA` functions now warns with class
-  `tf_na_entries_created` like `tfd()`.
+  `tf_na_entries_created` like `tfd()`; converting, re-evaluating or
+  rebasing a `tf` whose `NA` functions exist already is silent in all
+  families (also `tfd(<tf>)`, which warned before), only functions that
+  become `NA` (no values left on the new `arg`) warn. Casts that drop
+  information still need `vctrs::allow_lossy_cast()`.
 * Input consisting only of `NA` functions gives `NA` functions in a spline
   basis on the supplied grid for `tfb_spline()` (also for summaries like
   `mean()`) and for `tf_rebase()` onto an existing basis; `tfb_fpc()` aborts

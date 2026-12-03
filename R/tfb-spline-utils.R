@@ -67,6 +67,10 @@ fit_unpenalized <- function(
 
 fit_unpenalized_ls <- function(data, spec_object, arg_u, regular) {
   eval_list <- split(data$value, data$id)
+  # functions with non-finite values can't be fit: fit the others, the failed
+  # ones become NA functions (see failed_fits(), D7)
+  failed <- map_lgl(eval_list, \(v) !all(is.finite(v)))
+  eval_list[failed] <- map(eval_list[failed], \(v) replace(v, TRUE, 0))
   if (regular) {
     eval_matrix <- bind_list(eval_list, "cbind")
     qr_basis <- qr(spec_object$X)
@@ -99,6 +103,8 @@ fit_unpenalized_ls <- function(data, spec_object, arg_u, regular) {
     )
   }
   names(coef_list) <- levels(data$id)
+  coef_list[failed] <- list(NULL)
+  pve[failed] <- NA_real_
   list(coef = coef_list, pve = pve)
 }
 

@@ -70,17 +70,28 @@ test_that("function-wise summaries on a sub-interval of the domain", {
   }
 })
 
-test_that("tf_integrate() of tfb with `arg` on a sub-interval uses the limits", {
-  x <- tfd(rbind(sin(2 * pi * fw_arg), fw_arg), arg = fw_arg)
-  xb <- tfb_spline(x, k = 8, verbose = FALSE)
-  sub <- fw_arg[5:15]
+test_that("tf_integrate() of tfb: limits outside and inside of `arg`", {
+  g <- seq(0, 1, length.out = 101)
+  xb <- tfb_spline(tfd(rbind(g^2, g), arg = g), k = 15, verbose = FALSE)
+  sub <- g[21:61]
+  # limits outside of `arg`: the basis is evaluated there (main: error);
+  # reference: trapezoidal rule for t^2 and t on c(0, sub, 1)
   grid <- c(0, sub, 1)
+  trapz <- \(v) sum(trapezoid_weights(grid) * v)
+  ref <- c(trapz(grid^2), trapz(grid))
+  expect_equal(unname(tf_integrate(xb, arg = sub)), ref, tolerance = 1e-3)
+  # per-function and list `arg` (main: error "'x' must be atomic")
   expect_equal(
-    tf_integrate(xb, arg = sub),
-    tf_integrate(tfd(xb, arg = grid))
+    tf_integrate(xb, arg = list(g)),
+    tf_integrate(xb, arg = g)
   )
   expect_equal(
-    tf_integrate(xb, arg = sub, lower = 0.1, upper = 0.9),
-    tf_integrate(tfd(xb, arg = c(0.1, sub, 0.9)), lower = 0.1, upper = 0.9)
+    unname(tf_integrate(xb, arg = list(sub, g))),
+    c(ref[1], 1 / 2),
+    tolerance = 1e-3
   )
+  # limits inside of `arg` are interpolated on `arg` as before (main values)
+  gf <- seq(0, 1, by = 0.25)
+  xf <- tfb_fpc(tfd(rbind(gf^2, gf^2 + gf, gf), arg = gf))
+  expect_equal(unname(tf_integrate(xf[1], lower = 0.1, upper = 0.9)), 0.25125)
 })

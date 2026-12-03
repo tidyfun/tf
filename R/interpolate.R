@@ -9,6 +9,10 @@
 #' - making irregular functional data into (more) regular data.
 #'
 #' For `tfd`-objects, this is just syntactic sugar for `tfd(object, arg = arg)`.
+#' The result keeps the domain of `object`, also if `arg` covers only part of
+#' it: functions are then not observed up to the ends of their domain (e.g.
+#' [tf_integrate()] with default limits gives `NA`). Use [tf_zoom()] or
+#' `tfd(object, arg = arg, domain = range(arg))` to restrict the domain.
 #' To inter/extrapolate more reliably and avoid `NA`s, call
 #' `tf_interpolate` with `evaluator = tf_approx_fill_extend`.\cr
 #' For `tfb`-objects, this re-evaluates basis functions on the new grid which can

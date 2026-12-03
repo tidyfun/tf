@@ -1,3 +1,13 @@
+# warn about NA functions that are not NA functions of the input already
+# (`na_known`, for tf input; D2)
+warn_new_na_entries <- function(is_na, na_known = NULL) {
+  new_na <- if (is.null(na_known)) is_na else is_na & !na_known
+  if (any(new_na)) {
+    warn_na_entries_created(which(new_na))
+  }
+  invisible(NULL)
+}
+
 warn_na_entries_created <- function(na_indices) {
   n_entries <- length(na_indices)
   entry_label <- if (n_entries == 1) "entry" else "entries"
@@ -37,6 +47,7 @@ new_tfd <- function(
   evaluator,
   shared = NULL,
   ids = NULL,
+  na_known = NULL,
   call = caller_env()
 ) {
   # evaluator argument parsing needs to deal with indirection/lazy evals:
@@ -62,7 +73,7 @@ new_tfd <- function(
     ids = ids,
     call = call
   )
-  new_tfd_from_canon(canon, evaluator_f, evaluator)
+  new_tfd_from_canon(canon, evaluator_f, evaluator, na_known = na_known)
 }
 
 # How missing values are handled -- the same for all constructors:
@@ -73,9 +84,12 @@ new_tfd <- function(
 # * The default domain is the range of all supplied (finite) `arg` values,
 #   including those of missing evaluations and of NA functions. Only the
 #   `arg`s of observed values must lie inside the domain.
-new_tfd_from_canon <- function(canon, evaluator_f, evaluator) {
+# `na_known`: entries that were NA functions in the input already (tf input):
+# only newly created NA functions warn (D2)
+new_tfd_from_canon <- function(canon, evaluator_f, evaluator, na_known = NULL) {
   n <- length(canon$entries)
   is_na <- canon_is_na(canon)
+  new_na <- if (is.null(na_known)) is_na else is_na & !na_known
   if (!n || all(is_na)) {
     # length-0 prototype (sentinel domain `c(NA_real_, NA_real_)` if unknown,
     # as for the S4 prototype in R/tf-s4.R) or a vector of NA functions, on
@@ -83,8 +97,8 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator) {
     domain <- canon$domain %||% canon$supplied_range
     data <- vector("list", n)
     names(data) <- canon$names
-    if (n) {
-      warn_na_entries_created(seq_len(n))
+    if (any(new_na)) {
+      warn_na_entries_created(which(new_na))
     }
     return(new_vctr(
       data,
@@ -98,8 +112,8 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator) {
   assert_string(evaluator)
   assert_function(evaluator_f, args = c("x", "arg", "evaluations"), nargs = 3)
   domain <- canon_domain(canon, "supplied")
-  if (any(is_na)) {
-    warn_na_entries_created(which(is_na))
+  if (any(new_na)) {
+    warn_na_entries_created(which(new_na))
   }
   if (canon$regular) {
     datalist <- map(canon$entries, "value")
@@ -145,7 +159,10 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator) {
 #' functions there interpolates, as everywhere between grid points. The
 #' default `domain` is the range of all supplied `arg` values, including those
 #' of missing evaluations. Re-evaluating a `tf` on new `arg` values
-#' (`tfd(x, arg = ...)`) keeps its domain.
+#' (`tfd(x, arg = ...)`) keeps its domain (supply `domain` to restrict it, see
+#' also [tf_zoom()]); functions that were `NA` in `x` stay `NA` silently, new
+#' `NA` functions (without values on the new `arg`) give a
+#' `tf_na_entries_created` warning, as for raw input.
 #'
 #' **Input shapes** are canonicalized the same way by `tfd()`, [tfb_spline()]
 #' and [tfb_fpc()]: functions (and their names) are in the order of first
@@ -386,7 +403,8 @@ tfd.list <- function(
     raw$data,
     regular = TRUE,
     domain = domain,
-    evaluator = evaluator
+    evaluator = evaluator,
+    shared = raw$shared
   )
 }
 
@@ -530,7 +548,8 @@ tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
     evaluations,
     regular = (length(arg) == 1),
     domain = domain,
-    evaluator = evaluator
+    evaluator = evaluator,
+    na_known = na_mask
   )
 }
 

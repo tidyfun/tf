@@ -176,19 +176,10 @@ tf_fmean.default <- function(x, arg = tf_arg(x)) {
   assert_arg(arg = arg, x = x)
   # tfd() instead of tf_interpolate(): the tfb-method of the latter only keeps
   # the first of several per-function `arg`s (#327)
-  x_ <- tfd(x, arg = arg)
+  x_ <- tfd_on_arg(x, arg)
   arg <- ensure_list(arg)
-  # integrate over the range of `arg` explicitly: re-gridding with tfd() keeps
-  # the domain of `x` (#319)
-  lower <- fwise_limit(arg, x, 1)
-  upper <- fwise_limit(arg, x, 2)
-  tf_integrate(x_, lower = lower, upper = upper) / (upper - lower)
-}
-
-# integration limits for function-wise summaries: the range of `arg` (the
-# domain for NA functions without `arg`)
-fwise_limit <- function(arg, x, i) {
-  map_dbl(arg, \(a) if (length(a)) range(a)[i] else tf_domain(x)[i])
+  len <- map_dbl(arg, \(x) max(x) - min(x))
+  tf_integrate(x_) / len
 }
 
 #' @export
@@ -211,12 +202,10 @@ tf_fvar.default <- function(x, arg = tf_arg(x)) {
   assert_tf(x)
   assert_arg(arg = arg, x = x)
   arg <- ensure_list(arg)
-  # integrate over the range of `arg` explicitly, see tf_fmean.default()
-  lower <- fwise_limit(arg, x, 1)
-  upper <- fwise_limit(arg, x, 2)
-  x_ <- tfd(x, arg = arg) # cast to tfd to avoid repeatedly casting back to tfb
+  len <- map_dbl(arg, \(x) max(x) - min(x))
+  x_ <- tfd_on_arg(x, arg) # cast to tfd to avoid repeatedly casting back to tfb
   x_c <- x_ - tf_fmean(x_)
-  tf_integrate(x_c^2, lower = lower, upper = upper) / (upper - lower)
+  tf_integrate(x_c^2) / len
 }
 
 #' @export
@@ -345,20 +334,16 @@ fwise_cross_moments <- function(x, y, arg, variances = FALSE) {
   # evaluate on the common `arg` once (as tfd, to avoid repeatedly casting back
   # to tfb) and center there
   center <- function(f) {
-    f_ <- tfd(f, arg = arg)
+    f_ <- tfd_on_arg(f, arg)
     f_ - tf_fmean(f_)
   }
   x_c <- center(x)
   y_c <- center(y)
-  # integrate over the range of `arg` explicitly, see tf_fmean.default()
-  lower <- fwise_limit(arg, x, 1)
-  upper <- fwise_limit(arg, x, 2)
-  integrate <- \(f) tf_integrate(f, lower = lower, upper = upper)
   list(
-    xy = integrate(x_c * y_c),
-    xx = if (variances) integrate(x_c^2),
-    yy = if (variances) integrate(y_c^2),
-    len = upper - lower
+    xy = tf_integrate(x_c * y_c),
+    xx = if (variances) tf_integrate(x_c^2),
+    yy = if (variances) tf_integrate(y_c^2),
+    len = map_dbl(arg, \(x) max(x) - min(x))
   )
 }
 

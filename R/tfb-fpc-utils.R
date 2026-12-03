@@ -84,9 +84,12 @@ fpc_wsvd.matrix <- function(data, arg, pve = 0.995) {
     simpute_svd(data_wc)
   }
 
+  # no variation around the mean: singular values at the level of rounding
+  # errors of the (weighted) data, whatever the scale of `arg` and `data`
+  scale_w <- max(abs(t(data) * sqrt(weights)), na.rm = TRUE)
   if (
     !isTRUE(
-      max(pc$d) > sqrt(.Machine$double.eps) * max(abs(data), na.rm = TRUE)
+      max(pc$d) > 100 * .Machine$double.eps * scale_w * sqrt(max(dim(data)))
     )
   ) {
     cli::cli_abort(

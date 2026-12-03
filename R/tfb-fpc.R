@@ -274,9 +274,9 @@ tfb_fpc.numeric <- function(
 tfb_fpc.tf <- function(
   data,
   arg = NULL,
-  domain = NULL,
   method = fpc_wsvd,
-  ...
+  ...,
+  domain = NULL
 ) {
   # TODO: major computational shortcuts possible here for tfb-inputs:
   #   reduced rank, direct inner prods of basis functions etc...
@@ -287,7 +287,7 @@ tfb_fpc.tf <- function(
     domain = domain,
     cls = "tfb_fpc"
   )
-  tfb_fpc_from_canon(canon, method = method, ..., na_warn = FALSE)
+  tfb_fpc_from_canon(canon, method = method, ..., na_known = is.na(data))
 }
 
 #' @export
@@ -320,17 +320,15 @@ tfb_fpc.default <- function(
 
 # fit a tfb_fpc to the observed functions of a canonical object (see
 # R/canonicalize.R) and put NA functions back in place; empty input gives a
-# length-0 prototype. `na_warn`: see tfb_spline_from_canon().
-tfb_fpc_from_canon <- function(canon, method = fpc_wsvd, ..., na_warn = TRUE) {
+# length-0 prototype. `na_known`: see tfb_spline_from_canon().
+tfb_fpc_from_canon <- function(canon, method = fpc_wsvd, ..., na_known = NULL) {
   if (!length(canon$entries)) {
     return(new_tfb_fpc(numeric(0)))
   }
   is_na <- canon_is_na(canon)
+  warn_new_na_entries(is_na, na_known)
   if (all(is_na)) {
     abort_no_observed("tfb_fpc")
-  }
-  if (any(is_na) && na_warn) {
-    warn_na_entries_created(which(is_na))
   }
   fit <- new_tfb_fpc(
     canon_long(canon),

@@ -81,7 +81,7 @@ tf_warp.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
   assert_flag(keep_new_arg)
   arg <- tf_arg(x)
   domain <- tf_domain(x)
-  warp <- tfd(warp, arg = arg)
+  warp <- tfd_on_arg(warp, arg)
   warp_evals <- map(
     tf_evaluations(warp),
     \(vals) stabilize_warp_values(vals, domain)
@@ -138,7 +138,7 @@ tf_align.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
   if (length(x) > 1 && length(arg_list) == 1) {
     arg_list <- rep(arg_list, length(x))
   }
-  warp <- tfd(warp, arg = arg_list)
+  warp <- tfd_on_arg(warp, arg_list)
 
   x_evals <- tf_evaluations(x)
   warp_evals <- tf_evaluations(warp) |>
@@ -579,8 +579,8 @@ tf_estimate_warps.tfd_reg <- function(
     warps <- do.call(backend, c(list(x = x, template = current_template), dots))
 
     aligned <- tf_align(x, warps)
-    aligned_on_arg <- suppressWarnings(tf_interpolate(aligned, arg = arg))
-    template_on_arg <- suppressWarnings(tfd(current_template, arg = arg))
+    aligned_on_arg <- suppressWarnings(tfd_on_arg(aligned, arg))
+    template_on_arg <- suppressWarnings(tfd_on_arg(current_template, arg))
     template_vec <- tf_evaluate(template_on_arg, arg = arg)[[1]]
 
     # Per-curve objective of the CURRENT iterate vs the CURRENT template.
@@ -765,11 +765,11 @@ tf_estimate_warps.tfd_irreg <- function(
 
   arg_list <- ensure_list(tf_arg(x))
   arg_common <- sort_unique(arg_list, simplify = TRUE)
-  x_common <- suppressWarnings(tfd(x, arg = arg_common))
+  x_common <- suppressWarnings(tfd_on_arg(x, arg_common))
   template_common <- if (is.null(template)) {
     NULL
   } else {
-    suppressWarnings(tfd(template, arg = arg_common))
+    suppressWarnings(tfd_on_arg(template, arg_common))
   }
 
   warp_common <- tf_estimate_warps.tfd_reg(

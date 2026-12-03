@@ -259,7 +259,7 @@ tf_derive.tfb_spline <- function(f, arg = tf_arg(f), order = 1, ...) {
       i = "Using {.cls tfd} fallback for calculus on {.cls tfb_spline} with non-identity link.",
       i = "Returning derivatives/integrals on response scale as {.cls tfd}."
     ))
-    f_tfd <- tfd(f, arg = arg)
+    f_tfd <- tfd_on_arg(f, arg)
     if (order == -1) {
       dots <- list(...)
       return(tf_integrate(
@@ -344,6 +344,13 @@ tf_derive.tfb_fpc <- function(f, arg = tf_arg(f), order = 1, ...) {
 #' evaluator does not extrapolate. Pass explicit `lower` / `upper` to integrate
 #' over a fixed sub-interval, or switch to an extrapolating evaluator
 #' (e.g. [tf_approx_fill_extend()]) to integrate over the full domain.
+#'
+#' Re-evaluating a `tfd` on a sub-interval of its domain (`tfd(x, arg = ...)`,
+#' [tf_interpolate()]) keeps the domain, so the default limits of a regular
+#' `tfd` can lie outside of its `arg`: such integrals are `NA`, with a warning
+#' of class `tf_warning_integration_limits`. Supply `lower` and `upper` (e.g.
+#' `range(tf_arg(f))`), or restrict the domain with `tfd(f, domain = ...)` or
+#' [tf_zoom()]. For `tfb`, the basis is evaluated at limits outside of `arg`.
 #' @examples
 #' arg <- seq(0, 1, length.out = 11)
 #' x <- tfd(rbind(arg, arg^2), arg = arg)
@@ -437,6 +444,7 @@ tf_integrate.tfd <- function(
   } else {
     list()
   }
+  warn_integration_limits(f[!na_entries], quads, arg_non_na)
   if (definite) {
     ret <- rep(NA_real_, length(f))
     ret[!na_entries] <- map_dbl(quads, sum)
@@ -460,6 +468,34 @@ tf_integrate.tfd <- function(
   restore_na_entries(ret, na_entries, names(f))
 }
 
+# warn (once) if functions are NA because the limits of integration lie
+# outside the range of their observed `arg` (re-gridded objects keep their
+# domain, #319)
+warn_integration_limits <- function(f, quads, arg) {
+  if (!length(quads)) {
+    return(invisible(NULL))
+  }
+  f_arg <- ensure_list(tf_arg(f))
+  arg <- rep_len(arg, length(quads))
+  f_arg <- rep_len(f_arg, length(quads))
+  outside <- pmap_lgl(list(quads, arg, f_arg), \(q, a, fa) {
+    anyNA(q) && (min(a) < min(fa) || max(a) > max(fa))
+  })
+  if (!any(outside)) {
+    return(invisible(NULL))
+  }
+  cli::cli_warn(
+    c(
+      "{sum(outside)} function{?s} {?is/are} not observed up to the limits of
+        integration: {?its/their} integral{?s} {?is/are} {.code NA}.",
+      i = "Supply {.arg lower} and {.arg upper} (e.g. the range of
+        {.code tf_arg(f)}), or restrict the domain with
+        {.code tfd(f, domain = ...)} or {.fn tf_zoom}."
+    ),
+    class = "tf_warning_integration_limits"
+  )
+}
+
 #' @rdname tf_integrate
 #' @export
 tf_integrate.tfb <- function(
@@ -474,14 +510,22 @@ tf_integrate.tfb <- function(
   assert_limit(lower, f)
   assert_limit(upper, f)
   if (definite) {
-    # evaluate on `arg` and the limits: re-gridding keeps the domain, so the
-    # limits must be grid points if `arg` doesn't reach them (#319)
-    limit_args <- map_dbl(c(lower, upper), snap_to_grid, grid = arg)
+    # re-gridding keeps the domain (#319): add the limits that `arg` doesn't
+    # reach to the grid, so the basis is evaluated there (limits inside the
+    # range of `arg` are interpolated as before)
+    limits <- c(lower, upper)
+    grid <- map(ensure_list(arg), \(a) {
+      lim <- map_dbl(limits, snap_to_grid, grid = a)
+      sort_unique(c(a, lim[lim < min(a) | lim > max(a)]))
+    })
+    if (length(grid) == 1) {
+      grid <- grid[[1]]
+    }
     return(tf_integrate(
-      tfd(f, arg = sort_unique(c(arg, limit_args))),
+      tfd(f, arg = grid),
       lower = lower,
       upper = upper,
-      arg = arg
+      arg = grid
     ))
   }
   limits <- cbind(lower, upper)

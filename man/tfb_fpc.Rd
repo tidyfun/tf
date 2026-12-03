@@ -28,7 +28,7 @@ tfb_fpc(data, ...)
 
 \method{tfb_fpc}{numeric}(data, arg = NULL, domain = NULL, method = fpc_wsvd, ...)
 
-\method{tfb_fpc}{tf}(data, arg = NULL, domain = NULL, method = fpc_wsvd, ...)
+\method{tfb_fpc}{tf}(data, arg = NULL, method = fpc_wsvd, ..., domain = NULL)
 
 \method{tfb_fpc}{default}(data, arg = NULL, domain = NULL, method = fpc_wsvd, ...)
 }

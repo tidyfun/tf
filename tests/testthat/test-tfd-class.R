@@ -526,9 +526,12 @@ test_that("tfd.data.frame handles NA rows in regular data (#314)", {
   )
   expect_equal(tf_arg(f), c(0, 1))
   expect_no_error(validate_tf(f))
-  # same for all-NA matrices
-  f <- suppressWarnings(tfd(matrix(NA_real_, 2, 3), arg = c(0, 0, 1)))
-  expect_equal(tf_arg(f), c(0, 1))
+  # a duplicated matrix grid aborts, also for all-NA matrices (D1, #319; was:
+  # a valid NA function on the grid c(0, 1))
+  expect_error(
+    tfd(matrix(NA_real_, 2, 3), arg = c(0, 0, 1)),
+    class = "tf_error_duplicated_arg"
+  )
 })
 
 test_that("tfd constructors handle missing values consistently (#314)", {
@@ -708,10 +711,9 @@ test_that("missing values from re-evaluation are handled centrally (#314)", {
   expect_no_error(validate_tf(g))
   # warning matches result: all-NA functions don't make the rest irregular
   x <- c(tfd(rbind(1:3, 4:6), arg = 0:2, domain = c(0, 3)), NA)
-  expect_warning(
-    expect_warning(g <- tfd(x, arg = c(1, 2.5)), "reduced grid"),
-    "NA` entry"
-  )
+  # (the NA function of `x` stays NA silently, D2, #319; was: also a
+  # "1 `NA` entry" warning)
+  expect_warning(g <- tfd(x, arg = c(1, 2.5)), "reduced grid")
   expect_s3_class(g, "tfd_reg")
   expect_equal(tf_arg(g), 1)
   # grids are compared by value, not storage mode

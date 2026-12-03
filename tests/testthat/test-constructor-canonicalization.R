@@ -193,8 +193,11 @@ test_that("single NA function at first/middle/last position (pinned grid)", {
         if (outcome == "keep") {
           nms <- if (type == "data.frame") as.character(1:4)
           expect_cell_tf(cell, cls, 4, na = pos, names = nms, info = info)
-          expect_true(
+          # raw input warns, tf input with NA functions doesn't (D2; was:
+          # tfd(<tf>) warned, too)
+          expect_identical(
             "tf_na_entries_created" %in% cell_warning_classes(cell),
+            !type %in% c("tfd_reg", "tfd_irreg"),
             info = info
           )
           expect_equal(
@@ -354,8 +357,10 @@ test_that("input consisting only of NA functions", {
     cls <- if (type == "tfd_irreg") "tfd_irreg" else "tfd_reg"
     nms <- if (type == "data.frame") c("1", "2")
     expect_cell_tf(cell, cls, 2, na = 1:2, names = nms, info = info)
-    expect_true(
+    # (D2: not for tf input; was: also for tf input)
+    expect_identical(
       "tf_na_entries_created" %in% cell_warning_classes(cell),
+      !type %in% c("tfd_reg", "tfd_irreg"),
       info = info
     )
   }
@@ -1185,14 +1190,9 @@ test_that("summaries and arithmetic of tfb with NA functions", {
     expect_cell_tf(cell, family, 4, na = 2, names = names(xb), info = family)
     # summaries re-fit a tfb() on the summarized evaluations:
     cell <- run_cell(mean(xb))
-    if (family == "tfb_spline") {
-      # D4: an NA function (was: error, #321)
-      expect_cell_tf(cell, "tfb_spline", 1, na = 1, info = family)
-    } else {
-      # (the summary of a tfb_fpc is re-fit as an unpenalized spline with
-      # k = number of grid points, so no basis can be set up, see below)
-      expect_cell_error(cell, "no spline basis can be set up", info = family)
-    }
+    # D4: an NA function, also for tfb_fpc, whose summaries are re-fit as
+    # unpenalized splines (was: errors, #321)
+    expect_cell_tf(cell, "tfb_spline", 1, na = 1, info = family)
     cell <- run_cell(mean(xb, na.rm = TRUE))
     if (family == "tfb_spline") {
       expect_cell_tf(cell, "tfb_spline", 1, info = family)

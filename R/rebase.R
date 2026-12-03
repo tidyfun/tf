@@ -157,9 +157,21 @@ tf_rebase.tfd.tfb_fpc <- function(
   ...
 ) {
   assert_same_domains(object, basis_from)
-  # NA functions stay NA functions, at their positions (#321)
+  assert_arg(arg, object)
+  # NA functions stay NA functions, at their positions (#321); so do
+  # functions without values on `arg`
   na_entries <- is.na(object)
   names_out <- names(object)
+  per_function <- is.list(arg) && length(arg) > 1
+  if (!all(na_entries)) {
+    kept <- which(!na_entries)
+    arg_kept <- if (per_function) arg[kept] else arg
+    object_on_arg <- tf_interpolate(object[kept], arg = arg_kept)
+    new_na <- is.na(object_on_arg)
+    na_entries[kept[new_na]] <- TRUE
+    object_on_arg <- object_on_arg[!new_na]
+    if (per_function) arg_kept <- arg_kept[!new_na]
+  }
   if (all(na_entries)) {
     return(restore_na_entries(
       basis_from[0],
@@ -168,12 +180,11 @@ tf_rebase.tfd.tfb_fpc <- function(
       ref_tfb = basis_from
     ))
   }
-  data <- tf_interpolate(object[!na_entries], arg = arg) |> tf_2_df()
   fit <- new_tfb_fpc(
-    data = data,
+    data = tf_2_df(object_on_arg),
     basis_from = basis_from,
     domain = tf_domain(basis_from),
-    arg = arg,
+    arg = arg_kept,
     ...
   )
   restore_na_entries(fit, na_entries, names_out)

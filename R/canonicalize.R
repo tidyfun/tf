@@ -27,7 +27,14 @@
 
 # Shape adapters ---------------------------------------------------------------
 
-canon_split_matrix <- function(data, arg = NULL) {
+canon_split_matrix <- function(data, arg = NULL, call = caller_env()) {
+  # numeric values, or logical NA (all-NA input)
+  if (!is.numeric(data) && !(is.logical(data) && allMissing(data))) {
+    cli::cli_abort(
+      "{.arg data} must be a numeric matrix.",
+      call = call
+    )
+  }
   arg <- find_arg(data, arg) # list(grid): numeric, no NA, one per column
   # split() recycles the row index over the columns: one vector per row
   datalist <- split(data, factor(seq_len(nrow(data))))
@@ -58,7 +65,7 @@ canon_split_df <- function(data, id = 1, arg = 2, value = 3) {
   values[is.na(args)] <- NA
   # all-NA columns may be logical:
   if (is.logical(args)) args <- as.numeric(args)
-  values <- as.numeric(values)
+  if (is.logical(values)) values <- as.numeric(values)
   # raw ids are seen here first (before conversion to labels): they become
   # names, so they must be distinct as labels (#322)
   assert_unambiguous_ids(ids, call = rlang::caller_env())
@@ -106,7 +113,13 @@ canon_split_list <- function(data, arg = NULL) {
         cli::cli_warn("No {.arg arg} values supplied, using index positions.")
       }
     }
-    return(list(arg = arg, data = data))
+    # one grid per function: duplicated `arg` values only matter where they
+    # are observed, as for long data
+    arg <- ensure_list(arg)
+    if (length(arg) == 1) {
+      arg <- rep(arg, length(data))
+    }
+    return(list(arg = arg, data = data, shared = FALSE))
   }
   # matrices of functions (rows) on a common grid `arg`: stack their rows, as
   # rbind() does (their row names are the names, not the list names)
@@ -145,7 +158,7 @@ canon_split_list <- function(data, arg = NULL) {
   }
   values[na_values] <- list(NULL)
   names(values) <- names(data)
-  list(arg = arg, data = values)
+  list(arg = arg, data = values, shared = FALSE)
 }
 
 # evaluations of a tf on `arg` (default: its own grid(s)), for the tfb
@@ -291,7 +304,10 @@ tf_canonicalize <- function(
     unlist(arg_list, use.names = FALSE)
   }
   supplied_args <- supplied_args[is.finite(supplied_args)]
-  if (shared && !all(all_missing) && anyDuplicated(supplied_args)) {
+  # a shared grid (matrix input) must not have duplicates, observed or not
+  # (D1); for per-function grids only observed (id, arg) pairs count, see
+  # check_canon_duplicates()
+  if (shared && anyDuplicated(supplied_args)) {
     dups <- unique(supplied_args[duplicated(supplied_args)])
     cli::cli_abort(
       c(
@@ -338,7 +354,8 @@ tf_canonicalize <- function(
       a <- a[observed]
       x <- x[observed]
     }
-    list(arg = a, value = as.numeric(x))
+    # (keep integer storage; logical only for all-NA input)
+    list(arg = a, value = if (is.logical(x)) as.numeric(x) else x)
   })
   names(entries) <- NULL
   canon$entries <- entries
@@ -473,4 +490,14 @@ abort_no_observed <- function(cls, call = caller_env()) {
     class = "tf_error_no_observed_values",
     call = call
   )
+}
+
+# Re-gridding for internal callers that rely on the domain of the result being
+# the range of the new `arg` (the behaviour of `tfd(x, arg = arg)` before #319,
+# which now keeps the domain of `x`, D6).
+tfd_on_arg <- function(x, arg, ...) {
+  grid <- unlist(arg, use.names = FALSE)
+  grid <- grid[is.finite(grid)]
+  domain <- if (length(grid) && diff(range(grid)) > 0) range(grid)
+  tfd(x, arg = arg, domain = domain, ...)
 }

@@ -46,7 +46,9 @@ new_tfb_spline <- function(
 
   n_evaluations <- table(data$id)
   arg_list <- split(data$arg, data$id)
-  regular <- all(duplicated(arg_list)[-1])
+  # (replicated args are fit like irregular data: the regular path expects one
+  # value per unique arg)
+  regular <- all(duplicated(arg_list)[-1]) && !anyDuplicated(arg_list[[1]])
 
   if (is.null(spec_override)) {
     s_args <- dots[names(dots) %in% formalArgs(s)]
@@ -157,7 +159,7 @@ new_tfb_spline <- function(
       data = data_frame0(arg = arg_u$x)
     )
   }
-  if (isTRUE(min(fit$pve, na.rm = TRUE) < 0.5)) {
+  if (isTRUE(any(fit$pve < 0.5, na.rm = TRUE))) {
     cli::cli_warn(c(
       x = "Smooth fit captures less than half of input data variability for {sum(fit$pve < .5, na.rm = TRUE)} entries.",
       i = "Consider increasing basis dimension {.arg k} (or decreasing penalization ({.arg sp}))."
@@ -522,7 +524,7 @@ tfb_spline.tfd <- function(
     global = global,
     verbose = verbose,
     ...,
-    na_warn = FALSE
+    na_known = is.na(data)
   )
 }
 
@@ -558,7 +560,7 @@ tfb_spline.tfb <- function(
       penalized = penalized,
       s_args,
       verbose = verbose,
-      na_warn = FALSE
+      list(na_known = unname(is.na(data)))
     )
   )
 }
@@ -607,16 +609,14 @@ tfb_spline.default <- function(
 
 # fit a tfb_spline to the observed functions of a canonical object (see
 # R/canonicalize.R) and put NA functions back in place; empty input gives a
-# length-0 prototype. `na_warn`: warn about NA functions created from raw
-# data (not for tf input, where they exist already).
-tfb_spline_from_canon <- function(canon, domain = NULL, ..., na_warn = TRUE) {
+# length-0 prototype. Warns about NA functions created from the input, not
+# about those that were NA functions of `tf` input already (`na_known`, D2).
+tfb_spline_from_canon <- function(canon, domain = NULL, ..., na_known = NULL) {
   if (!length(canon$entries)) {
     return(new_tfb_spline(numeric(0)))
   }
   is_na <- canon_is_na(canon)
-  if (any(is_na) && na_warn) {
-    warn_na_entries_created(which(is_na))
-  }
+  warn_new_na_entries(is_na, na_known)
   if (all(is_na)) {
     return(tfb_spline_all_na(canon, domain = domain, ...))
   }
@@ -642,10 +642,12 @@ tfb_spline_all_na <- function(canon, domain = NULL, ...) {
         new_tfb_spline,
         c(
           list(
+            # (each grid point twice, so that unpenalized fits are not
+            # underdetermined: only the basis is used)
             data_frame0(
-              id = factor(rep("1", length(grid))),
-              arg = grid,
-              value = rep(0, length(grid))
+              id = factor(rep("1", 2 * length(grid))),
+              arg = rep(grid, each = 2),
+              value = rep(0, 2 * length(grid))
             ),
             domain = domain
           ),
