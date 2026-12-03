@@ -25,9 +25,10 @@
   prototypes such as `tfb()` and vectors of only `NA` entries without a basis
   (e.g. `rep(tfb(), length.out = 2)`) can now be evaluated on any valid
   explicit `arg` grid (#322).
-* `tf_evaluate()` on `tfb_fpc` no longer returns evaluation vectors named by
-  the grid values (for per-curve grids and for a single curve on a shared
-  grid) (#322).
+* `tf_evaluate()` on `tfb` no longer returns evaluation vectors named by the
+  grid values; this happened for `tfb_fpc` and for spline bases whose basis
+  matrix has row names (e.g. `bs = "re"`), for per-curve grids and for a
+  single curve on a shared grid (#322).
 * `tfd()`, `tfd_mv()`, `tfb_spline()`, `tfb_fpc()` and `fpc_wsvd()` data frame
   methods now abort informatively for distinct ids that collapse to the same
   character label (e.g. numeric `1` and `1 + 1e-15`), instead of failing with

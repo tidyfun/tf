@@ -145,7 +145,8 @@ tf_evaluate.tfb <- function(object, arg, ...) {
   family <- attr(object, "family")
   # (prototypes have no usable family; inverse links are applied to NA
   # evaluations as well, but some (e.g. logit's C code) reject empty input)
-  if (!is_tfb_fpc(object) && is.list(family) && is.function(family$linkinv)) {
+  has_family <- is.list(family) || is.environment(family)
+  if (!is_tfb_fpc(object) && has_family && is.function(family$linkinv)) {
     ret <- map(ret, \(e) if (length(e)) family$linkinv(e) else e)
   }
   setNames(ret, names(object))

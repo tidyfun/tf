@@ -423,6 +423,8 @@ test_that("depth-based min / max / range are unchanged by #322", {
   res <- max(x, depth = "MHI", .ptype = y)
   expect_length(res, 1)
   expect_equal(tf_evaluations(res), list(c(0, 0, 6, 0, 0, 0)))
+  expect_s3_class(max(x, depth = "MHI"), "tfd_reg")
+  expect_s3_class(max(x, depth = "MHI", .ptype = as.tfd_irreg(x)), "tfd_irreg")
 })
 
 test_that("pointwise summaries don't evaluate language operands (#322)", {

@@ -311,3 +311,30 @@ test_that("all-NA fitted tfb: link applied, arg still checked (#322)", {
   expect_error(tf_evaluate(b2, 2))
   expect_error(tf_evaluate(b_na, -1))
 })
+
+test_that("tf_evaluate.tfb applies inverse links of non-list families (#322)", {
+  # environment-backed family objects are accepted by tfb_spline()
+  fam <- list2env(gaussian())
+  fam$linkinv <- function(eta) eta + 10
+  b <- tfb_spline(
+    tfd(1:6),
+    k = 4,
+    penalized = FALSE,
+    verbose = FALSE,
+    family = fam
+  )
+  expect_equal(tf_evaluate(b, 3)[[1]], 13)
+  expect_equal(tf_evaluate(b, 3)[[1]], tf_evaluations(b)[[1]][3])
+  # names of the basis matrix rows do not leak into evaluations
+  b_re <- tfb_spline(
+    tfd(rbind(1:6, (1:6)^2)),
+    k = 4,
+    bs = "re",
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  ev <- tf_evaluate(b_re, list(2:3, 3:4))
+  expect_null(names(ev[[1]]))
+  expect_null(names(tf_evaluate(b_re[1], 2:3)[[1]]))
+  expect_equal(ev[[1]], tf_evaluations(b_re)[[1]][2:3], ignore_attr = TRUE)
+})
