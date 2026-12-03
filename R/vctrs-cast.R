@@ -9,11 +9,10 @@ same_args <- function(x, to) {
   }
   min_resolution <- c(get_resolution(arg_x), get_resolution(arg_to)) |> min()
   if (!is.finite(min_resolution)) {
-    # grids with < 2 points have no resolution: compare them up to floating
-    # point error, an infinite tolerance would match any single-point grids
-    min_resolution <- 100 *
-      .Machine$double.eps *
-      max(1, abs(c(arg_x, arg_to)))
+    # grids with < 2 points have no resolution to define a tolerance: they
+    # must match exactly (any tolerance scaled to |arg| would merge distinct
+    # single-point grids far from 0)
+    return(all(as.numeric(arg_x) == as.numeric(arg_to)))
   }
   # absolute differences: the resolution is on the scale of `arg` (a relative
   # tolerance would match different grids far from 0)

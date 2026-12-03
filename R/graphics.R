@@ -20,6 +20,11 @@ prep_plotting_arg <- function(f, n_grid) {
   }
   resolution <- get_resolution(arg)
   arg <- unlist(arg, use.names = FALSE)
+  if (!is.finite(resolution)) {
+    # < 2 args: no resolution to round to
+    grid <- seq(tf_domain(f)[1], tf_domain(f)[2], length.out = n_grid)
+    return(sort(union(grid, arg)))
+  }
   seq(tf_domain(f)[1], tf_domain(f)[2], length.out = n_grid) |>
     round_resolution(resolution) |>
     setdiff(round_resolution(arg, resolution)) |>
@@ -81,11 +86,31 @@ plot.tf <- function(
   type <- match.arg(type)
   assert_logical(points)
   assert_number(n_grid, na.ok = TRUE)
-  if (length(x) && all(is.na(x)) && is.null(list(...)$ylim)) {
-    cli::cli_abort(c(
-      "Nothing to plot: all functions in {.arg x} are {.code NA}.",
-      i = "Supply {.arg ylim} to draw an empty plot."
-    ))
+  if (length(x) && all(is.na(x))) {
+    # nothing to draw: an empty panel if its limits are known
+    dots <- list(...)
+    xlim <- dots$xlim %||% tf_domain(x)
+    if (type == "lasagna" || is.null(dots$ylim) || anyNA(xlim)) {
+      cli::cli_abort(c(
+        "Nothing to plot: all functions in {.arg x} are {.code NA}.",
+        i = paste(
+          "For an empty panel, use {.code type = \"spaghetti\"} and supply",
+          "{.arg ylim} (and {.arg xlim} if the domain is unknown)."
+        )
+      ))
+    }
+    args <- modifyList(
+      list(
+        x = NA,
+        type = "n",
+        xlim = xlim,
+        xlab = "",
+        ylab = deparse1(substitute(x))
+      ),
+      dots
+    )
+    do.call(graphics::plot.default, args)
+    return(invisible(x))
   }
   arg <- if (missing(y)) plotting_grid(x, n_grid) else y
   m <- if (is_tfd(x)) {

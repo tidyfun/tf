@@ -80,19 +80,20 @@ new_tfd <- function(
   truly_empty <- vec_size(datalist) == 0 ||
     (!any(map_lgl(datalist, is.null)) && all(lengths(datalist) == 0L))
   if (truly_empty) {
-    if (!length(arg)) {
-      arg <- list(numeric())
+    # the supplied grid, normalized as for non-empty input: sorted, unique,
+    # finite and inside the domain (also for empty (arg, value)-pairs, which
+    # supply one grid each)
+    grid <- unlist(arg, use.names = FALSE) %||% numeric()
+    grid <- sort(unique(grid[is.finite(grid)]))
+    domain <- domain %||% arg_domain(grid)
+    if (!anyNA(domain)) {
+      grid <- grid[grid >= domain[1] & grid <= domain[2]]
     }
-    if (regular && length(ensure_list(arg)) != 1) {
-      # e.g. empty (arg, value)-pairs: the regular prototype has one grid
-      arg <- list(sort(unique(unlist(arg, use.names = FALSE))))
-    }
-    domain <- domain %||% arg_domain(arg)
     subclass <- if (regular) "tfd_reg" else "tfd_irreg"
     datalist <- list()
     ret <- new_vctr(
       datalist,
-      arg = arg,
+      arg = if (regular) list(grid) else numeric(0),
       domain = domain,
       evaluator = evaluator_f,
       evaluator_name = evaluator,
@@ -521,7 +522,13 @@ tfd.list <- function(
   # NA functions: NULL or all-NA (possibly logical, e.g. c(NA, NA)) vectors
   na_entries <- map_lgl(
     data,
-    \(x) is.null(x) || (is.atomic(x) && !is.array(x) && allMissing(x))
+    \(x) {
+      is.null(x) ||
+        ((is.numeric(x) || is.logical(x)) &&
+          !is.array(x) &&
+          length(x) > 0 &&
+          allMissing(x))
+    }
   )
   vectors <- na_entries | map_lgl(data, \(x) is.numeric(x) && !is.array(x))
   if (all(vectors)) {
@@ -536,8 +543,10 @@ tfd.list <- function(
           i = "Supply {.arg arg} as a list of grids."
         ))
       }
-      cli::cli_warn("No {.arg arg} values supplied, using index positions.")
-      arg <- list(seq_len(max(lens, 1L)))
+      arg <- list(seq_len(lens))
+      if (lens > 0) {
+        cli::cli_warn("No {.arg arg} values supplied, using index positions.")
+      }
     }
   } else {
     two_col <- map_lgl(data[!na_entries], \(x) {
@@ -556,7 +565,10 @@ tfd.list <- function(
     # column) are NA functions:
     na_values <- map_lgl(
       values,
-      \(x) is.null(x) || (length(x) && allMissing(x))
+      \(x) {
+        is.null(x) ||
+          ((is.numeric(x) || is.logical(x)) && length(x) && allMissing(x))
+      }
     )
     if (
       !all(map_lgl(arg, is.numeric)) ||
@@ -605,9 +617,12 @@ tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
     as_name(evaluator_name)
   }
   re_eval <- !is.null(arg)
-  if (!is.null(domain)) {
+  sentinel <- is.numeric(domain) && length(domain) == 2 && all(is.na(domain))
+  if (!is.null(domain) && !sentinel) {
+    # (the unknown-domain sentinel is checked in new_tfd(): only valid for
+    # input without observed values)
     assert_domain(domain)
-  } else if (!re_eval && !anyNA(tf_domain(data))) {
+  } else if (is.null(domain) && !re_eval && !anyNA(tf_domain(data))) {
     # keep the domain of the input; with new `arg`, new_tfd() infers it from
     # them; an unknown domain (vectors of NA functions) is inferred, too
     domain <- tf_domain(data)

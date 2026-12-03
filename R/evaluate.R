@@ -67,7 +67,9 @@ evaluate_tfd_once <- function(
   evaluations,
   evaluator
 ) {
-  if (isTRUE(all.equal(new_arg, arg))) {
+  # shortcut only for identical grids: a relative tolerance would treat
+  # distinct args far from 0 (e.g. 1e15 and 1e15 + 1) as equal
+  if (length(new_arg) == length(arg) && isTRUE(all(new_arg == arg))) {
     return(evaluations)
   }
   seen <- match(new_arg, arg)

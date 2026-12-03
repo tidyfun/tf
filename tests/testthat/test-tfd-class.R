@@ -703,10 +703,14 @@ test_that("NA handling: regressions from review of #314", {
 })
 
 test_that("NA handling: regressions from 2nd review of #314", {
-  # single-point grids far from 0 are compared on the scale of arg
-  a <- tfd(c(2, NA), arg = 1e9 + 0:1)
-  b <- tfd(c(NA, 3), arg = 1e9 + 0:1)
-  expect_equal(attr(as.matrix(c(a, b)), "arg"), 1e9 + 0:1)
+  # distinct single-point grids are never merged, also far from 0
+  for (offset in c(1e9, 1e15)) {
+    a <- tfd(c(2, NA), arg = offset + 0:1)
+    b <- tfd(c(NA, 3), arg = offset + 0:1)
+    expect_equal(attr(as.matrix(c(a, b)), "arg"), offset + 0:1)
+  }
+  # ... while identical ones are
+  expect_s3_class(c(a, a), "tfd_reg")
   # explicit unknown domain is invalid for observed data, fine for NA input
   expect_error(tfd(1:3, domain = c(NA_real_, NA_real_)), "domain")
   expect_no_error(validate_tf(
@@ -738,8 +742,13 @@ test_that("NA handling: regressions from 2nd review of #314", {
   pdf(NULL)
   on.exit(dev.off())
   expect_no_error(plot(na3, ylim = 0:1))
-  expect_no_error(plot(suppressWarnings(tfd(NA_real_)), ylim = 0:1))
+  # unknown domain: needs xlim, too
+  na1 <- suppressWarnings(tfd(NA_real_))
+  expect_error(plot(na1, ylim = 0:1), "xlim")
+  expect_no_error(plot(na1, ylim = 0:1, xlim = 0:1))
+  expect_no_error(plot(as.tfd_irreg(na3), ylim = 0:1))
   expect_error(plot(na3), "ylim")
+  expect_error(plot(na3, type = "lasagna", ylim = 0:1), "spaghetti")
 })
 
 test_that("long-format round trips keep NA functions in place (#314)", {
@@ -757,6 +766,15 @@ test_that("long-format round trips keep NA functions in place (#314)", {
   d <- tf_2_df(irreg, arg = c(1, 2.5))
   expect_identical(nrow(d), 6L)
   expect_true(all(is.na(d$value[d$id == "z"])))
+  # no placeholder rows for observed functions on an empty grid
+  expect_identical(nrow(tf_2_df(tfd(1:3), arg = numeric())), 0L)
+  d <- tf_2_df(
+    irreg[c("a", "z")],
+    arg = list(numeric(), numeric()),
+    na_rows = TRUE
+  )
+  expect_identical(nrow(d), 1L)
+  expect_identical(as.character(d$id), "z")
 
   # ids whose rows all have NA arg (or value) become NA functions, in order
   f <- suppressWarnings(tfd(data.frame(
@@ -776,4 +794,77 @@ test_that("long-format round trips keep NA functions in place (#314)", {
     tfd(data.frame(id = c(1, 1, NA), arg = c(0, 1, 0), value = 1:3)),
     1
   )
+})
+
+test_that("internal consumers of unnested data ignore NA functions (#317)", {
+  set.seed(2)
+  g <- tf_jiggle(tf_sparsify(tf_rgp(4), dropout = .3))
+  g[2] <- NA
+  set.seed(3)
+  bs <- tfb(tf_rgp(3), verbose = FALSE)
+  expect_no_error(suppressWarnings(tf_rebase(g, bs)))
+  set.seed(4)
+  fp <- tfb_fpc(tf_rgp(6))
+  expect_no_error(suppressWarnings(tf_rebase(g, fp)))
+  set.seed(5)
+  h <- tf_jiggle(tf_sparsify(tf_rgp(4), dropout = .3))
+  h[2] <- NA
+  expect_no_warning(gh <- tf_combine(g, h))
+  # placeholder rows only in user-facing unnested data frames
+  expect_true(anyNA(as.data.frame(g, unnest = TRUE)$arg))
+  expect_false(anyNA(tf_2_df(g)$arg))
+  mv <- suppressWarnings(tfd_mv(list(x = g, y = g)))
+  expect_identical(
+    nrow(as.data.frame(mv, unnest = TRUE)),
+    nrow(as.data.frame(mv, unnest = TRUE, grids = "component"))
+  )
+})
+
+test_that("multi-point grids far from 0 are compared on the scale of arg", {
+  a <- tfd(1:3, arg = 1e9 + c(0, 1, 2))
+  b <- tfd(4:6, arg = 1e9 + c(0, 1, 3))
+  expect_warning(ab <- c(a, b), "incompatible")
+  expect_s3_class(ab, "tfd_irreg")
+  expect_equal(tf_arg(ab)[[2]], 1e9 + c(0, 1, 3))
+  expect_s3_class(c(a, a), "tfd_reg")
+})
+
+test_that("NA handling: fixes from council review of #317", {
+  # tfd.tf() leaves the unknown-domain sentinel to new_tfd()
+  na1 <- suppressWarnings(tfd(NA_real_))
+  expect_no_error(validate_tf(
+    suppressWarnings(tfd(na1, domain = c(NA_real_, NA_real_)))
+  ))
+  expect_error(tfd(tfd(1:3), domain = c(NA_real_, NA_real_)), "domain")
+
+  # only numeric/logical NA vectors are NA functions
+  expect_error(tfd(list(NA_character_)))
+  expect_error(
+    tfd(list(data.frame(arg = 0:1, v = NA_character_))),
+    "numeric"
+  )
+  expect_no_warning(e <- tfd(list(numeric(0), numeric(0))))
+  expect_length(e, 0)
+  expect_no_error(validate_tf(e))
+
+  # empty input with a supplied grid gives valid prototypes
+  for (e in list(
+    suppressWarnings(tfd(NULL, arg = 2:4)),
+    tfd(matrix(numeric(), 0, 3), arg = c(2, 1, 1)),
+    tfd(matrix(numeric(), 0, 2), arg = 0:1, domain = 2:3),
+    tfd(tfd(), arg = c(0, 1, Inf))
+  )) {
+    expect_length(e, 0)
+    expect_no_error(validate_tf(e))
+  }
+  expect_equal(tf_arg(suppressWarnings(tfd(NULL, arg = 2:4))), 2:4)
+
+  # evaluation at a single arg far from 0 is not snapped to another arg
+  grid <- 1e15 + 0:1
+  x <- suppressWarnings(tfd(c(7, NA), arg = grid))
+  expect_true(is.na(tf_evaluate(x, arg = grid[2])[[1]]))
+  expect_equal(tf_evaluate(x, arg = grid[1])[[1]], 7)
+
+  # single-point grids get a plotting grid over the whole domain
+  expect_length(prep_plotting_arg(tfd(c(2, NA), arg = 0:1), 50), 50)
 })

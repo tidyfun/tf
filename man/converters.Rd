@@ -41,7 +41,8 @@ one-column \code{data.frame} with a \code{tf}-column containing \code{x}. if \co
 one function evaluation at the original \code{arg}-values. \code{NA} functions
 get \code{NA} values on the common grid of regular data, or a single row with
 \code{arg} and \code{value} \code{NA} for irregular data, so that \code{\link[=tfd]{tfd()}} turns them
-back into \code{NA} functions.
+back into \code{NA} functions. The data frame does not store \code{domain} and
+\code{evaluator}: supply them to \code{\link[=tfd]{tfd()}} to reconstruct \code{x} exactly.
 
 \strong{for \code{as.matrix.tf}:} a matrix with one row per function and one
 column per \code{arg}.

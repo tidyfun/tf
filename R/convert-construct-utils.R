@@ -2,7 +2,12 @@
 
 # replaces functionality of tf_unnest.tf
 # turn a tf object into a data.frame evaluated on arg with cols id-arg-value
-tf_2_df <- function(tf, arg, interpolate = TRUE, ...) {
+# `na_rows`: give NA functions without evaluation points a placeholder row
+# (arg = NA, value = NA), so that tfd.data.frame() can restore them. Only for
+# data frames handed to users (as.data.frame(unnest = TRUE)); internal
+# consumers (tfb constructors, tf_rebase, tf_combine, ...) expect observed
+# rows only.
+tf_2_df <- function(tf, arg, interpolate = TRUE, na_rows = FALSE, ...) {
   assert_tf(tf)
   # tf_2_df is the univariate (id, arg, value) builder. For a tf_mv, hand off
   # to the multivariate-aware as.data.frame.tf_mv() instead of running the
@@ -30,15 +35,17 @@ tf_2_df <- function(tf, arg, interpolate = TRUE, ...) {
   assert_arg(arg, tf)
 
   evals <- tf[, arg, matrix = FALSE, interpolate = interpolate]
-  # NA functions without any arg to evaluate on (e.g. in irregular data) get
-  # one placeholder row (arg = NA, value = NA), so they are not lost and
-  # tfd.data.frame() turns them back into NA functions
-  empty <- map_int(evals, nrow) == 0
-  evals[empty] <- list(data.frame(arg = NA_real_, value = NA_real_))
+  if (na_rows) {
+    # NA functions without any arg to evaluate on (e.g. in irregular data)
+    # (observed functions evaluated on an empty `arg` get no rows):
+    empty <- map_int(evals, nrow) == 0 & is.na(tf)
+    evals[empty] <- list(data.frame(arg = NA_real_, value = NA_real_))
+  }
   tmp <- do.call(rbind, args = evals)
   ids <- unique_id(names(tf)) %||% seq_along(tf)
+  id <- rep(ids, times = map_int(evals, nrow))
   # factor id avoids reordering of rows in tfb_fpc constructor and elsewhere..
-  tmp$id <- factor(rep(ids, times = map_int(evals, nrow)), levels = unique(ids))
+  tmp$id <- factor(id, levels = unique(id))
   tmp[, c("id", "arg", "value")]
 }
 

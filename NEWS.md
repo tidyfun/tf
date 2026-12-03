@@ -7,14 +7,24 @@
 
 ## Changed behaviour
 
-* `tfd()` decides whether data are regular in the same way for all input
-  formats: the result is a `tfd_reg` whenever all non-`NA` functions are
-  observed on the same grid. Matrices and vectors whose missing values all sit
-  at the same `arg`s therefore now give a `tfd_reg` on the reduced grid instead
-  of a `tfd_irreg` (#314). Their domain is unchanged, so e.g.
+* `tfd()` decides whether raw data are regular in the same way for data
+  frames, matrices, vectors and lists: the result is a `tfd_reg` whenever all
+  non-`NA` functions are observed on the same grid (`tfd.tf()` with a list of
+  per-function `arg`s still gives a `tfd_irreg`). Matrices and vectors whose
+  missing values all sit at the same `arg`s therefore now give a `tfd_reg` on
+  the reduced grid instead of a `tfd_irreg` (#314). Their domain is unchanged, so e.g.
   `tf_integrate(tfd(c(NA, 1, 1)))` is now `NA` (the function is unobserved on
   part of its domain) instead of the integral over each function's own
   observed range.
+* Round trips through long data frames keep `NA` functions in place (#314):
+  * `as.data.frame(<tfd_irreg>, unnest = TRUE)` gives `NA` functions one row
+    with `arg` and `value` `NA` (previously: no rows). Code computing e.g.
+    `range(d$arg)` on such data needs `na.rm = TRUE`.
+  * `tfd.data.frame()` keeps ids whose rows all have missing `value`s or
+    `arg`s as `NA` functions instead of dropping them; only rows with a
+    missing `id` are dropped. Values at missing `arg`s are treated as missing.
+  * The long format does not store `domain` or `evaluator`: pass them to
+    `tfd()` to reconstruct the original object exactly.
 
 ## Bug fixes
 
@@ -35,12 +45,13 @@
     `NA`s and no `arg` (e.g. `list(c(1, NA, 3), c(4, NA, 6))` was stored on
     `arg = 1:2`), and accepts `NA` entries and (`arg`, `value`) pairs without
     observed values next to 2-column entries.
-  * the default domain is the range of all supplied `arg`s, including those of
+  * the default domain is the range of all supplied finite `arg`s, including those of
     missing values and `NA` functions; only observed `arg`s must lie inside an
     explicit `domain`.
   * all-`NA` input (incl. `tfd(NA)`) gives valid vectors of `NA` functions on
     the supplied grid, and `tfd()` on such vectors works. Data frames without
-    any usable `id` give the length-0 prototype. Non-numeric `arg`s
+    any usable `id` and empty input give valid length-0 prototypes, also with
+    a supplied `arg`. Non-numeric `arg`s
     and invalid explicit domains (also in `tfd.tf()`, which used to replace
     them by their range) now error in the constructor.
   * `tfd.tf()` and `is.na()` handle objects from earlier versions that store
@@ -49,16 +60,20 @@
   * `NA` rows that duplicate an observed `(id, arg)` in `tfd.data.frame()`
     are dropped, as for irregular data, instead of being reported as
     duplicates.
-* Round trips through long data frames keep `NA` functions (#314):
-  `as.data.frame(<tfd_irreg>, unnest = TRUE)` gives them a single row with
-  `arg` and `value` `NA`, and `tfd.data.frame()` keeps ids whose rows all have
-  missing `value`s or `arg`s as `NA` functions instead of dropping them.
-  Only rows with a missing `id` are dropped.
-* `c()`/`vec_c()` of `tfd_reg`s with different single-point grids (e.g. after
-  dropping missing values) no longer puts all values on the first grid.
+* `c()`/`vec_c()` of `tfd_reg`s no longer treats clearly different grids as
+  equal, which put values at the wrong `arg`: single-point grids (e.g. after
+  dropping missing values) must match exactly, and multi-point grids are
+  compared by absolute differences (at most a tenth of their spacing) instead
+  of relative ones, so grids far from 0 (e.g. `1e9 + c(0, 1, 2)` and
+  `1e9 + c(0, 1, 3)`) are no longer merged.
+* `tf_evaluate()` on `tfd` returns stored values unchanged only if the
+  requested `arg`s are identical to the stored ones; previously a relative
+  tolerance returned values from other `arg`s far from 0 (e.g. `1e15 + 1`
+  instead of `1e15`).
 * `as.data.frame(<length-0 tf>, unnest = TRUE)` returns a 0-row data frame
-  instead of erroring; `plot()` of only `NA` functions errors informatively
-  (or draws an empty panel if `ylim` is given).
+  instead of erroring. `plot()` of only `NA` functions errors informatively,
+  or draws an empty panel if `ylim` (and, for an unknown domain, `xlim`) is
+  given; plots of single-point functions use a grid over the whole domain.
 * `tfd(list())` returns the length-0 prototype instead of erroring with
   "subscript out of bounds" (#296).
 * `tf_evaluate()` on `tfb` objects (and hence `f[i, j]`) no longer errors when
