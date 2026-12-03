@@ -193,8 +193,6 @@ test_that("tf_integrate on a zero-component tf_mv returns an empty result", {
 # need a second argument or otherwise resist a generic walker call.
 mv_probe_calls <- function(fm) {
   list(
-    tf_crosscov = function() tf_crosscov(fm, fm),
-    tf_crosscor = function() tf_crosscor(fm, fm),
     tf_invert = function() tf_invert(fm),
     # sort/rank/xtfrm are *permanently* undefined (no total order on R^d):
     # they keep the classed condition so base sort()/order()/rank() fail fast.

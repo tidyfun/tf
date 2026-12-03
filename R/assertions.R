@@ -27,12 +27,16 @@ assert_domain_x_in_to <- function(x, to) {
   )
 }
 
+# domains are compatible if they are numerically equal (integer and double
+# endpoints alike) or at least one of them is still unknown
+same_domains <- function(x, y) {
+  unknown_domain(x) ||
+    unknown_domain(y) ||
+    all(tf_domain(x) == tf_domain(y))
+}
+
 assert_same_domains <- function(x, to) {
-  if (
-    unknown_domain(x) ||
-      unknown_domain(to) ||
-      all(tf_domain(x) == tf_domain(to))
-  ) {
+  if (same_domains(x, to)) {
     return(TRUE)
   }
   stop_incompatible_cast(

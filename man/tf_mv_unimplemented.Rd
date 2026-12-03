@@ -26,8 +26,6 @@ first, as in \code{max(f, 0)}: a call like \code{max(0, f)} bypasses the \code{t
 method and errors (\code{range(0, f)} returns a meaningless \code{c(0, 0)}).
 
 Real component-wise semantics (joint vs. per-component, norm-based, ...) are
-being designed verb-by-verb in \url{https://github.com/tidyfun/tf/issues/255};
-\code{tf_crosscov()} / \code{tf_crosscor()} remain blocked pending their joint design
-(\url{https://github.com/tidyfun/tf/issues/274}).
+being designed verb-by-verb in \url{https://github.com/tidyfun/tf/issues/255}.
 }
 \keyword{internal}

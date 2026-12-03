@@ -18,6 +18,8 @@
 \alias{tf_fsd.tf_mv}
 \alias{tf_crosscov}
 \alias{tf_crosscor}
+\alias{tf_crosscov.tf_mv}
+\alias{tf_crosscor.tf_mv}
 \title{Summarize each \code{tf} in a vector (function-wise)}
 \usage{
 tf_fwise(x, .f, arg = tf_arg(x), ...)
@@ -51,6 +53,10 @@ tf_fsd(x, arg = tf_arg(x))
 tf_crosscov(x, y, arg = tf_arg(x))
 
 tf_crosscor(x, y, arg = tf_arg(x))
+
+\method{tf_crosscov}{tf_mv}(x, y = x, arg = tf_arg(x))
+
+\method{tf_crosscor}{tf_mv}(x, y = x, arg = tf_arg(x))
 }
 \arguments{
 \item{x}{a \code{tf} object.}
@@ -58,7 +64,14 @@ tf_crosscor(x, y, arg = tf_arg(x))
 \item{.f}{a function or formula that is applied to each entry of \code{x}, see
 \code{\link[purrr:as_mapper]{purrr::as_mapper()}} and details.}
 
-\item{arg}{defaults to standard argument values of \code{x}.}
+\item{arg}{defaults to standard argument values of \code{x}: a numeric vector
+used for all functions, or a list with one vector per function of \code{x}.
+For vector-valued \code{x} (\code{tf_mv}), by default each component uses its own
+argument values; a list named by the component names of \code{x} gives
+separate \code{arg} for each component. A list whose names are the component
+names is always read as per-component, so use an unnamed list for
+per-function \code{arg}s if the names of the functions are the component
+names.}
 
 \item{...}{additional arguments for \code{\link[purrr:as_mapper]{purrr::as_mapper()}}.}
 
@@ -68,11 +81,15 @@ tf_crosscor(x, y, arg = tf_arg(x))
 \item{finite}{logical, indicating if all non-finite elements should
     be omitted.}
 
-\item{y}{a \code{tf} object.}
+\item{y}{a \code{tf} object. Defaults to \code{x} for vector-valued \code{x} (\code{tf_mv}).}
 }
 \value{
 a list (or vector) of the same length as \code{x} with the respective
-summaries.
+summaries. For vector-valued functions (\code{tf_mv}), a matrix with one row
+per function and one column per component. \code{tf_crosscov} and
+\code{tf_crosscor} for \code{tf_mv} return an array with one matrix of
+cross-covariances/-correlations between components for each function:
+its dimensions are (functions, components of \code{x}, components of \code{y}).
 }
 \description{
 These functions extract (user-specified) \strong{function-wise} summary statistics
@@ -111,20 +128,35 @@ and \code{values} internally, so the function/formula in \code{.f} gets a data.f
 \item \code{tf_fmean(tf_mv)}: component-wise means of each vector-valued function
 
 \item \code{tf_fvar()}: variance of each function:
-\eqn{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x(t))^2 dt}
+\eqn{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x_i)^2 dt}, where
+\eqn{\bar x_i = \tfrac{1}{|T|}\int_T x_i(t) dt} is the mean of function
+\eqn{i}
 
 \item \code{tf_fvar(tf_mv)}: component-wise variances of each vector-valued function
 
 \item \code{tf_fsd()}: standard deviation of each function:
-\eqn{\sqrt{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x(t))^2 dt}}
+\eqn{\sqrt{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x_i)^2 dt}}
 
 \item \code{tf_fsd(tf_mv)}: component-wise standard deviations of each vector-valued function
 
 \item \code{tf_crosscov()}: cross-covariances between two functional vectors:
-\eqn{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x(t)) (y_i(t)-\bar y(t)) dt}
+\eqn{\tfrac{1}{|T|}\int_T (x_i(t) - \bar x_i) (y_i(t)-\bar y_i) dt}.
+These are computed \emph{within} each pair of functions \eqn{x_i, y_i}, on the
+\code{arg} of \code{x}, not across the functions in \code{x} and \code{y}. An \code{x} or \code{y} of
+length 1 is recycled.
+For vector-valued functions (\code{tf_mv}), \code{tf_crosscov(x)} returns the
+cross-covariances between all pairs of components of each function, and
+\code{tf_crosscov(x, y)} those between the components of \code{x} and the
+components of \code{y}, see Value. Either of \code{x} and \code{y} can also be a
+univariate \code{tf}, which counts as a single component. Each pair of
+components is evaluated on the \code{arg} of the component of \code{x}, so entries
+\verb{[, j, k]} and \verb{[, k, j]} can differ if the two components have
+different \code{arg}s.
 
 \item \code{tf_crosscor()}: cross-correlation between two functional vectors:
-\code{tf_crosscov(x, y) / (tf_fsd(x) * tf_fsd(y))}
+\code{tf_crosscov(x, y) / (tf_fsd(x) * tf_fsd(y))} for univariate \code{x} and \code{y},
+with all three terms computed on the \code{arg} of \code{x}. Same interface as
+\code{tf_crosscov()}; not meaningful for (numerically) constant functions.
 
 }}
 \examples{
@@ -146,6 +178,11 @@ tf_fwise(x, \(.x) min(.x$value[.x$arg > 0.5])) |> unlist()
 
 tf_crosscor(x, -x)
 tf_crosscov(x, x) == tf_fvar(x)
+# vector-valued functions: (co)variances between components, per function
+xy <- tfd_mv(list(x = x, y = x^2))
+tf_crosscov(xy)[1, , ]
+tf_crosscor(xy)[1, , ]
+tf_crosscor(xy, exp(x))[, , 1]
 }
 \seealso{
 Other tidyfun summary functions:
