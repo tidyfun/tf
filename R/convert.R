@@ -17,7 +17,7 @@
 #'   get `NA` values on the common grid of regular data, or a single row with
 #'   `arg` and `value` `NA` for irregular data, so that [tfd()] turns them
 #'   back into `NA` functions. The data frame does not store `domain` and
-#'   `evaluator`: supply them to [tfd()] to reconstruct `x` exactly.
+#'   `evaluator`: supply them to [tfd()] to restore them.
 #' @examples
 #' f <- tfd(sin(seq(0, 2 * pi, length.out = 11)), arg = seq(0, 1, length.out = 11))
 #' as.data.frame(f)

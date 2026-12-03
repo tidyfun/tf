@@ -20,11 +20,6 @@ prep_plotting_arg <- function(f, n_grid) {
   }
   resolution <- get_resolution(arg)
   arg <- unlist(arg, use.names = FALSE)
-  if (!is.finite(resolution)) {
-    # < 2 args: no resolution to round to
-    grid <- seq(tf_domain(f)[1], tf_domain(f)[2], length.out = n_grid)
-    return(sort(union(grid, arg)))
-  }
   seq(tf_domain(f)[1], tf_domain(f)[2], length.out = n_grid) |>
     round_resolution(resolution) |>
     setdiff(round_resolution(arg, resolution)) |>
@@ -89,8 +84,13 @@ plot.tf <- function(
   if (length(x) && all(is.na(x))) {
     # nothing to draw: an empty panel if its limits are known
     dots <- list(...)
-    xlim <- dots$xlim %||% tf_domain(x)
-    if (type == "lasagna" || is.null(dots$ylim) || anyNA(xlim)) {
+    if (isTRUE(dots[["add"]])) {
+      # nothing to add to an existing plot
+      return(invisible(x))
+    }
+    xlim <- dots[["xlim"]] %||%
+      (if (missing(y)) tf_domain(x) else range(y, finite = TRUE))
+    if (type == "lasagna" || is.null(dots[["ylim"]]) || anyNA(xlim)) {
       cli::cli_abort(c(
         "Nothing to plot: all functions in {.arg x} are {.code NA}.",
         i = paste(
@@ -109,6 +109,7 @@ plot.tf <- function(
       ),
       dots
     )
+    args$xlim <- xlim # (modifyList() drops an explicit xlim = NULL)
     do.call(graphics::plot.default, args)
     return(invisible(x))
   }

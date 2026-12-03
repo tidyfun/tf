@@ -810,6 +810,8 @@ test_that("internal consumers of unnested data ignore NA functions (#317)", {
   h <- tf_jiggle(tf_sparsify(tf_rgp(4), dropout = .3))
   h[2] <- NA
   expect_no_warning(gh <- tf_combine(g, h))
+  expect_length(gh, 4)
+  expect_identical(unname(which(is.na(gh))), 2L)
   # placeholder rows only in user-facing unnested data frames
   expect_true(anyNA(as.data.frame(g, unnest = TRUE)$arg))
   expect_false(anyNA(tf_2_df(g)$arg))
@@ -864,7 +866,115 @@ test_that("NA handling: fixes from council review of #317", {
   x <- suppressWarnings(tfd(c(7, NA), arg = grid))
   expect_true(is.na(tf_evaluate(x, arg = grid[2])[[1]]))
   expect_equal(tf_evaluate(x, arg = grid[1])[[1]], 7)
+})
 
-  # single-point grids get a plotting grid over the whole domain
-  expect_length(prep_plotting_arg(tfd(c(2, NA), arg = 0:1), 50), 50)
+test_that("args equal up to float noise are the same point (#317)", {
+  a <- seq(0.1, 0.7, length.out = 7)
+  b <- a
+  b[3] <- 0.1 + 0.2 # differs from a[3] by float noise
+  for (ev in c(
+    "tf_approx_linear",
+    "tf_approx_none",
+    "tf_approx_nocb",
+    "tf_approx_fill_extend"
+  )) {
+    f <- tfd(matrix(sin(a), 1), arg = a, evaluator = !!ev)
+    expect_identical(tf_evaluate(f, arg = b)[[1]], sin(a), info = ev)
+  }
+  f <- tfd(matrix(sin(a), 1), arg = a, evaluator = tf_approx_none)
+  expect_identical(tf_arg(tfd(f, arg = b)), b)
+  # ... but distinct args far from 0 are not
+  g <- suppressWarnings(tfd(c(7, NA), arg = 1e15 + 0:1))
+  expect_true(is.na(tf_evaluate(g, arg = 1e15 + 1)[[1]]))
+  # single-point grids in c(): float noise merges, distinct values don't
+  p <- tfd(matrix(1), arg = 0.3, domain = 0:1)
+  q <- tfd(matrix(2), arg = 0.1 + 0.2, domain = 0:1)
+  expect_s3_class(c(p, q), "tfd_reg")
+  r <- tfd(matrix(2), arg = 0.4, domain = 0:1)
+  expect_warning(pr <- c(p, r), "incompatible")
+  expect_s3_class(pr, "tfd_irreg")
+})
+
+test_that("tfd.list(): empty entries next to observed ones are NA functions", {
+  for (data in list(
+    list(1:3, numeric(0)),
+    list(cbind(1:3, 1:3), numeric(0)),
+    list(logical(0), 1:2)
+  )) {
+    f <- suppressWarnings(tfd(data))
+    expect_length(f, 2)
+    expect_identical(sum(is.na(f)), 1L)
+    expect_no_error(validate_tf(f))
+  }
+  # logical NA domain is the unknown-domain sentinel, too
+  expect_error(tfd(1:3, domain = c(NA, NA)), "unknown")
+})
+
+test_that("tf_combine() keeps NA functions in place (#317)", {
+  set.seed(3)
+  g <- as.tfd_irreg(tf_rgp(3, arg = seq(0, 1, length.out = 11)))
+  h <- as.tfd_irreg(tf_rgp(3, arg = seq(1.1, 2, length.out = 10)))
+  g1 <- g
+  g1[1] <- NA
+  gh <- tf_combine(g1, h)
+  expect_length(gh, 3)
+  expect_false(any(is.na(gh)))
+  expect_equal(tf_arg(gh)[[1]], tf_arg(h)[[1]])
+  expect_equal(
+    tf_evaluations(gh)[[2]],
+    c(tf_evaluations(g)[[2]], tf_evaluations(h)[[2]])
+  )
+  h1 <- h
+  h1[1] <- NA
+  gh <- tf_combine(g1, h1, strict = TRUE)
+  expect_length(gh, 3)
+  expect_identical(unname(which(is.na(gh))), 1L)
+  # regular input
+  r <- tf_combine(
+    tfd(rbind(NA, 1:3), arg = 1:3),
+    tfd(rbind(NA, 4:6), arg = 4:6)
+  )
+  expect_length(r, 2)
+  expect_identical(unname(which(is.na(r))), 1L)
+})
+
+test_that("component export of tf_mv with an all-NA component works (#317)", {
+  empty <- as.tfd_irreg(suppressWarnings(tfd(
+    matrix(NA_real_, 2, 2),
+    arg = 0:1
+  )))
+  x <- tfd_mv(list(x = tfd(rbind(2:3, 4:5), arg = 0:1), y = empty))
+  long <- as.data.frame(x, unnest = TRUE, grids = "component")
+  expect_identical(nrow(long), 4L)
+  expect_true(all(long$component == "x"))
+  wide <- as.data.frame(x, unnest = TRUE, grids = "component", long = FALSE)
+  expect_true(all(is.na(wide$y)))
+})
+
+test_that("evaluation tolerance scales with the domain (#317)", {
+  s <- tfd(
+    matrix(2),
+    arg = 0.3,
+    domain = 0:1,
+    evaluator = tf_approx_fill_extend
+  )
+  expect_identical(tf_evaluate(s, arg = 0.1 + 0.2)[[1]], 2)
+  f <- tfd(1:4, arg = 0:3, domain = c(-1, 4))
+  expect_identical(tf_evaluate(f, arg = c(-1e-16, 3 + 4e-16))[[1]], c(1, 4))
+  f <- tfd(1:11, arg = seq(0, 1, length.out = 11), evaluator = tf_approx_locf)
+  expect_equal(tf_evaluate(f, arg = (0:10) / 10)[[1]], 1:11)
+})
+
+test_that("plot() of only NA functions: add = TRUE, xlim and y (#317)", {
+  pdf(NULL)
+  on.exit(dev.off())
+  na3 <- suppressWarnings(tfd(matrix(NA_real_, 2, 3), arg = 1:3))
+  plot(tfd(1:3), ylim = c(0, 5))
+  usr <- par("usr")
+  expect_no_warning(plot(na3, add = TRUE))
+  expect_identical(par("usr"), usr)
+  plot(na3, ylim = 0:1, xlim = NULL)
+  expect_equal(mean(par("usr")[1:2]), 2)
+  plot(na3, y = c(1.5, 2), ylim = 0:1)
+  expect_equal(mean(par("usr")[1:2]), 1.75)
 })

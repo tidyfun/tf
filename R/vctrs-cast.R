@@ -9,10 +9,11 @@ same_args <- function(x, to) {
   }
   min_resolution <- c(get_resolution(arg_x), get_resolution(arg_to)) |> min()
   if (!is.finite(min_resolution)) {
-    # grids with < 2 points have no resolution to define a tolerance: they
-    # must match exactly (any tolerance scaled to |arg| would merge distinct
-    # single-point grids far from 0)
-    return(all(as.numeric(arg_x) == as.numeric(arg_to)))
+    # grids with < 2 points have no spacing: match them up to float noise
+    # relative to the domains' width (not to |arg|, which would merge
+    # distinct single-point grids far from 0)
+    tol <- arg_tolerance(tf_domain(x), tf_domain(to))
+    return(isTRUE(all(abs(as.numeric(arg_x) - as.numeric(arg_to)) <= tol)))
   }
   # absolute differences: the resolution is on the scale of `arg` (a relative
   # tolerance would match different grids far from 0)

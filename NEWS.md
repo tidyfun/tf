@@ -24,7 +24,7 @@
     `arg`s as `NA` functions instead of dropping them; only rows with a
     missing `id` are dropped. Values at missing `arg`s are treated as missing.
   * The long format does not store `domain` or `evaluator`: pass them to
-    `tfd()` to reconstruct the original object exactly.
+    `tfd()` to restore them.
 
 ## Bug fixes
 
@@ -62,18 +62,24 @@
     duplicates.
 * `c()`/`vec_c()` of `tfd_reg`s no longer treats clearly different grids as
   equal, which put values at the wrong `arg`: single-point grids (e.g. after
-  dropping missing values) must match exactly, and multi-point grids are
+  dropping missing values) must match up to float noise relative to the
+  domain's width, and multi-point grids are
   compared by absolute differences (at most a tenth of their spacing) instead
   of relative ones, so grids far from 0 (e.g. `1e9 + c(0, 1, 2)` and
   `1e9 + c(0, 1, 3)`) are no longer merged.
-* `tf_evaluate()` on `tfd` returns stored values unchanged only if the
-  requested `arg`s are identical to the stored ones; previously a relative
-  tolerance returned values from other `arg`s far from 0 (e.g. `1e15 + 1`
-  instead of `1e15`).
+* `tf_evaluate()` on `tfd` returns stored values only for requested `arg`s
+  that coincide with stored ones up to float noise relative to the domain's
+  width; previously a tolerance relative to the size of `arg` returned values
+  from other `arg`s far from 0 (e.g. at `1e15 + 1` the value at `1e15`).
 * `as.data.frame(<length-0 tf>, unnest = TRUE)` returns a 0-row data frame
   instead of erroring. `plot()` of only `NA` functions errors informatively,
   or draws an empty panel if `ylim` (and, for an unknown domain, `xlim`) is
-  given; plots of single-point functions use a grid over the whole domain.
+  given.
+* `tf_combine()` keeps `NA` functions of irregular inputs at their position;
+  it used to move functions observed only in later inputs to the end and drop
+  functions missing from all inputs.
+* `as.data.frame(<tf_mv>, unnest = TRUE, grids = "component")` no longer
+  errors if a component has only `NA` functions.
 * `tfd(list())` returns the length-0 prototype instead of erroring with
   "subscript out of bounds" (#296).
 * `tf_evaluate()` on `tfb` objects (and hence `f[i, j]`) no longer errors when

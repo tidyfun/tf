@@ -4,9 +4,10 @@
 # turn a tf object into a data.frame evaluated on arg with cols id-arg-value
 # `na_rows`: give NA functions without evaluation points a placeholder row
 # (arg = NA, value = NA), so that tfd.data.frame() can restore them. Only for
-# data frames handed to users (as.data.frame(unnest = TRUE)); internal
-# consumers (tfb constructors, tf_rebase, tf_combine, ...) expect observed
-# rows only.
+# data frames handed to users (as.data.frame(unnest = TRUE)) and callers that
+# need every position (tf_combine); other internal consumers (tfb
+# constructors, tf_rebase, ...) can't handle rows with arg = NA. (NA functions
+# of regular data always have rows with value = NA on the grid.)
 tf_2_df <- function(tf, arg, interpolate = TRUE, na_rows = FALSE, ...) {
   assert_tf(tf)
   # tf_2_df is the univariate (id, arg, value) builder. For a tf_mv, hand off
@@ -54,6 +55,8 @@ df_2_mat <- function(data, binning = FALSE, maxbins = 1000) {
   data <- data[complete.cases(data), ]
   # a factor id fixes the row layout: one row PER LEVEL, so curves whose
   # rows were all dropped as incomplete (all-NA curves) stay row-aligned
+  # (only if the id level exists: NA functions of irregular data have no rows
+  # in tf_2_df() output and hence no level)
   # with the input (their row is all-NA). A non-factor id gets one row per
   # id actually present.
   if (is.factor(data$id)) {

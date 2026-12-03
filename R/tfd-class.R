@@ -8,10 +8,13 @@ warn_na_entries_created <- function(na_indices) {
   if (n_entries > 10) {
     shown_string <- paste0(shown_string, ", ...")
   }
-  cli::cli_warn(c(
-    "{n_entries} {.code NA} {entry_label} (empty {function_label}) created.",
-    i = "Affected {index_label}: {shown_string}"
-  ))
+  cli::cli_warn(
+    c(
+      "{n_entries} {.code NA} {entry_label} (empty {function_label}) created.",
+      i = "Affected {index_label}: {shown_string}"
+    ),
+    class = "tf_na_entries_created"
+  )
 }
 
 assert_domain <- function(domain, .var.name = "domain") {
@@ -55,7 +58,7 @@ new_tfd <- function(
   # the sentinel domain `c(NA_real_, NA_real_)` of prototypes and vectors of
   # NA functions means "unknown": allowed only for input without observed
   # values (checked below)
-  unknown_domain <- is.numeric(domain) &&
+  unknown_domain <- (is.numeric(domain) || is.logical(domain)) &&
     length(domain) == 2 &&
     all(is.na(domain))
   if (unknown_domain) {
@@ -205,8 +208,10 @@ new_tfd <- function(
     )
   }
   if (unknown_domain) {
-    # an explicit unknown domain is invalid for observed data:
-    assert_domain(c(NA_real_, NA_real_))
+    cli::cli_abort(c(
+      "{.arg domain} can't be unknown ({.code NA}) for observed data.",
+      i = "Supply a finite {.arg domain} or leave it {.code NULL}."
+    ))
   }
   if (is.null(domain)) {
     if (length(unique(supplied_args)) < 2) {
@@ -524,10 +529,7 @@ tfd.list <- function(
     data,
     \(x) {
       is.null(x) ||
-        ((is.numeric(x) || is.logical(x)) &&
-          !is.array(x) &&
-          length(x) > 0 &&
-          allMissing(x))
+        ((is.numeric(x) || is.logical(x)) && !is.array(x) && allMissing(x))
     }
   )
   vectors <- na_entries | map_lgl(data, \(x) is.numeric(x) && !is.array(x))
@@ -617,10 +619,12 @@ tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
     as_name(evaluator_name)
   }
   re_eval <- !is.null(arg)
-  sentinel <- is.numeric(domain) && length(domain) == 2 && all(is.na(domain))
+  sentinel <- (is.numeric(domain) || is.logical(domain)) &&
+    length(domain) == 2 &&
+    all(is.na(domain))
   if (!is.null(domain) && !sentinel) {
     # (the unknown-domain sentinel is checked in new_tfd(): only valid for
-    # input without observed values)
+    # input without observed values, where it means "infer from the grid")
     assert_domain(domain)
   } else if (is.null(domain) && !re_eval && !anyNA(tf_domain(data))) {
     # keep the domain of the input; with new `arg`, new_tfd() infers it from
