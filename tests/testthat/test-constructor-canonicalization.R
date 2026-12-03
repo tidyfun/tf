@@ -162,6 +162,14 @@ na_fn_outcome <- list(
   )
 )
 
+# names of the result when the NA function is dropped
+na_fn_drop_names <- function(family, type, kept) {
+  if (type == "data.frame" || family == "tfb_spline") {
+    # PIN-CHANGE(#319): tfb_spline invents index names for unnamed input
+    as.character(kept)
+  }
+}
+
 test_that("single NA function at first/middle/last position (pinned grid)", {
   m <- canon_mat()
   for (family in canon_families) {
@@ -191,27 +199,38 @@ test_that("single NA function at first/middle/last position (pinned grid)", {
             m[-pos, ],
             info = info
           )
+          # the NA entry evaluates to NA everywhere
+          expect_true(all(is.na(canon_evals(cell$value)[pos, ])), info = info)
         }
+        kept <- setdiff(1:4, pos)
         if (outcome == "drop") {
-          kept <- setdiff(1:4, pos)
           expect_cell_tf(
             cell,
             cls,
             3,
-            names = as.character(kept),
+            names = na_fn_drop_names(family, type, kept),
             info = info
           )
+          # identical to a fit on the observed functions only
+          ref <- canon_construct(family, canon_input(type, m[kept, ]), type)
           expect_equal(
             unname(canon_evals(cell$value)),
-            m[kept, ],
-            tolerance = 0.05,
+            unname(canon_evals(ref)),
+            tolerance = 1e-6,
             info = info
           )
         }
         if (outcome == "impute") {
           expect_cell_tf(cell, cls, 4, info = info)
-          # the NA function gets a full coefficient vector (soft-impute)
+          # the NA function gets a full coefficient vector (soft-impute) and
+          # the other functions are still approximated
           expect_false(anyNA(unclass(cell$value)[[pos]]), info = info)
+          expect_equal(
+            unname(canon_evals(cell$value)[kept, ]),
+            m[kept, ],
+            tolerance = 0.1,
+            info = info
+          )
         }
         if (outcome == "prototype") {
           expect_cell_tf(cell, cls, 0, info = info)
@@ -1037,13 +1056,24 @@ test_that("tf_rebase with NA functions", {
   # PIN-CHANGE(#321)
   expect_cell_tf(cell, "tfb_fpc", 4, names = as.character(1:4))
 
-  # vec_cast() goes through tf_rebase(): the NA function makes it lossy
-  cell <- run_cell(vctrs::vec_cast(x_na, sp))
-  # PIN-CHANGE(#321)
-  expect_s3_class(cell$error, "vctrs_error_cast_lossy")
-  cell <- run_cell(vctrs::vec_cast(x_na, fp))
-  # PIN-CHANGE(#321)
-  expect_s3_class(cell$error, "vctrs_error_cast_lossy")
+  # vec_cast(<tfd>, <tfb>) is always lossy (also without NA functions) ...
+  for (target in list(sp, fp)) {
+    expect_s3_class(
+      run_cell(vctrs::vec_cast(x, target))$error,
+      "vctrs_error_cast_lossy"
+    )
+    expect_s3_class(
+      run_cell(vctrs::vec_cast(x_na, target))$error,
+      "vctrs_error_cast_lossy"
+    )
+  }
+  # ... and goes through tf_rebase() when the loss is allowed:
+  cell <- run_cell(vctrs::allow_lossy_cast(vctrs::vec_cast(x_na, sp)))
+  # PIN-CHANGE(#321): NA only by accident (failing fit)
+  expect_cell_tf(cell, "tfb_spline", 4, na = 2, names = as.character(1:4))
+  cell <- run_cell(vctrs::allow_lossy_cast(vctrs::vec_cast(x_na, fp)))
+  # PIN-CHANGE(#321): the mean instead of NA
+  expect_cell_tf(cell, "tfb_fpc", 4, names = as.character(1:4))
 })
 
 # Multivariate constructors ----------------------------------------------------
@@ -1151,4 +1181,432 @@ test_that("tf_rebase onto an MFPCA basis keeps NA functions", {
   cell <- run_cell(tf_rebase(new, fit))
   expect_cell_tf(cell, "tfb_mv", 3, na = 2, names = as.character(1:3))
   expect_null(unclass(tf_components(cell$value)$x)[[2]])
+})
+
+# Domains inferred from missing values (C3) -------------------------------------
+
+test_that("default domains with NA columns / NA values at the grid ends", {
+  m <- canon_mat()
+  last_na <- m
+  last_na[, 21] <- NA
+  first_na <- m
+  first_na[, 1] <- NA
+  ends_na <- mat_to_long(m)
+  ends_na$value[ends_na$arg %in% c(0, 1)] <- NA
+  cases <- list(
+    last_col = list(last_na, "matrix", c(0, 0.95)),
+    first_col = list(first_na, "matrix", c(0.05, 1)),
+    both_ends = list(ends_na, "data.frame", c(0.05, 0.95))
+  )
+  for (nm in names(cases)) {
+    input <- cases[[nm]][[1]]
+    type <- cases[[nm]][[2]]
+    observed <- cases[[nm]][[3]]
+    # tfd: range of all supplied args
+    cell <- run_cell(canon_construct("tfd", input, type))
+    expect_identical(tf_domain(cell$value), c(0, 1), info = nm)
+    # tfb: range of the observed args, no warning
+    for (family in c("tfb_spline", "tfb_fpc")) {
+      info <- paste(family, nm)
+      cell <- run_cell(canon_construct(family, input, type))
+      expect_equal(tf_domain(cell$value), observed, info = info)
+      expect_length(cell$warnings, 0)
+    }
+  }
+})
+
+# Column selection (C4) ---------------------------------------------------------
+
+test_that("tibbles and column selectors", {
+  m <- canon_mat()
+  d <- mat_to_long(m)
+  tb <- tibble::as_tibble(d)
+  cell <- run_cell(tfd(tb))
+  expect_cell_tf(cell, "tfd_reg", 4, names = as.character(1:4))
+  cell <- run_cell(canon_construct("tfb_fpc", tb))
+  expect_cell_tf(cell, "tfb_fpc", 4, names = as.character(1:4))
+  # PIN-CHANGE(#319): tfb_spline reads the id column with `[ , id]`
+  cell <- run_cell(canon_construct("tfb_spline", tb))
+  expect_cell_error(cell, "must be the same length as x")
+
+  # PIN-CHANGE(#319): mixed numeric / character selectors fail everywhere
+  for (family in canon_families) {
+    cell <- run_cell(canon_construct(
+      family,
+      d,
+      id = 1,
+      arg = "arg",
+      value = "value"
+    ))
+    expect_cell_error(cell, "undefined columns selected", info = family)
+  }
+  # reordered numeric selectors
+  d2 <- d[, c("value", "id", "arg")]
+  cell <- run_cell(tfd(d2, id = 2, arg = 3, value = 1))
+  expect_cell_tf(cell, "tfd_reg", 4, names = as.character(1:4))
+  expect_equal(unname(canon_evals(cell$value)), m)
+  cell <- run_cell(canon_construct("tfb_fpc", d2, id = 2, arg = 3, value = 1))
+  expect_cell_tf(cell, "tfb_fpc", 4, names = as.character(1:4))
+  # PIN-CHANGE(#319)
+  cell <- run_cell(canon_construct(
+    "tfb_spline",
+    d2,
+    id = 2,
+    arg = 3,
+    value = 1
+  ))
+  expect_cell_error(cell, "must be the same length as x")
+})
+
+# Unsorted long data (C5) -------------------------------------------------------
+
+test_that("fits don't depend on the row order of long data", {
+  a6 <- seq(0, 1, by = 0.2)
+  perm <- c(6, 1, 4, 2, 5, 3)
+  # value = id * arg, rows within each id in permuted arg order
+  d <- data.frame(
+    id = rep(1:3, each = 6),
+    arg = rep(a6[perm], 3),
+    value = rep(a6[perm], 3) * rep(1:3, each = 6)
+  )
+  sorted <- d[order(d$id, d$arg), ]
+  fit_at_0 <- function(x) unname(unlist(tf_evaluate(x, arg = 0)))
+  for (penalized in c(TRUE, FALSE)) {
+    for (global in c(FALSE, TRUE)) {
+      if (!penalized && global) {
+        next
+      }
+      info <- paste("penalized", penalized, "global", global)
+      f <- function(data) {
+        tfb_spline(
+          data,
+          k = 4,
+          penalized = penalized,
+          global = global,
+          verbose = FALSE
+        )
+      }
+      perm_fit <- run_cell(f(d))$value
+      sorted_fit <- run_cell(f(sorted))$value
+      expect_equal(
+        fit_at_0(sorted_fit),
+        c(0, 0, 0),
+        tolerance = 1e-6,
+        info = info
+      )
+      if (!penalized) {
+        # PIN-CHANGE(#319): wrong values for unsorted input (basis rows
+        # sorted, responses in input order)
+        expect_equal(
+          round(fit_at_0(perm_fit), 3),
+          c(0.892, 1.783, 2.675),
+          info = info
+        )
+      } else {
+        expect_equal(
+          fit_at_0(perm_fit),
+          fit_at_0(sorted_fit),
+          tolerance = 1e-6,
+          info = info
+        )
+      }
+    }
+  }
+  for (family in c("tfd", "tfb_fpc")) {
+    expect_equal(
+      canon_evals(canon_construct(family, d)),
+      canon_evals(canon_construct(family, sorted)),
+      info = family
+    )
+  }
+})
+
+# Custom FPC methods (C6) -------------------------------------------------------
+
+# a method following the documented pattern (data -> tfd -> matrix) whose
+# single "score" is the mean level of each curve
+fpc_level_method <- function(data, arg, ...) {
+  mat <- as.matrix(tfd(data))
+  list(
+    mu = rep(0, length(arg)),
+    efunctions = matrix(1, length(arg), 1),
+    scores = matrix(rowMeans(mat), ncol = 1),
+    npc = 1,
+    evalues = 1
+  )
+}
+
+test_that("custom tfb_fpc methods: scores and ids", {
+  levels_mat <- matrix(rep(1:4, each = 21), 4, 21)
+  d <- mat_to_long(levels_mat, ids = c("d", "b", "c", "a"))
+  cell <- run_cell(tfb_fpc(d, method = fpc_level_method))
+  # PIN-CHANGE(#319): labels are sorted, score rows are in order of
+  # appearance, so the scores are attached to the wrong curves: the true
+  # levels are d < b < c < a
+  expect_cell_tf(cell, "tfb_fpc", 4, names = c("a", "b", "c", "d"))
+  expect_identical(names(sort(tf_fmean(cell$value))), c("a", "b", "c", "d"))
+  # with a missing curve in the middle
+  d$value[d$id == "b"] <- NA
+  cell <- run_cell(tfb_fpc(d, method = fpc_level_method))
+  expect_cell_tf(cell, "tfb_fpc", 3, names = c("a", "c", "d"))
+  # PIN-CHANGE(#319): true order d < c < a
+  expect_identical(names(sort(tf_fmean(cell$value))), c("a", "c", "d"))
+})
+
+# Signatures (C10) ----------------------------------------------------------------
+
+test_that("tfb_fpc.tf with an explicit domain", {
+  x <- tfd(canon_mat(), arg = canon_arg)
+  # PIN-CHANGE(#319)
+  cell <- run_cell(tfb_fpc(x, domain = c(0, 1)))
+  expect_cell_error(cell, "matched by multiple actual arguments")
+})
+
+# Further input shapes (C11) ----------------------------------------------------
+
+test_that("logical NA input and zero-column matrices", {
+  cell <- run_cell(tfd(NA))
+  expect_cell_tf(cell, "tfd_reg", 1, na = 1)
+  cell <- run_cell(tfd(matrix(NA, 2, 5)))
+  expect_cell_tf(cell, "tfd_reg", 2, na = 1:2)
+  expect_equal(tf_arg(cell$value), 1:5)
+  # PIN-CHANGE(#319): logical NA is "not a recognized class" for tfb
+  cell <- run_cell(tfb_spline(NA))
+  expect_cell_tf(cell, "tfb_spline", 0)
+  cell <- run_cell(tfb_fpc(NA))
+  expect_cell_tf(cell, "tfb_fpc", 0)
+  for (family in c("tfb_spline", "tfb_fpc")) {
+    # PIN-CHANGE(#321)
+    cell <- run_cell(canon_construct(family, matrix(NA, 2, 5)))
+    expect_cell_error(cell, "Must have at least 1 rows", info = family)
+  }
+  d <- mat_to_long(canon_mat(2))
+  d$value <- NA
+  cell <- run_cell(tfd(d))
+  expect_cell_tf(cell, "tfd_reg", 2, na = 1:2, names = c("1", "2"))
+  for (family in c("tfb_spline", "tfb_fpc")) {
+    # PIN-CHANGE(#321)
+    cell <- run_cell(canon_construct(family, d))
+    expect_cell_error(cell, "Must have at least 1 rows", info = family)
+  }
+  # 2 x 0 matrix: tfd gives a length-0 prototype
+  cell <- run_cell(tfd(matrix(numeric(), 2, 0)))
+  expect_cell_tf(cell, "tfd_reg", 0)
+  for (family in c("tfb_spline", "tfb_fpc")) {
+    # PIN-CHANGE(#319)
+    cell <- run_cell(canon_construct(family, matrix(numeric(), 2, 0)))
+    expect_cell_error(cell, "Must have at least 1 rows", info = family)
+  }
+})
+
+test_that("non-finite values", {
+  m <- canon_mat()
+  m_inf <- m
+  m_inf[1, 3] <- Inf
+  m_nan <- m
+  m_nan[1, 3] <- NaN
+  # Inf: stored by tfd, NA fit for tfb_spline, error for tfb_fpc
+  cell <- run_cell(canon_construct("tfd", m_inf, "matrix"))
+  expect_cell_tf(cell, "tfd_reg", 4)
+  expect_identical(tf_evaluations(cell$value)[[1]][3], Inf)
+  cell <- run_cell(canon_construct("tfb_spline", m_inf, "matrix"))
+  # PIN-CHANGE(#321): failing fit gives an NA entry and a printed message
+  expect_cell_tf(cell, "tfb_spline", 4, na = 1, names = as.character(1:4))
+  expect_match(cell$messages, "NA/NaN/Inf", all = FALSE)
+  cell <- run_cell(canon_construct("tfb_fpc", m_inf, "matrix"))
+  expect_cell_error(cell, "infinite or missing values")
+  # NaN counts as missing
+  cell <- run_cell(canon_construct("tfd", m_nan, "matrix"))
+  expect_cell_tf(cell, "tfd_irreg", 4)
+  expect_length(tf_arg(cell$value)[[1]], 20)
+  for (family in c("tfb_spline", "tfb_fpc")) {
+    cell <- run_cell(canon_construct(family, m_nan, "matrix"))
+    expect_length(cell$value, 4)
+    expect_false(any(is.na(cell$value)), info = family)
+  }
+})
+
+test_that("more list shapes", {
+  m <- canon_mat()
+  l <- lapply(1:4, \(i) m[i, ])
+  cell <- run_cell(tfd(list(NULL)))
+  expect_cell_tf(cell, "tfd_reg", 1, na = 1)
+  # PIN-CHANGE(#319)
+  cell <- run_cell(tfb_spline(list(NULL), verbose = FALSE))
+  expect_cell_error(cell, "cannot be formatted into dimension 2")
+
+  # equal-length entries with a list of (identical) grids
+  cell <- run_cell(tfd(l, arg = rep(list(canon_arg), 4)))
+  expect_cell_tf(cell, "tfd_reg", 4)
+  # PIN-CHANGE(#319)
+  cell <- run_cell(tfb_spline(l, arg = rep(list(canon_arg), 4), k = 8))
+  expect_cell_error(cell, "Must be of type 'numeric', not 'list'")
+
+  # lists of 2-column matrices
+  lm <- lapply(1:4, \(i) cbind(canon_arg, m[i, ]))
+  cell <- run_cell(tfd(lm))
+  expect_cell_tf(cell, "tfd_reg", 4)
+  expect_equal(unname(canon_evals(cell$value)), m)
+  # PIN-CHANGE(#319): treated as a matrix of 2 columns
+  cell <- run_cell(tfb_spline(lm, k = 8, verbose = FALSE))
+  expect_cell_error(cell, "insufficient unique values")
+
+  # names NA / ""
+  ln <- setNames(l, c("a", NA, "b", ""))
+  cell <- run_cell(tfd(ln, arg = canon_arg))
+  expect_identical(names(cell$value), c("a", "...2", "b", "...4"))
+  cell <- run_cell(canon_construct("tfb_spline", ln, "list"))
+  # PIN-CHANGE(#319): NA becomes "NA" and "" survives
+  expect_identical(names(cell$value), c("a", "NA", "b", ""))
+})
+
+test_that("tfb_spline fitting modes and families with an NA function", {
+  m <- na_rows(canon_mat(), 2)
+  modes <- list(
+    unpenalized = list(penalized = FALSE),
+    global = list(global = TRUE),
+    poisson = list(family = poisson())
+  )
+  for (nm in names(modes)) {
+    data <- if (nm == "poisson") abs(round(10 * m)) else m
+    ref_data <- data[-2, ]
+    args <- c(list(arg = canon_arg, k = 8, verbose = FALSE), modes[[nm]])
+    cell <- run_cell(do.call(tfb_spline, c(list(data), args)))
+    ref <- suppressWarnings(do.call(tfb_spline, c(list(ref_data), args)))
+    # PIN-CHANGE(#321)
+    expect_cell_tf(cell, "tfb_spline", 3, names = c("1", "3", "4"), info = nm)
+    expect_equal(
+      unname(unclass(cell$value)),
+      unname(unclass(ref)),
+      tolerance = 1e-6,
+      info = nm
+    )
+  }
+})
+
+test_that("tfb_fpc with fewer than 2 usable curves", {
+  m <- canon_mat()
+  # PIN-CHANGE(#321): internal error
+  cell <- run_cell(canon_construct("tfb_fpc", na_rows(m, 2:4), "matrix"))
+  expect_cell_error(cell, "result would be too long a vector")
+  # identical curves: no centered variation
+  cell <- run_cell(canon_construct("tfb_fpc", m[c(1, 1, 1), ], "matrix"))
+  # PIN-CHANGE(#319)
+  expect_cell_error(cell, "result would be too long a vector")
+})
+
+# Unused factor levels (C13) ----------------------------------------------------
+
+test_that("tfb_fpc with unused id factor levels: two data shapes", {
+  m <- canon_mat()
+  d1 <- mat_to_long(
+    m[1:2, ],
+    ids = factor(c("b", "a"), levels = c("a", "b", "c"))
+  )
+  d2 <- mat_to_long(
+    m[1:3, ],
+    ids = factor(c("x", "y", "x2"), levels = c("x", "x2", "y", "zz"))
+  )
+  # PIN-CHANGE(#319)
+  expect_cell_error(run_cell(tfb_fpc(d1)), "dim\\(X\\) must have a positive")
+  cell <- run_cell(tfb_fpc(d2))
+  # PIN-CHANGE(#319): unused level gets an imputed function, sorted levels
+  expect_cell_tf(cell, "tfb_fpc", 4, names = c("x", "x2", "y", "zz"))
+  for (family in c("tfd", "tfb_spline")) {
+    cell <- run_cell(canon_construct(family, d1))
+    expect_identical(names(cell$value), c("b", "a"), info = family)
+    cell <- run_cell(canon_construct(family, d2))
+    expect_identical(names(cell$value), c("x", "y", "x2"), info = family)
+  }
+})
+
+# Several NA functions and multivariate masks -----------------------------------
+
+test_that("several non-adjacent NA functions", {
+  m <- na_rows(canon_mat(6), c(1, 3, 6))
+  kept <- c(2, 4, 5)
+  for (type in c("matrix", "data.frame")) {
+    cell <- run_cell(canon_construct("tfd", canon_input(type, m), type))
+    expect_identical(which(unname(is.na(cell$value))), c(1L, 3L, 6L))
+    for (family in c("tfb_spline", "tfb_fpc")) {
+      info <- paste(family, type)
+      cell <- run_cell(canon_construct(family, canon_input(type, m), type))
+      ref <- canon_construct(family, canon_input(type, m[kept, ]), type)
+      if (family == "tfb_fpc" && type == "matrix") {
+        # PIN-CHANGE(#321): imputed
+        expect_length(cell$value, 6)
+        expect_false(any(is.na(cell$value)), info = info)
+        next
+      }
+      # PIN-CHANGE(#321): dropped
+      expect_length(cell$value, 3)
+      expect_equal(
+        unname(canon_evals(cell$value)),
+        unname(canon_evals(ref)),
+        tolerance = 1e-6,
+        info = info
+      )
+    }
+  }
+})
+
+test_that("tf_mv with staggered component masks", {
+  m <- canon_mat(6)
+  a <- array(
+    c(m, m^2),
+    c(6, 21, 2),
+    dimnames = list(NULL, NULL, c("x", "y"))
+  )
+  a[2, , 1] <- NA
+  a[4, , 2] <- NA
+  mv <- suppressWarnings(tfd_mv(a, arg = canon_arg))
+  expect_identical(which(is.na(mv)), c(2L, 4L))
+  # PIN-CHANGE(#321): components of different lengths (and names)
+  cell <- run_cell(tfb_mv(mv, k = 8, verbose = FALSE))
+  expect_cell_error(cell, "identical curve names")
+  # PIN-OPEN(#321)
+  cell <- run_cell(tfb_mfpc(mv))
+  expect_cell_error(cell, "completely missing curve")
+})
+
+test_that("tfb_mfpc objects with NA curves", {
+  m <- canon_mat(6)
+  a <- array(
+    c(m, m^2),
+    c(6, 21, 2),
+    dimnames = list(NULL, NULL, c("x", "y"))
+  )
+  fit <- tfb_mfpc(tfd_mv(a, arg = canon_arg))
+  # assigning NA demotes to a plain tfb_mv
+  fit_na <- fit
+  fit_na[2] <- NA
+  expect_false(is_tfb_mfpc(fit_na))
+  expect_identical(unname(which(is.na(fit_na))), 2L)
+  # rescoring keeps the joint spec and the NA curve
+  new <- a[1:3, , , drop = FALSE]
+  new[2, , ] <- NA
+  mf_na <- tf_rebase(suppressWarnings(tfd_mv(new, arg = canon_arg)), fit)
+  expect_true(is_tfb_mfpc(mf_na))
+  expect_identical(unname(which(is.na(mf_na))), 2L)
+  # PIN-CHANGE(#321): demotion of a tfb_mfpc with NULL coefficients fails
+  expect_cell_error(run_cell(mf_na * 2), "'names' attribute")
+  # PIN-CHANGE(#321): an all-NA batch can't be rescored
+  all_na <- suppressWarnings(tfd_mv(a[1:2, , ] * NA, arg = canon_arg))
+  expect_cell_error(run_cell(tf_rebase(all_na, fit)), "missing value where")
+})
+
+test_that("tf_rebase of all-NA input", {
+  m <- canon_mat(6)
+  x <- tfd(m, arg = canon_arg)
+  all_na <- x[1:2]
+  all_na[1:2] <- NA
+  sp <- tfb_spline(x, k = 8, verbose = FALSE)
+  fp <- tfb_fpc(x)
+  # PIN-CHANGE(#321): NA by accident (failing fits, printed messages)
+  cell <- run_cell(tf_rebase(all_na, sp))
+  expect_cell_tf(cell, "tfb_spline", 2, na = 1:2, names = c("1", "2"))
+  expect_match(cell$messages, "NA/NaN/Inf", all = FALSE)
+  # PIN-CHANGE(#321)
+  cell <- run_cell(tf_rebase(all_na, fp))
+  expect_cell_error(cell, "missing value where")
 })
