@@ -1,3 +1,32 @@
+# the return value of an FPCA `method`: numeric mu (one value per arg),
+# efunctions (one row per arg) and scores (one column per efunction)
+check_fpc_spec <- function(spec, arg, call = caller_env()) {
+  ok_num <- \(x)
+    (is.numeric(x) || (is.data.frame(x) && all(map_lgl(x, is.numeric))))
+  ok <- is.list(spec) &&
+    ok_num(spec$mu) &&
+    ok_num(spec$efunctions) &&
+    ok_num(spec$scores)
+  if (ok) {
+    ef <- as.matrix(spec$efunctions)
+    sc <- as.matrix(spec$scores)
+    ok <- length(spec$mu) == length(arg) &&
+      nrow(ef) == length(arg) &&
+      ncol(sc) == ncol(ef)
+  }
+  if (!ok) {
+    cli::cli_abort(
+      c(
+        "FPCA {.arg method} must return numeric {.field mu}, {.field efunctions} and {.field scores} of matching dimensions.",
+        i = "{.field mu}: one value per {.arg arg}; {.field efunctions}: one row per {.arg arg}; {.field scores}: one column per eigenfunction."
+      ),
+      class = "tf_error_fpc_scores",
+      call = call
+    )
+  }
+  invisible(NULL)
+}
+
 new_tfb_fpc <- function(
   data,
   domain = NULL,
@@ -28,6 +57,17 @@ new_tfb_fpc <- function(
     data$id <- factor(data$id, levels = unique(data$id))
   }
   ids <- levels(data$id)
+  # FPCs are functions: they can't be estimated from a single argument value
+  # (single observations of *some* functions are fine, they're imputed)
+  if (is.null(basis_from) && length(arg) < 2) {
+    cli::cli_abort(
+      c(
+        "Can't estimate FPCs from evaluations at a single {.arg arg} value.",
+        i = "All functions in {.arg data} are observed only at {.val {arg}}."
+      ),
+      class = "tf_error_fpc_too_few"
+    )
+  }
 
   # a supplied domain wider than the observed args is reset (the
   # constructors abort for a supplied domain that excludes observed args);
@@ -46,6 +86,7 @@ new_tfb_fpc <- function(
     fpc_args <- get_args(list(...), method)
     fpc_args <- c(fpc_args, list(data = data, arg = arg))
     fpc_spec <- do.call(method, fpc_args)
+    check_fpc_spec(fpc_spec, arg)
     basis_matrix <- cbind(fpc_spec$mu, fpc_spec$efunctions)
     basis_label <- paste0(fpc_spec$npc, " FPCs")
     score_variance <- fpc_spec$evalues
@@ -241,7 +282,7 @@ tfb_fpc.list <- function(
   method = fpc_wsvd,
   ...
 ) {
-  raw <- canon_split_list(data, arg)
+  raw <- canon_split_list(data, arg, index_warning = FALSE)
   canon <- tf_canonicalize(
     raw$arg,
     raw$data,

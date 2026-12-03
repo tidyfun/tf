@@ -992,7 +992,7 @@ test_that("a single function / a single evaluation", {
   cell <- run_cell(tfb_spline(1, verbose = FALSE))
   expect_cell_error(cell, "Can't infer the `domain` from a single `arg` value")
   cell <- run_cell(tfb_fpc(1))
-  expect_cell_error(cell, "Must have at least 2 cols")
+  expect_cell_error(cell, "single `arg` value")
   # ... and with a domain
   cell <- run_cell(tfd(1, arg = 0.5, domain = c(0, 1)))
   expect_cell_tf(cell, "tfd_reg", 1)
@@ -1132,7 +1132,7 @@ test_that("tf_mv constructors with NA functions", {
   expect_cell_tf(cell, "tfb_mv", 4, na = 2)
   # D8: fitted on the curves observed in all components
   cell <- run_cell(tfb_mfpc(mv))
-  expect_cell_tf(cell, "tfb_mv", 4, na = 2, names = as.character(1:4))
+  expect_cell_tf(cell, "tfb_mv", 4, na = 2)
   expect_true(is_tfb_mfpc(cell$value))
 
   # NA function in only one component
@@ -1216,7 +1216,7 @@ test_that("tf_rebase onto an MFPCA basis keeps NA functions", {
   a_new[2, , ] <- NA
   new <- suppressWarnings(tfd_mv(a_new, arg = canon_arg))
   cell <- run_cell(tf_rebase(new, fit))
-  expect_cell_tf(cell, "tfb_mv", 3, na = 2, names = as.character(1:3))
+  expect_cell_tf(cell, "tfb_mv", 3, na = 2, names = NULL)
   expect_null(unclass(tf_components(cell$value)$x)[[2]])
 })
 
@@ -1377,21 +1377,26 @@ fpc_level_method <- function(data, arg, ...) {
 }
 
 test_that("custom tfb_fpc methods: scores and ids", {
-  levels_mat <- matrix(rep(1:4, each = 21), 4, 21)
+  levels_mat <- matrix(rep(1:4, times = 21), 4, 21) # row i is constant i
   d <- mat_to_long(levels_mat, ids = c("d", "b", "c", "a"))
   cell <- run_cell(tfb_fpc(d, method = fpc_level_method))
   # ids in order of appearance and scores attached to the right curves: the
   # true levels are d < b < c < a (was: sorted labels, scores in order of
   # appearance, so attached to the wrong curves, #319)
   expect_cell_tf(cell, "tfb_fpc", 4, names = c("d", "b", "c", "a"))
-  expect_identical(names(sort(tf_fmean(cell$value))), c("d", "b", "c", "a"))
+  expect_equal(tf_fmean(cell$value), c(d = 1, b = 2, c = 3, a = 4))
+  expect_equal(
+    map_dbl(unclass(cell$value), \(cf) cf[2]),
+    c(d = 1, b = 2, c = 3, a = 4)
+  )
   # with a missing curve in the middle
   d$value[d$id == "b"] <- NA
   cell <- run_cell(tfb_fpc(d, method = fpc_level_method))
   expect_cell_tf(cell, "tfb_fpc", 4, na = 2, names = c("d", "b", "c", "a"))
-  expect_identical(
-    names(sort(tf_fmean(cell$value[-2]))),
-    c("d", "c", "a")
+  expect_equal(tf_fmean(cell$value[-2]), c(d = 1, c = 3, a = 4))
+  expect_equal(
+    map_dbl(unclass(cell$value[-2]), \(cf) cf[2]),
+    c(d = 1, c = 3, a = 4)
   )
   # a method must return one row of scores per function
   bad_method <- function(data, arg) {
@@ -1402,6 +1407,34 @@ test_that("custom tfb_fpc methods: scores and ids", {
   cell <- run_cell(tfb_fpc(d, method = bad_method))
   expect_cell_error(cell, "one row of scores per function")
   expect_s3_class(cell$error, "tf_error_fpc_scores")
+  # ... and scores with one column per eigenfunction, all numeric (was:
+  # internal errors or silently recycled scores, #319)
+  bad_returns <- list(
+    wrong_cols = \(ret) {
+      ret$scores <- cbind(ret$scores, 0)
+      ret
+    },
+    char_scores = \(ret) {
+      ret$scores <- matrix(as.character(ret$scores), ncol = 1)
+      ret
+    },
+    no_efunctions = \(ret) {
+      ret$efunctions <- NULL
+      ret
+    },
+    short_mu = \(ret) {
+      ret$mu <- ret$mu[-1]
+      ret
+    },
+    not_a_list = \(ret) "a"
+  )
+  for (nm in names(bad_returns)) {
+    bad_method <- function(data, arg)
+      bad_returns[[nm]](fpc_level_method(data, arg))
+    cell <- run_cell(tfb_fpc(d, method = bad_method))
+    expect_cell_error(cell, "must return numeric")
+    expect_s3_class(cell$error, "tf_error_fpc_scores")
+  }
 })
 
 # Signatures (C10) ----------------------------------------------------------------
@@ -1633,7 +1666,7 @@ test_that("tf_mv with staggered component masks", {
     list(x = 2L, y = 4L)
   )
   cell <- run_cell(tfb_mfpc(mv))
-  expect_cell_tf(cell, "tfb_mv", 6, na = c(2, 4), names = as.character(1:6))
+  expect_cell_tf(cell, "tfb_mv", 6, na = c(2, 4))
   expect_identical(
     lapply(tf_components(cell$value), \(comp) unname(which(is.na(comp)))),
     list(x = c(2L, 4L), y = c(2L, 4L))
@@ -1661,11 +1694,11 @@ test_that("tfb_mfpc objects with NA curves", {
   expect_identical(unname(which(is.na(mf_na))), 2L)
   # demotion keeps the NA curve (was: error "'names' attribute", #321)
   cell <- run_cell(mf_na * 2)
-  expect_cell_tf(cell, "tfb_mv", 3, na = 2, names = as.character(1:3))
+  expect_cell_tf(cell, "tfb_mv", 3, na = 2)
   # an all-NA batch is rescored to NA curves (was: error, #321)
   all_na <- suppressWarnings(tfd_mv(a[1:2, , ] * NA, arg = canon_arg))
   cell <- run_cell(tf_rebase(all_na, fit))
-  expect_cell_tf(cell, "tfb_mv", 2, na = 1:2, names = c("1", "2"))
+  expect_cell_tf(cell, "tfb_mv", 2, na = 1:2)
   expect_true(is_tfb_mfpc(cell$value))
 })
 

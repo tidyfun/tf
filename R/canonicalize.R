@@ -45,7 +45,16 @@ canon_split_matrix <- function(data, arg = NULL, call = caller_env()) {
 # long data: one function per distinct id, in order of first appearance;
 # unused factor levels are ignored. Each column selector (name or number) is
 # resolved on its own.
-canon_split_df <- function(data, id = 1, arg = 2, value = 3) {
+canon_split_df <- function(
+  data,
+  id = 1,
+  arg = 2,
+  value = 3,
+  call = caller_env()
+) {
+  check_df_column(data, id, "id", call)
+  check_df_column(data, arg, "arg", call)
+  check_df_column(data, value, "value", call)
   ids <- data[[id]]
   args <- data[[arg]]
   values <- data[[value]]
@@ -81,9 +90,29 @@ canon_split_df <- function(data, id = 1, arg = 2, value = 3) {
   )
 }
 
+# a column selector (one name or number) must select an existing column
+check_df_column <- function(data, sel, what, call) {
+  ok <- length(sel) == 1 &&
+    !is.na(sel) &&
+    ((is.character(sel) && sel %in% names(data)) ||
+      (is.numeric(sel) && sel >= 1 && sel <= ncol(data) && sel == round(sel)))
+  if (!ok) {
+    cli::cli_abort(
+      c(
+        "{.arg {what}} must select one column of {.arg data}.",
+        x = "Can't find column {.val {sel}} among {.val {names(data)}}."
+      ),
+      call = call
+    )
+  }
+  invisible(NULL)
+}
+
 # vectors of evaluations or (arg, value) pairs (2-column matrices / data
-# frames); NULL or all-NA entries are NA functions
-canon_split_list <- function(data, arg = NULL) {
+# frames); NULL or all-NA entries are NA functions. `index_warning`: warn if
+# index positions are used for missing `arg` (tfd(), as on main; the tfb
+# constructors used the matrix method's rules, which don't warn)
+canon_split_list <- function(data, arg = NULL, index_warning = TRUE) {
   if (!length(data)) {
     # no functions: the grid(s) in `arg` only define the grid of the result
     return(list(arg = arg, data = list()))
@@ -109,7 +138,7 @@ canon_split_list <- function(data, arg = NULL) {
         ))
       }
       arg <- list(seq_len(lens))
-      if (lens > 0) {
+      if (lens > 0 && index_warning) {
         cli::cli_warn("No {.arg arg} values supplied, using index positions.")
       }
     }
@@ -122,11 +151,19 @@ canon_split_list <- function(data, arg = NULL) {
     return(list(arg = arg, data = data, shared = FALSE))
   }
   # matrices of functions (rows) on a common grid `arg`: stack their rows, as
-  # rbind() does (their row names are the names, not the list names)
-  rows <- map_lgl(data[!na_entries], \(x) {
-    is.matrix(x) && is.numeric(x) && ncol(x) == length(arg)
-  })
-  if (is.numeric(arg) && !is.list(arg) && all(rows) && !any(na_entries)) {
+  # rbind() does (their row names are the names, not the list names). Without
+  # `arg`, the grid comes from the column names as for a matrix, and
+  # 2-column matrices are (arg, value) pairs.
+  ncols <- map_int(data[!na_entries], \(x) if (is.matrix(x)) ncol(x) else NA)
+  rows <- map_lgl(data[!na_entries], \(x) is.matrix(x) && is.numeric(x))
+  stack <- all(rows) &&
+    !any(na_entries) &&
+    if (is.null(arg)) {
+      length(unique(ncols)) == 1 && ncols[1] != 2
+    } else {
+      is.numeric(arg) && !is.list(arg) && all(ncols == length(arg))
+    }
+  if (stack) {
     return(canon_split_matrix(bind_list(unname(data)), arg))
   }
   two_col <- map_lgl(data[!na_entries], \(x) {

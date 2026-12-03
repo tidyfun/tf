@@ -4,22 +4,32 @@
 
 * `tfd()`, `tfb_spline()` and `tfb_fpc()` now share one canonicalization step
   for raw input (matrices, vectors, lists, long data frames and `tf` objects),
-  so the same input gives the same functions, names, order and domain in every
+  so the same input gives the same functions, names and order in every
   family (#319). In detail:
   * Functions and their names follow the order of first appearance of the ids
     in long data for all families; unused factor levels are ignored.
   * Names always come from `data` (rownames, ids or list names), never from
     `arg`, and are repaired the same way everywhere (`NA`, blank and duplicated
     names as in `vctrs::vec_as_names(repair = "unique")`; numeric-looking names
-    are kept). Unnamed input stays unnamed, also for `tfb_spline()`, and no
-    function is dropped because of its name.
+    are kept). Unnamed input stays unnamed, also for `tfb_spline()` and
+    `tfb_mfpc()` (before: names `"1"`, `"2"`, ...), and so do results derived
+    from such objects (e.g. `tf_integrate()`, `tf_fmean()`, `tf_derive()`,
+    `tf_zoom()`, the row names of `as.matrix()`). No function is dropped
+    because of its name.
   * Duplicated values of a shared `arg` grid abort in every family; duplicated
     (id, arg) pairs in long data abort for `tfd()` and `tfb_fpc()` and are fit
     as replicates by `tfb_spline()`.
-  * Without a supplied `domain`, `tfb_spline()` and `tfb_fpc()` use the range of
-    the observed `arg`s (without a warning); a supplied `domain` that excludes
-    observed `arg`s aborts, a wider one is reset to the observed range by
-    `tfb_fpc()` (with a warning).
+  * Domains: `tfd()` uses a supplied `domain` or else the range of the
+    supplied `arg` grid (also where all values at its ends are `NA`).
+    `tfb_spline()` uses a supplied `domain` or else the range of the observed
+    `arg`s (without a warning); `tfb_fpc()` always uses the range of the
+    observed `arg`s, since FPCs can't be extrapolated (a wider supplied
+    `domain` is reset with a warning). A supplied `domain` that excludes
+    observed `arg`s aborts in every family.
+  * Long data frames with an `id`, `arg` or `value` selector that doesn't
+    select a column abort with the same informative error in every family.
+  * Lists of vectors without `arg` warn about using index positions for
+    `tfd()` only, as before; the tfb families stay silent.
   * Re-evaluating a `tf` on new `arg`s with `tfd()` or `tf_interpolate()`
     keeps its domain (before: the range of the new `arg`). Integrals with
     default limits of a regular `tfd` re-evaluated on a sub-interval are
@@ -27,8 +37,12 @@
     `tf_warning_integration_limits` that suggests explicit limits,
     `tfd(x, domain = ...)` or `tf_zoom()`; for `tfb`, `tf_integrate()`
     evaluates the basis at limits outside of `arg`. Internal callers
-    (`tf_fmean()` and friends, registration, derivatives of `tfb` with
-    non-identity links) give the same results as before.
+    (`tf_fmean()` and friends, derivatives of `tfb` with non-identity links)
+    give the same results as before. Registration (`tf_register()`,
+    `tf_estimate_warps()`) of a re-evaluated `tfd` works on the range of its
+    `arg`s and gives the same warps, aligned functions and template as for the
+    same data constructed on the new `arg` (as before), but the results now
+    report the input's domain; function-wise summaries are unchanged.
   * Empty input with `arg` gives a length-0 `tfd` prototype on the sorted,
     unique, finite `arg` values in every entry point of `tfd()`; the tfb
     families return their length-0 prototype without basis (#323).
@@ -36,14 +50,19 @@
     and column numbers.
   * `tfb_fpc()` gains a `list` method and a `domain` argument for `tf` input.
   * A list of matrices (functions in rows) on a common `arg` grid is stacked
-    like `rbind()` in every family (before: only by `tfb_spline()`), with
-    names from the row names.
+    like `rbind()` in every family (before: only by `tfb_spline()` and
+    `tfb_fpc()`), with names from the row names; without `arg`, the grid comes
+    from the column names as for a matrix (2-column matrices without `arg`
+    are (arg, value) pairs, as before for `tfd()`).
 * Custom `method`s for `tfb_fpc()` get a data frame whose `id` is a factor with
   levels in order of first appearance and must return one row of scores per
-  level, in that order; `tfb_fpc()` now aborts otherwise.
+  level, in that order, and numeric `mu` (one value per `arg`), `efunctions`
+  (one row per `arg`) and `scores` (one column per eigenfunction);
+  `tfb_fpc()` now aborts with class `tf_error_fpc_scores` otherwise.
 * `fpc_wsvd()` (the default method of `tfb_fpc()`) aborts with an informative
   error for fewer than 2 functions or functions without variation around
-  their mean (#319).
+  their mean, and `tfb_fpc()` for data observed at a single `arg` value
+  (class `tf_error_fpc_too_few`) (#319).
 * `NA` functions keep their position in all basis representations (#321):
   `tfb_spline()`, `tfb_fpc()`, `tfb()`, `tfb_mv()`, `tf_rebase()` and
   `vec_cast()` onto a `tfb` return `NA` entries where the input has `NA`
@@ -53,8 +72,8 @@
   `tf_na_entries_created` like `tfd()`; converting, re-evaluating or
   rebasing a `tf` whose `NA` functions exist already is silent in all
   families (also `tfd(<tf>)`, which warned before), only functions that
-  become `NA` (no values left on the new `arg`) warn. Casts that drop
-  information still need `vctrs::allow_lossy_cast()`.
+  become `NA` (no values left on the new `arg`) warn. `vec_cast()` onto a
+  `tfb` is lossy and still needs `vctrs::allow_lossy_cast()`.
 * Input consisting only of `NA` functions gives `NA` functions in a spline
   basis on the supplied grid for `tfb_spline()` (also for summaries like
   `mean()`) and for `tf_rebase()` onto an existing basis; `tfb_fpc()` aborts

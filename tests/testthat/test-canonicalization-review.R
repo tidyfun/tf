@@ -273,3 +273,159 @@ test_that("lists of matrices are stacked in all families", {
     )
   }
 })
+
+test_that("non-existent column selectors abort informatively in all families", {
+  d <- data.frame(id = rep(1:3, each = 5), t = rep(1:5, 3), y = rnorm(15))
+  bad <- list(
+    list(id = "nope", arg = "t", value = "y"),
+    list(id = 1, arg = 7, value = 3),
+    list(id = 1, arg = 2, value = "z"),
+    list(id = 0, arg = 2, value = 3)
+  )
+  for (sel in bad) {
+    what <- names(sel)[!map_lgl(sel, \(s) s %in% c(names(d), 1:3))]
+    for (cls in c("tfd", "tfb_spline", "tfb_fpc")) {
+      ctor <- get(cls)
+      err <- expect_error(
+        do.call(ctor, c(list(d), sel)),
+        "must select one column"
+      )
+      expect_match(conditionMessage(err), paste0("`", what, "`"), info = cls)
+      expect_match(conditionMessage(err), "Can't find column", info = cls)
+    }
+  }
+})
+
+test_that("missing `arg`: index-position conditions as on main", {
+  # messages / warnings about the grid (other conditions, e.g. about the fit,
+  # don't matter here)
+  grid_conds <- function(expr) {
+    conds <- character()
+    keep <- \(cnd) {
+      msg <- conditionMessage(cnd)
+      if (grepl("index positions|Column names", msg)) {
+        conds <<- c(conds, paste(class(cnd)[2], msg))
+      }
+    }
+    withCallingHandlers(
+      value <- expr,
+      warning = \(w) {
+        keep(w)
+        invokeRestart("muffleWarning")
+      },
+      message = \(m) {
+        keep(m)
+        invokeRestart("muffleMessage")
+      }
+    )
+    list(value = value, conds = conds)
+  }
+  m <- rv_mat(4)
+  mc <- m
+  colnames(mc) <- letters[1:21]
+  l <- list(m[1, ], m[2, ], m[3, ], m[4, ])
+  lm <- list(m[1:2, ], m[3:4, ])
+  for (cls in c("tfd", "tfb_spline", "tfb_fpc")) {
+    ctor <- get(cls)
+    # matrices: silent without column names, a message for unsuitable ones
+    expect_length(grid_conds(ctor(m))$conds, 0)
+    cnd <- grid_conds(ctor(mc))$conds
+    expect_length(cnd, 1)
+    expect_match(cnd, "^message Column names not suitable", info = cls)
+    # lists of matrices are stacked like a matrix (main: error for tfd)
+    res <- grid_conds(ctor(lm))
+    expect_length(res$conds, 0)
+    expect_equal(
+      tf_evaluations(res$value),
+      tf_evaluations(grid_conds(ctor(m))$value),
+      info = cls
+    )
+  }
+  # lists of vectors: a warning for tfd, nothing for tfb (was: a new warning
+  # for tfb, #319)
+  cnd <- grid_conds(tfd(l))$conds
+  expect_length(cnd, 1)
+  expect_match(cnd, "^warning No `arg` values supplied, using index positions")
+  expect_length(grid_conds(tfb_spline(l))$conds, 0)
+  expect_length(grid_conds(tfb_fpc(l))$conds, 0)
+})
+
+test_that("tfb_mfpc keeps unnamed input unnamed (D3)", {
+  m <- rv_mat(8)
+  mv <- tfd_mv(list(x = tfd(m, arg = rv_arg), y = tfd(m^2, arg = rv_arg)))
+  fit <- tfb_mfpc(mv)
+  expect_null(names(fit))
+  expect_null(rownames(tf_mfpc_scores(fit)))
+  expect_null(names(tf_components(fit)$x))
+  # printing, formatting, subsetting and concatenating don't need names
+  expect_output(print(fit))
+  expect_length(format(fit), 8)
+  expect_null(names(fit[2:3]))
+  expect_length(c(fit[1:2], fit[3]), 3)
+  expect_null(names(c(fit[1:2], fit[3])))
+  # rescoring new data
+  expect_null(names(tf_rebase(mv[1:3], fit)))
+  # named input keeps its names
+  names(mv) <- letters[1:8]
+  expect_identical(names(tfb_mfpc(mv)), letters[1:8])
+})
+
+test_that("tfb_fpc aborts informatively for a grid with a single `arg`", {
+  inputs <- list(
+    list(matrix(c(1, 2, 4), ncol = 1), arg = 0.5),
+    list(data.frame(id = 1:3, arg = 0.5, value = c(1, 2, 4)))
+  )
+  for (input in inputs) {
+    expect_error(
+      do.call(tfb_fpc, input),
+      "single `arg` value",
+      class = "tf_error_fpc_too_few"
+    )
+  }
+  # single observations of *some* functions are imputed, as on main
+  m <- rv_mat(6)
+  m[2, -5] <- NA
+  fit <- suppressMessages(suppressWarnings(tfb_fpc(m, arg = rv_arg)))
+  expect_length(fit, 6)
+  expect_false(anyNA(fit))
+})
+
+test_that("re-gridded input registers like data built on the sub-grid (D6)", {
+  # (was: different affine warps and errors for cc: the algorithms used the
+  # domain kept by re-gridding instead of the observed range)
+  a <- seq(0, 1, length.out = 41)
+  sh <- c(-0.06, -0.03, 0, 0.03, 0.06)
+  m <- t(sapply(sh, \(s) sin(2 * pi * (a + s)) + 0.5 * a))
+  sub <- 7:35
+  xs <- suppressWarnings(tfd(tfd(m, arg = a), arg = a[sub]))
+  xz <- tfd(m[, sub], arg = a[sub])
+  expect_identical(tf_domain(xs), c(0, 1))
+  quiet <- \(expr) suppressWarnings(suppressMessages(expr))
+  reg_args <- function(x, meth) {
+    args <- list(x, method = meth)
+    if (meth == "landmark") {
+      peaks <- a[sub][map_int(tf_evaluations(x), which.max)]
+      args$landmarks <- matrix(peaks, ncol = 1)
+    }
+    args
+  }
+  for (meth in c("affine", "srvf", "cc", "landmark")) {
+    rs <- quiet(do.call(tf_register, reg_args(xs, meth)))
+    rz <- quiet(do.call(tf_register, reg_args(xz, meth)))
+    for (acc in list(tf_inv_warps, tf_aligned, tf_template)) {
+      expect_equal(
+        tf_evaluations(acc(rs)),
+        tf_evaluations(acc(rz)),
+        info = meth
+      )
+    }
+    # results report the input's domain
+    expect_identical(tf_domain(tf_aligned(rs)), c(0, 1), info = meth)
+    expect_identical(tf_domain(tf_inv_warps(rs)), c(0, 1), info = meth)
+    # warps estimated separately agree as well
+    ws <- quiet(do.call(tf_estimate_warps, reg_args(xs, meth)))
+    wz <- quiet(do.call(tf_estimate_warps, reg_args(xz, meth)))
+    expect_equal(tf_evaluations(ws), tf_evaluations(wz), info = meth)
+    expect_identical(tf_domain(ws), c(0, 1), info = meth)
+  }
+})

@@ -5,7 +5,8 @@ new_tfb_spline <- function(
   global = FALSE,
   verbose = FALSE,
   ...,
-  spec_override = NULL
+  spec_override = NULL,
+  domain_checked = FALSE
 ) {
   if (vec_size(data) == 0) {
     ret <- new_vctr(
@@ -22,17 +23,21 @@ new_tfb_spline <- function(
   domain <- domain %||% range(data$arg)
   arg_u <- uniquecombs(data$arg, ordered = TRUE)
 
-  assert_numeric(
-    domain,
-    finite = TRUE,
-    any.missing = FALSE,
-    sorted = TRUE,
-    len = 2,
-    unique = TRUE
-  )
-  u_args <- unlist(arg_u, use.names = FALSE)
-  if (domain[1] > min(u_args) || max(u_args) > domain[2]) {
-    cli::cli_abort("Evaluations must be inside the domain.")
+  # canonical input (tfb_spline_from_canon()) comes with a domain validated by
+  # tf_canonicalize(); only direct internal callers need these checks
+  if (!domain_checked) {
+    assert_numeric(
+      domain,
+      finite = TRUE,
+      any.missing = FALSE,
+      sorted = TRUE,
+      len = 2,
+      unique = TRUE
+    )
+    u_args <- unlist(arg_u, use.names = FALSE)
+    if (domain[1] > min(u_args) || max(u_args) > domain[2]) {
+      cli::cli_abort("Evaluations must be inside the domain.")
+    }
   }
 
   # explicit factor-conversion to avoid reordering:
@@ -389,7 +394,7 @@ tfb_spline.list <- function(
   verbose = TRUE,
   ...
 ) {
-  raw <- canon_split_list(data, arg)
+  raw <- canon_split_list(data, arg, index_warning = FALSE)
   canon <- tf_canonicalize(
     raw$arg,
     raw$data,
@@ -623,7 +628,8 @@ tfb_spline_from_canon <- function(canon, domain = NULL, ..., na_known = NULL) {
   fit <- new_tfb_spline(
     canon_long(canon),
     domain = domain %||% canon_domain(canon, "observed"),
-    ...
+    ...,
+    domain_checked = TRUE
   )
   restore_na_entries(fit, is_na, canon$names)
 }

@@ -121,7 +121,7 @@ tfb_mfpc.tf_mv <- function(
       class = "tf_error_fpc_too_few"
     )
   }
-  names_out <- names(data) %||% as.character(seq_len(vec_size(data)))
+  names_out <- names(data)
   fit <- mfpc_fit(
     data[!na_curves],
     weights = weights,
@@ -178,7 +178,7 @@ mfpc_fit <- function(
   d <- length(comps)
   domain <- tf_domain(data)
   n <- vec_size(data)
-  ids <- names(data) %||% as.character(seq_len(n))
+  ids <- names(data)
   dots <- list(...)
 
   # 1. univariate FPCA per component (full spec incl. error_variance for SNR)
@@ -560,7 +560,7 @@ mfpc_rescore <- function(newdata, mfpc_obj, arg = NULL) {
   # completely missing curves stay NA functions; only the others are scored
   # (an all-NA batch has nothing to score, #321)
   na_curves <- is.na(newdata)
-  names_out <- names(newdata) %||% as.character(seq_len(vec_size(newdata)))
+  names_out <- names(newdata)
   base_comps <- tf_components(mfpc_obj)
   if (all(na_curves)) {
     out <- map(
