@@ -11,11 +11,30 @@
   aborts with an informative error naming the affected ids and `arg` values,
   telling exact duplicate rows apart from conflicting values, instead of a
   cryptic `purrr` index error from deep inside the constructor (#311).
-* `tfd.data.frame()` no longer creates corrupt `tfd_reg` objects from regular
-  data with `NA` values at `arg`s not shared by all functions (e.g. a leading
-  all-`NA` function on a different grid) or at duplicated `(id, arg)` pairs.
-  Such `NA` rows are now dropped, as for irregular data; the order of the
-  functions and the default domain don't change (#314).
+* `tfd()` constructors now handle missing values the same way (#314), which
+  fixes several cases that created corrupt `tfd_reg` objects or errored:
+  * missing evaluations are dropped together with their `arg`; entries without
+    any observed value become `NA` functions. Previously, `tfd.data.frame()`
+    could build a `tfd_reg` whose grid did not fit its values, e.g. with a
+    leading all-`NA` function on another grid or `NA`s at `arg`s that only
+    some functions have, and kept `NA`s inside `tfd_reg` objects.
+  * data frames and lists of (`arg`, `value`) pairs give a `tfd_reg` whenever
+    all non-`NA` functions are observed on the same grid, regardless of row
+    order. Matrices, vectors and lists of vectors with missing values in
+    partially observed entries stay irregular, as before.
+  * `tfd.list()` no longer moves values to the wrong `arg` for vectors with
+    `NA`s and no `arg` (e.g. `list(c(1, NA, 3), c(4, NA, 6))` was stored on
+    `arg = 1:2`), and accepts `NA` entries next to 2-column entries.
+  * the default domain is the range of all supplied `arg`s, including those of
+    missing values and `NA` functions; only observed `arg`s must lie inside an
+    explicit `domain`.
+  * all-`NA` input gives valid vectors of `NA` functions on the supplied grid,
+    also for logical `NA` vectors in lists. Data frames without any usable
+    `id` or `arg` give the length-0 prototype. An explicit `domain` is checked
+    for all inputs.
+  * `NA` rows that duplicate an observed `(id, arg)` in `tfd.data.frame()`
+    are dropped, as for irregular data, instead of being reported as
+    duplicates.
 * `tfd(list())` returns the length-0 prototype instead of erroring with
   "subscript out of bounds" (#296).
 * `tf_evaluate()` on `tfb` objects (and hence `f[i, j]`) no longer errors when

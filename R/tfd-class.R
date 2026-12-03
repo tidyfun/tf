@@ -14,6 +14,18 @@ warn_na_entries_created <- function(na_indices) {
   ))
 }
 
+assert_domain <- function(domain, .var.name = "domain") {
+  assert_numeric(
+    domain,
+    finite = TRUE,
+    any.missing = FALSE,
+    sorted = TRUE,
+    len = 2,
+    unique = TRUE,
+    .var.name = .var.name
+  )
+}
+
 new_tfd <- function(
   arg = NULL,
   datalist = NULL,
@@ -45,7 +57,9 @@ new_tfd <- function(
   truly_empty <- vec_size(datalist) == 0 ||
     (!any(map_lgl(datalist, is.null)) && all(lengths(datalist) == 0L))
   if (truly_empty) {
-    arg <- arg %||% list(numeric())
+    if (!length(arg)) {
+      arg <- list(numeric())
+    }
     domain <- domain %||% c(NA_real_, NA_real_)
     subclass <- if (regular) "tfd_reg" else "tfd_irreg"
     datalist <- list()
@@ -60,129 +74,147 @@ new_tfd <- function(
     return(ret)
   }
 
-  # All-NA input with size > 0: produce a length-n vector of NA functions
-  # rather than silently collapsing to length 0. Entries may arrive either as
-  # NA vectors or already converted to NULL placeholders (tf's NA
-  # representation), so check per entry -- `unlist()` drops NULLs.
-  all_na_input <- all(
-    map_lgl(datalist, \(x) is.null(x) || allMissing(x))
-  )
-  if (all_na_input) {
-    n <- vec_size(datalist)
-    arg_list <- if (is.null(arg)) {
-      list(seq_len(max(lengths(datalist), 1L)))
-    } else {
-      ensure_list(arg)
-    }
-    arg_values <- unlist(arg_list, use.names = FALSE)
-    domain <- domain %||%
-      if (length(arg_values)) range(arg_values) else c(NA_real_, NA_real_)
-    if (
-      !is.finite(domain[1]) || !is.finite(domain[2]) || domain[1] == domain[2]
-    ) {
-      domain <- c(NA_real_, NA_real_)
-    }
-    subclass <- if (regular) "tfd_reg" else "tfd_irreg"
-    # All entries are NA, so each becomes a NULL placeholder (tf's NA representation)
-    null_data <- vector("list", n)
-    names(null_data) <- names(datalist)
-    warn_na_entries_created(seq_len(n))
-    arg_attr <- if (regular) list(sort(arg_list[[1]])) else numeric(0)
-    ret <- new_vctr(
-      null_data,
-      arg = arg_attr,
-      domain = domain,
-      evaluator = evaluator_f,
-      evaluator_name = evaluator,
-      class = c(subclass, "tfd", "tf")
-    )
-    return(ret)
-  }
-
+  # How missing values are handled -- the same for all constructors:
+  # * NA evaluations are not stored: they are dropped together with their
+  #   `arg`. Entries without any observed value become NA functions (`NULL`).
+  # * The result is regular if the caller allows it (`regular = TRUE`) and all
+  #   non-NA functions are observed on the same (sorted) grid.
+  # * The default domain is the range of all supplied (finite) `arg` values,
+  #   including those of missing evaluations and of NA functions. Only the
+  #   `arg`s of observed values must lie inside the domain.
   assert_string(evaluator)
   assert_function(evaluator_f, args = c("x", "arg", "evaluations"), nargs = 3)
-
-  # arg/datalist length invariant: regular -> shared arg (list of length 1);
-  # irregular -> per-entry arg list (length 1 = shared, or length n).
-  # Every non-NA data entry must have length matching its arg vector.
-  arg_list <- ensure_list(arg)
-  if (length(arg_list) != 1 && length(arg_list) != length(datalist)) {
-    cli::cli_abort(
-      "Length of {.arg arg} list ({length(arg_list)}) must be 1 or match length of {.arg data} ({length(datalist)})."
-    )
+  if (!is.null(domain)) {
+    assert_domain(domain)
   }
-  arg_lens <- lengths(arg_list)
-  data_lens <- lengths(datalist)
-  bad <- map_lgl(seq_along(datalist), \(i) {
-    x <- datalist[[i]]
-    if (is.null(x) || allMissing(x)) {
-      return(FALSE)
-    }
-    expected <- if (length(arg_list) == 1) arg_lens[1] else arg_lens[i]
-    length(x) != expected
-  })
-  if (any(bad)) {
-    bad_idx <- which(bad)
-    cli::cli_abort(c(
-      "Lengths of {.arg arg} do not match lengths of {.arg data} entries.",
-      i = "Mismatched entries at indices: {.val {bad_idx}}.",
-      i = "Data lengths there: {.val {data_lens[bad]}}."
-    ))
-  }
-
-  # sort args and values by arg:
-  arg_o <- map(arg, order)
-  arg <- map2(arg, arg_o, \(x, y) x[y])
-  datalist <- map2(datalist, arg_o, \(x, y) unname(x[y]))
-
-  domain <- domain %||% range(arg, na.rm = TRUE)
-  assert_numeric(
-    domain,
-    finite = TRUE,
-    any.missing = FALSE,
-    sorted = TRUE,
-    len = 2,
-    unique = TRUE
-  )
-  u_args <- unlist(arg, use.names = FALSE)
-  if (domain[1] > min(u_args) || max(u_args) > domain[2]) {
-    cli::cli_abort("Evaluations must be inside the domain.")
-  }
-
-  if (!regular) {
-    datalist <- map2(
-      datalist,
-      arg,
-      function(x, y) {
-        if (is.null(x) || allMissing(x)) {
-          return(NULL)
-        }
-        this_arg <- unname(y[!is.na(x)])
-        list(arg = this_arg, value = unname(x[!is.na(x)]))
-      }
-    )
-    nas <- map_lgl(datalist, is.null)
-    n_null <- sum(nas)
-    if (n_null > 0) {
-      warn_na_entries_created(which(nas))
-    }
-    arg <- numeric(0)
-    class <- "tfd_irreg"
-  } else {
-    nas <- map_lgl(datalist, \(x) is.null(x) || allMissing(x))
-    if (any(nas)) {
-      warn_na_entries_created(which(nas))
-    }
-    datalist <- map_if(datalist, nas, \(x) NULL)
-    # shared grid: take it from a non-NA entry, NA entries' args may differ
-    # (all-NA input returned above, so there is one)
-    arg <- list(arg[[if (length(arg) > 1) which(!nas)[1] else 1]])
-    class <- "tfd_reg"
-  }
-
   if (!is.null(names(datalist))) {
     # ensure "unique" names
     names(datalist) <- vec_as_names(names(datalist), repair = "unique")
+  }
+  n <- vec_size(datalist)
+  if (is.null(arg)) {
+    arg <- list(seq_len(max(lengths(datalist), 1L)))
+  }
+  arg_list <- ensure_list(arg)
+  shared <- length(arg_list) == 1
+  if (!shared && length(arg_list) != n) {
+    cli::cli_abort(
+      "Length of {.arg arg} list ({length(arg_list)}) must be 1 or match length of {.arg data} ({n})."
+    )
+  }
+  # every entry with observed values must have one value per `arg`:
+  all_missing <- map_lgl(datalist, \(x) is.null(x) || allMissing(x))
+  arg_lens <- if (shared) rep(length(arg_list[[1]]), n) else lengths(arg_list)
+  bad <- !all_missing & lengths(datalist) != arg_lens
+  if (any(bad)) {
+    cli::cli_abort(c(
+      "Lengths of {.arg arg} do not match lengths of {.arg data} entries.",
+      i = "Mismatched entries at indices: {.val {which(bad)}}.",
+      i = "Data lengths there: {.val {lengths(datalist)[bad]}}."
+    ))
+  }
+
+  supplied_args <- if (shared) {
+    arg_list[[1]]
+  } else {
+    unlist(arg_list, use.names = FALSE)
+  }
+  supplied_args <- supplied_args[is.finite(supplied_args)]
+
+  if (all(all_missing)) {
+    # All-NA input with size > 0: a length-n vector of NA functions rather
+    # than silently collapsing to length 0, on the supplied grid.
+    if (is.null(domain)) {
+      domain <- if (length(unique(supplied_args)) > 1) {
+        range(supplied_args)
+      } else {
+        c(NA_real_, NA_real_)
+      }
+    }
+    grid <- sort(unique(supplied_args))
+    if (!anyNA(domain)) {
+      grid <- grid[grid >= domain[1] & grid <= domain[2]]
+    }
+    null_data <- vector("list", n)
+    names(null_data) <- names(datalist)
+    warn_na_entries_created(seq_len(n))
+    return(new_vctr(
+      null_data,
+      arg = if (regular) list(grid) else numeric(0),
+      domain = domain,
+      evaluator = evaluator_f,
+      evaluator_name = evaluator,
+      class = c(if (regular) "tfd_reg" else "tfd_irreg", "tfd", "tf")
+    ))
+  }
+
+  # sort by arg and drop missing evaluations; for a shared arg, sort only once
+  if (shared) {
+    arg_o <- order(arg_list[[1]])
+    arg_sorted <- unname(arg_list[[1]][arg_o])
+  }
+  entries <- map2(datalist, seq_len(n), \(x, i) {
+    if (all_missing[i]) {
+      return(NULL)
+    }
+    if (shared) {
+      a <- arg_sorted
+      x <- x[arg_o]
+    } else {
+      o <- order(arg_list[[i]])
+      a <- unname(arg_list[[i]][o])
+      x <- x[o]
+    }
+    x <- unname(x)
+    if (anyNA(x)) {
+      observed <- !is.na(x)
+      a <- a[observed]
+      x <- x[observed]
+    }
+    list(arg = a, value = x)
+  })
+
+  observed_args <- map(entries[!all_missing], "arg")
+  # observed args are sorted: their range comes from the first & last ones
+  arg_range <- c(
+    min(map_dbl(observed_args, \(a) a[1])),
+    max(map_dbl(observed_args, \(a) a[length(a)]))
+  )
+  if (anyNA(arg_range) || any(!is.finite(arg_range))) {
+    cli::cli_abort(
+      "{.arg arg} values of observed evaluations must be finite and not missing."
+    )
+  }
+  if (is.null(domain)) {
+    if (length(unique(supplied_args)) < 2) {
+      cli::cli_abort(c(
+        "Can't infer the {.arg domain} from a single {.arg arg} value.",
+        i = "Supply {.arg domain}."
+      ))
+    }
+    domain <- range(supplied_args)
+  }
+  if (domain[1] > arg_range[1] || arg_range[2] > domain[2]) {
+    cli::cli_abort("Evaluations must be inside the domain.")
+  }
+
+  if (any(all_missing)) {
+    warn_na_entries_created(which(all_missing))
+  }
+  first_arg <- observed_args[[1]]
+  # compare grids by value, not storage mode (integer vs double):
+  regular <- regular &&
+    all(map_lgl(observed_args, \(a) {
+      length(a) == length(first_arg) && all(a == first_arg)
+    }))
+  if (regular) {
+    datalist <- map(entries, "value")
+    arg <- list(first_arg)
+    class <- "tfd_reg"
+  } else {
+    datalist <- entries
+    arg <- numeric(0)
+    class <- "tfd_irreg"
   }
 
   ret <- new_vctr(
@@ -209,6 +241,14 @@ new_tfd <- function(
 #' @details
 #' `tfd`-objects are list-`vctrs` of numeric vectors containing function
 #' evaluations.
+#'
+#' **Missing values**: `NA` evaluations are not stored, they are dropped
+#' together with their `arg` values. Functions without any observed value
+#' become `NA` functions. Data frames and lists of (`arg`, `value`)-pairs
+#' yield regular data (`tfd_reg`) if all non-`NA` functions are observed on
+#' the same grid; matrices and vectors with missing values in partially
+#' observed rows yield irregular data. The default `domain` is the range of
+#' all supplied `arg` values, including those of missing evaluations.
 #'
 #' **`evaluator`**: must be the (quoted or bare) name of a
 #' function with signature `function(x, arg, evaluations)` that returns
@@ -272,13 +312,10 @@ tfd.matrix <- function(
   # make factor conversion explicit to avoid reordering
   datalist <- split(data, factor(id, unique(as.character(id))))
   names(datalist) <- rownames(data)
-  # don't count as irregular if entire rows are NA and nowhere else:
-  irregular <- {
-    na_rows <- rowSums(is.na(data)) == ncol(data)
-    data_ <- data[!na_rows, ]
-    anyNA(data_)
-  }
-  new_tfd(arg, datalist, !irregular, domain, evaluator)
+  # matrices with missing values in partially observed rows are irregular:
+  na_rows <- rowSums(is.na(data)) == ncol(data)
+  regular <- !anyNA(data[!na_rows, , drop = FALSE])
+  new_tfd(arg, datalist, regular, domain, evaluator)
 }
 
 #' @rdname tfd
@@ -415,43 +452,16 @@ tfd.data.frame <- function(
   # creates NA-functions and risks dropping entire id-levels!
   keep <- which(!(is.na(data[, id]) | is.na(data[, arg])))
   data <- data[keep, c(id, arg, value)]
-  observed <- if (anyNA(data[[3]])) {
-    data[!is.na(data[[3]]), , drop = FALSE]
-  } else {
-    data
-  }
-  # regular data always has non-NA values at all the same args:
-  regular <- {
-    arg_ <- split(observed[[2]], factor(observed[[1]])) # drop missing id levels
-    length(arg_) == 1 || all(duplicated(arg_)[-1])
-  }
-  # (id, arg) pairs of observed values must be unique (#311). Rows with NA
-  # values are dropped (see below), so they may duplicate an (id, arg).
-  check_duplicated_id_arg(observed)
-  # make factor conversion explicit to avoid reordering; fix order and default
-  # domain before NA rows are dropped below
-  id_levels <- unique(data[[1]])
-  domain <- domain %||% if (nrow(data)) range(data[[2]])
-  if (regular) {
-    # NA rows must not break the shared grid (#314): if functions differ in
-    # their full grids (incl. NA rows) or repeat an (id, arg), use only the
-    # args observed in every function and drop the other NA rows. All-NA
-    # functions are kept (as NA entries) with distinct args.
-    has_obs <- vec_in(data[[1]], observed[[1]])
-    key <- new_data_frame(list(id = data[[1]], arg = data[[2]]))
-    full_args <- split(data[[2]][has_obs], factor(data[[1]][has_obs]))
-    same_grid <- length(full_args) <= 1 || all(duplicated(full_args)[-1])
-    if (!same_grid || vec_duplicate_any(key)) {
-      keep <- ifelse(has_obs, !is.na(data[[3]]), !duplicated(key))
-      data <- data[keep, , drop = FALSE]
-    }
-  }
+  # (id, arg) pairs of observed values must be unique (#311); rows with NA
+  # values are dropped in new_tfd(), so they may duplicate an (id, arg)
+  check_duplicated_id_arg(data[!is.na(data[[3]]), , drop = FALSE])
 
-  id <- factor(data[[1]], levels = as.factor(id_levels))
+  # make factor conversion explicit to avoid reordering
+  id <- factor(data[[1]], levels = as.factor(unique(data[[1]])))
   datalist <- split(data[[3]], id)
   arg <- split(data[[2]], id)
 
-  new_tfd(arg, datalist, regular, domain, evaluator)
+  new_tfd(arg, datalist, regular = TRUE, domain, evaluator)
 }
 
 # TODO this will break for multivariate data!
@@ -479,78 +489,54 @@ tfd.list <- function(
     args <- list(empty, arg = arg, domain = domain, evaluator = evaluator)
     return(do.call(tfd, args))
   }
-  vectors <- map_lgl(data, \(x) is.null(x) || (is.numeric(x) & !is.array(x)))
+  # NA functions: NULL or all-NA (possibly logical, e.g. c(NA, NA)) vectors
+  na_entries <- map_lgl(
+    data,
+    \(x) is.null(x) || (is.atomic(x) && !is.array(x) && allMissing(x))
+  )
+  vectors <- na_entries | map_lgl(data, \(x) is.numeric(x) && !is.array(x))
   if (all(vectors)) {
-    where_na <- map(data, is.na)
-    # non-empty all-NA entries become NULL markers (tf's NA representation) so
-    # new_tfd routes an all-NA input to the NA-functions branch instead of
-    # collapsing to a length-0 prototype (matches the matrix path, #262).
-    all_na <- map_lgl(where_na, \(y) length(y) > 0 && all(y))
-    data <- map2(data, where_na, \(x, y) x[!y])
-    data[all_na] <- list(NULL)
-    lens <- lengths(data)
-    nonempty <- lens != 0
-    # arg-length probe: derive the shared arg-vector length (if any) we'd
-    # use in the regular path; if it doesn't match the (post-NA-strip) data
-    # entries, the data is in fact irregular and must take the per-entry path.
-    arg_shared_len <- if (is.numeric(arg)) {
-      length(arg)
-    } else if (is.list(arg) && length(arg) == 1) {
-      length(arg[[1]])
-    } else {
-      NA_integer_
+    if (is.null(arg)) {
+      lens <- unique(lengths(data[!na_entries]))
+      if (!length(lens)) {
+        lens <- max(lengths(data))
+      }
+      if (length(lens) > 1) {
+        cli::cli_abort(c(
+          "{.arg arg} cannot be NULL for vectors of different lengths.",
+          i = "Supply {.arg arg} as a list of grids."
+        ))
+      }
+      cli::cli_warn("No {.arg arg} values supplied, using index positions.")
+      arg <- list(seq_len(max(lens, 1L)))
     }
-    arg_lens_ok <- is.na(arg_shared_len) ||
-      all(lens[nonempty] == arg_shared_len)
-    regular <- all(lens[nonempty] == lens[nonempty][1]) &
-      (is.numeric(arg) || all(duplicated(arg)[-1])) &
-      arg_lens_ok
-    # duplicated(NULL) == TRUE!
-    if (!regular) {
-      if (is.null(arg)) {
-        cli::cli_abort("{.arg arg} cannot be NULL")
-      }
-      # expand a shared arg-vector to a per-entry list before NA-stripping
-      if (is.numeric(arg) || (is.list(arg) && length(arg) == 1)) {
-        arg_vec <- if (is.numeric(arg)) arg else arg[[1]]
-        arg <- rep(list(arg_vec), length(data))
-      }
-      if (length(arg) != length(data)) {
-        cli::cli_abort(
-          "Length of {.arg arg} list does not match {.arg data} list."
-        )
-      }
-      if (any(lengths(arg)[nonempty] != lengths(where_na)[nonempty])) {
-        cli::cli_abort(
-          "Lengths of {.arg arg} vectors do not match lengths of {.arg data} list entries."
-        )
-      }
-      arg <- map2(arg, where_na, \(x, y) x[!y])
-    } else {
-      if (is.null(arg)) {
-        cli::cli_warn("No {.arg arg} values supplied, using index positions.")
-        arg <- map(data, seq_along)
-      }
-      arg <- ensure_list(arg)
-      assert_numeric(
-        arg[[1]],
-        finite = TRUE,
-        any.missing = FALSE,
-        sorted = TRUE
-      )
-    }
-  }
-  if (!any(vectors)) {
-    dims <- map(data, dim)
-    if (any(lengths(dims) != 2) || any(map_int(dims, 2) != 2)) {
+    # as for matrices: missing values in partially observed entries make the
+    # data irregular
+    regular <- !any(map_lgl(data[!na_entries], anyNA))
+  } else {
+    two_col <- map_lgl(data[!na_entries], \(x) {
+      d <- dim(x)
+      length(d) == 2 && d[2] == 2
+    })
+    if (!all(two_col)) {
       cli::cli_abort("{.arg data} cannot be formatted into dimension 2.")
     }
-    if (!all(rapply(data, is.numeric))) {
+    if (!all(rapply(data[!na_entries], is.numeric))) {
       cli::cli_abort("{.arg data} must be numeric.")
     }
-    arg <- map(data, \(x) unlist(x[, 1], use.names = FALSE))
-    data <- map(data, \(x) unlist(x[, 2], use.names = FALSE))
-    regular <- length(data) == 1 || all(duplicated(arg)[-1])
+    arg <- map(data, \(x) {
+      if (is.null(x) || is.null(dim(x))) {
+        return(numeric(0))
+      }
+      unlist(x[, 1], use.names = FALSE)
+    })
+    data <- map(data, \(x) {
+      if (is.null(x) || is.null(dim(x))) {
+        return(NULL)
+      }
+      unlist(x[, 2], use.names = FALSE)
+    })
+    regular <- TRUE
   }
   new_tfd(arg, data, regular = regular, domain = domain, evaluator = evaluator)
 }
@@ -633,18 +619,23 @@ tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
       full_arg <- arg
     }
 
-    # extract NA arg positions for warning (before pruning)
+    # NA args of the functions that keep observed values (all-NA ones become
+    # NA functions, with their own warning from new_tfd())
     na_arg_vals <- map2(full_arg[non_null], nas, \(x, y) x[y])
-    same_nas <- all(duplicated(na_arg_vals)[-1])
-    n_na <- length(unlist(nas, use.names = FALSE))
+    partial <- lengths(nas) < lengths(evaluations[non_null])
+    same_nas <- all(duplicated(na_arg_vals[partial])[-1])
+    n_na <- length(unlist(nas[partial], use.names = FALSE))
 
-    if (!same_nas) {
+    if (n_na == 0) {
+      # only all-NA functions
+    } else if (!same_nas) {
       cli::cli_warn(c(
         i = "{n_na} evaluations were {.code NA}",
         x = "Returning irregular {.cls tfd}."
       ))
     } else {
-      na_arg_string <- prettyNum(na_arg_vals[[1]]) |> paste(collapse = ", ")
+      na_arg_string <- prettyNum(na_arg_vals[partial][[1]]) |>
+        paste(collapse = ", ")
       if (nchar(na_arg_string) > options()$width) {
         na_arg_string <- substr(na_arg_string, 1, options()$width - 15) |>
           paste0("[... truncated]")
@@ -655,20 +646,8 @@ tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
       ))
     }
 
-    # prune NAs from arg and evaluations (non-null entries only)
-    full_arg[non_null] <- map2(
-      full_arg[non_null],
-      nas,
-      \(x, y) if (length(y)) x[-y] else x
-    )
-    evaluations[non_null] <- map2(
-      evaluations[non_null],
-      nas,
-      \(x, y) if (length(y)) x[-y] else x
-    )
-
-    # collapse back to shared arg only if originally shared and NAs were uniform
-    arg <- if (same_nas && was_shared) full_arg[non_null][1] else full_arg
+    # new_tfd() drops the missing evaluations: functions with the same
+    # missing args stay on a (reduced) common grid, all-NA ones become NA
   }
   names(evaluations) <- names(data)
   new_tfd(

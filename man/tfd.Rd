@@ -99,6 +99,14 @@ irregular ones. Mainly used internally for \code{tf_rebase} operations etc.
 \code{tfd}-objects are list-\code{vctrs} of numeric vectors containing function
 evaluations.
 
+\strong{Missing values}: \code{NA} evaluations are not stored, they are dropped
+together with their \code{arg} values. Functions without any observed value
+become \code{NA} functions. Data frames and lists of (\code{arg}, \code{value})-pairs
+yield regular data (\code{tfd_reg}) if all non-\code{NA} functions are observed on
+the same grid; matrices and vectors with missing values in partially
+observed rows yield irregular data. The default \code{domain} is the range of
+all supplied \code{arg} values, including those of missing evaluations.
+
 \strong{\code{evaluator}}: must be the (quoted or bare) name of a
 function with signature \verb{function(x, arg, evaluations)} that returns
 the functions' (approximated/interpolated) values at locations \code{x} based on
