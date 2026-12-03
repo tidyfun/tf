@@ -43,7 +43,8 @@
 * `c()`/`vec_c()` of `tfd_reg`s with different single-point grids (e.g. after
   dropping missing values) no longer puts all values on the first grid.
 * `as.data.frame(<length-0 tf>, unnest = TRUE)` returns a 0-row data frame
-  instead of erroring; `plot()` of only `NA` functions errors informatively.
+  instead of erroring; `plot()` of only `NA` functions errors informatively
+  (or draws an empty panel if `ylim` is given).
 * `tfd(list())` returns the length-0 prototype instead of erroring with
   "subscript out of bounds" (#296).
 * `tf_evaluate()` on `tfb` objects (and hence `f[i, j]`) no longer errors when

@@ -48,23 +48,35 @@ new_tfd <- function(
     evaluator_f <- get(evaluator, mode = "function", envir = parent.frame())
   }
 
+  # arg values may be NA/infinite (they are dropped below), but must be numeric
+  if (!is.null(arg) && !all(map_lgl(ensure_list(arg), is.numeric))) {
+    cli::cli_abort("{.arg arg} must be numeric.")
+  }
+  # the sentinel domain `c(NA_real_, NA_real_)` of prototypes and vectors of
+  # NA functions means "unknown": allowed only for input without observed
+  # values (checked below)
+  unknown_domain <- is.numeric(domain) &&
+    length(domain) == 2 &&
+    all(is.na(domain))
+  if (unknown_domain) {
+    domain <- NULL
+  }
+  if (!is.null(domain)) {
+    assert_domain(domain)
+  }
+  # range of the supplied finite args, if they define a domain:
+  arg_domain <- function(arg) {
+    arg <- unlist(arg, use.names = FALSE)
+    arg <- arg[is.finite(arg)]
+    if (length(unique(arg)) > 1) range(arg) else c(NA_real_, NA_real_)
+  }
+
   # Truly empty input -> length-0 prototype. The sentinel domain
   # `c(NA_real_, NA_real_)` matches the S4 prototype in R/tf-s4.R and avoids
   # the `unique = TRUE` violation that `numeric(2)` (= c(0, 0)) would cause
   # if a downstream caller ran `assert_arg` against it. "Truly empty" means
   # either size 0 or every entry is a length-0 *numeric* vector (no NULLs --
   # NULL is the in-vector representation of an NA function and must survive).
-  # arg values may be NA/infinite (they are dropped below), but must be numeric
-  if (!is.null(arg) && !all(map_lgl(ensure_list(arg), is.numeric))) {
-    cli::cli_abort("{.arg arg} must be numeric.")
-  }
-  if (is.numeric(domain) && length(domain) == 2 && all(is.na(domain))) {
-    # the sentinel domain of prototypes/NA functions means "unknown"
-    domain <- NULL
-  }
-  if (!is.null(domain)) {
-    assert_domain(domain)
-  }
   truly_empty <- vec_size(datalist) == 0 ||
     (!any(map_lgl(datalist, is.null)) && all(lengths(datalist) == 0L))
   if (truly_empty) {
@@ -75,7 +87,7 @@ new_tfd <- function(
       # e.g. empty (arg, value)-pairs: the regular prototype has one grid
       arg <- list(sort(unique(unlist(arg, use.names = FALSE))))
     }
-    domain <- domain %||% c(NA_real_, NA_real_)
+    domain <- domain %||% arg_domain(arg)
     subclass <- if (regular) "tfd_reg" else "tfd_irreg"
     datalist <- list()
     ret <- new_vctr(
@@ -136,13 +148,7 @@ new_tfd <- function(
   if (all(all_missing)) {
     # All-NA input with size > 0: a length-n vector of NA functions rather
     # than silently collapsing to length 0, on the supplied grid.
-    if (is.null(domain)) {
-      domain <- if (length(unique(supplied_args)) > 1) {
-        range(supplied_args)
-      } else {
-        c(NA_real_, NA_real_)
-      }
-    }
+    domain <- domain %||% arg_domain(supplied_args)
     grid <- sort(unique(supplied_args))
     if (!anyNA(domain)) {
       grid <- grid[grid >= domain[1] & grid <= domain[2]]
@@ -196,6 +202,10 @@ new_tfd <- function(
     cli::cli_abort(
       "{.arg arg} values of observed evaluations must be finite and not missing."
     )
+  }
+  if (unknown_domain) {
+    # an explicit unknown domain is invalid for observed data:
+    assert_domain(c(NA_real_, NA_real_))
   }
   if (is.null(domain)) {
     if (length(unique(supplied_args)) < 2) {
@@ -256,8 +266,9 @@ new_tfd <- function(
 #'
 #' **Missing values**: `NA` evaluations are not stored, they are dropped
 #' together with their `arg` values. Functions without any observed value
-#' become `NA` functions. The result is regular (`tfd_reg`) if all non-`NA`
-#' functions are observed on the same grid, for all input formats. So an `arg`
+#' become `NA` functions. For data frames, matrices, vectors and lists, the
+#' result is regular (`tfd_reg`) if all non-`NA` functions are observed on the
+#' same grid (`tfd.tf` with a list of `arg` vectors gives irregular data). So an `arg`
 #' where *all* functions are `NA` drops out of the grid and evaluating the
 #' functions there interpolates, as everywhere between grid points. The
 #' default `domain` is the range of all supplied `arg` values, including those
@@ -536,7 +547,10 @@ tfd.list <- function(
     values[pairs] <- map(data[pairs], \(x) unlist(x[, 2], use.names = FALSE))
     # (arg, value)-pairs without any observed value (e.g. a logical NA value
     # column) are NA functions:
-    na_values <- map_lgl(values, \(x) is.null(x) || allMissing(x))
+    na_values <- map_lgl(
+      values,
+      \(x) is.null(x) || (length(x) && allMissing(x))
+    )
     if (
       !all(map_lgl(arg, is.numeric)) ||
         !all(map_lgl(values[!na_values], is.numeric))
@@ -594,7 +608,7 @@ tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
   if (re_eval && is_tfd(data) && any(map_lgl(tf_evaluations(data), anyNA))) {
     # objects from older versions may store NA evaluations: drop them first,
     # so they are neither interpolated nor mistaken for NA functions
-    data <- tfd(data)
+    data <- do.call(tfd, list(data, evaluator = evaluator))
   }
   na_mask <- is.na(data)
   arg <- ensure_list(arg %||% tf_arg(data))

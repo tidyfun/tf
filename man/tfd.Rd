@@ -101,8 +101,9 @@ evaluations.
 
 \strong{Missing values}: \code{NA} evaluations are not stored, they are dropped
 together with their \code{arg} values. Functions without any observed value
-become \code{NA} functions. The result is regular (\code{tfd_reg}) if all non-\code{NA}
-functions are observed on the same grid, for all input formats. So an \code{arg}
+become \code{NA} functions. For data frames, matrices, vectors and lists, the
+result is regular (\code{tfd_reg}) if all non-\code{NA} functions are observed on the
+same grid (\code{tfd.tf} with a list of \code{arg} vectors gives irregular data). So an \code{arg}
 where \emph{all} functions are \code{NA} drops out of the grid and evaluating the
 functions there interpolates, as everywhere between grid points. The
 default \code{domain} is the range of all supplied \code{arg} values, including those

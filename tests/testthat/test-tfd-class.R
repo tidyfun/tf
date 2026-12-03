@@ -701,3 +701,43 @@ test_that("NA handling: regressions from review of #314", {
   # plotting only NA functions errors informatively
   expect_error(plot(na_f), "all functions")
 })
+
+test_that("NA handling: regressions from 2nd review of #314", {
+  # single-point grids far from 0 are compared on the scale of arg
+  a <- tfd(c(2, NA), arg = 1e9 + 0:1)
+  b <- tfd(c(NA, 3), arg = 1e9 + 0:1)
+  expect_equal(attr(as.matrix(c(a, b)), "arg"), 1e9 + 0:1)
+  # explicit unknown domain is invalid for observed data, fine for NA input
+  expect_error(tfd(1:3, domain = c(NA_real_, NA_real_)), "domain")
+  expect_no_error(validate_tf(
+    suppressWarnings(tfd(NA_real_, domain = c(NA_real_, NA_real_)))
+  ))
+  # empty input keeps the domain of a supplied grid
+  expect_equal(tf_domain(tfd(tfd(), arg = 2:4)), c(2, 4))
+  # zero-row (arg, value)-pairs give the length-0 prototype
+  p <- matrix(numeric(), 0, 2)
+  expect_length(tfd(list(p, p)), 0)
+  expect_length(tfd(list(p)), 0)
+  # cleaning up legacy NAs uses the replacement evaluator
+  legacy <- tfd(matrix(c(4, 5, 6, 7), 1), arg = 0:3)
+  attr_bak <- attributes(legacy)
+  legacy <- unclass(legacy)
+  legacy[[1]] <- c(4, NA, 6, 7)
+  attributes(legacy) <- attr_bak
+  attr(legacy, "evaluator_name") <- "not_a_function_anywhere"
+  expect_equal(
+    tf_evaluations(tfd(
+      legacy,
+      arg = c(0, 2, 3),
+      evaluator = "tf_approx_linear"
+    ))[[1]],
+    c(4, 6, 7)
+  )
+  # all-NA plots: empty panel with explicit ylim, informative error otherwise
+  na3 <- suppressWarnings(tfd(rep(NA_real_, 3)))
+  pdf(NULL)
+  on.exit(dev.off())
+  expect_no_error(plot(na3, ylim = 0:1))
+  expect_no_error(plot(suppressWarnings(tfd(NA_real_)), ylim = 0:1))
+  expect_error(plot(na3), "ylim")
+})
