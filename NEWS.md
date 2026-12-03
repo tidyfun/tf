@@ -23,7 +23,8 @@
   failing (also for non-identity links such as `binomial()`), and
   `as.matrix(x, arg = numeric())` returns an n x 0 matrix. Length-0
   prototypes such as `tfb()` and vectors of only `NA` entries without a basis
-  (e.g. `rep(tfb(), length.out = 2)`) can now be evaluated on any valid explicit `arg` grid (#322).
+  (e.g. `rep(tfb(), length.out = 2)`) can now be evaluated on any valid
+  explicit `arg` grid (#322).
 * `tf_evaluate()` on `tfb_fpc` no longer returns evaluation vectors named by
   the grid values (for per-curve grids and for a single curve on a shared
   grid) (#322).
