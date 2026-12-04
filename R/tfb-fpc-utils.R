@@ -63,9 +63,31 @@ fpc_wsvd.matrix <- function(data, arg, pve = 0.995) {
     )
   }
 
+  if (any(is.infinite(data))) {
+    cli::cli_abort(
+      c(
+        "Can't estimate FPCs from non-finite values.",
+        i = "{.arg data} contains {sum(is.infinite(data))} infinite value{?s}."
+      ),
+      class = "tf_error_fpc_nonfinite"
+    )
+  }
+
   # trapezoid integration weights:
   weights <- trapezoid_weights(arg)
   mean <- colMeans(data, na.rm = TRUE)
+  # no variation around the mean: deviations from the mean at the level of
+  # rounding errors of the mean (invariant to translation and scaling of the
+  # values, and to the scale of `arg`)
+  deviation <- max(abs(t(data) - mean), na.rm = TRUE)
+  if (
+    !isTRUE(deviation > 8 * .Machine$double.eps * max(abs(mean), na.rm = TRUE))
+  ) {
+    cli::cli_abort(
+      "Can't estimate FPCs: the functions in {.arg data} don't vary around their mean.",
+      class = "tf_error_fpc_too_few"
+    )
+  }
 
   data_wc <- t((t(data) - mean) * sqrt(weights))
 
@@ -84,14 +106,7 @@ fpc_wsvd.matrix <- function(data, arg, pve = 0.995) {
     simpute_svd(data_wc)
   }
 
-  # no variation around the mean: singular values at the level of rounding
-  # errors of the (weighted) data, whatever the scale of `arg` and `data`
-  scale_w <- max(abs(t(data) * sqrt(weights)), na.rm = TRUE)
-  if (
-    !isTRUE(
-      max(pc$d) > 100 * .Machine$double.eps * scale_w * sqrt(max(dim(data)))
-    )
-  ) {
+  if (!isTRUE(max(pc$d) > 0)) {
     cli::cli_abort(
       "Can't estimate FPCs: the functions in {.arg data} don't vary around their mean.",
       class = "tf_error_fpc_too_few"

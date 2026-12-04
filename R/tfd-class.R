@@ -158,10 +158,9 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator, na_known = NULL) {
 #' where *all* functions are `NA` drops out of the grid and evaluating the
 #' functions there interpolates, as everywhere between grid points. The
 #' default `domain` is the range of all supplied `arg` values, including those
-#' of missing evaluations. Re-evaluating a `tf` on new `arg` values
-#' (`tfd(x, arg = ...)`) keeps its domain (supply `domain` to restrict it, see
-#' also [tf_zoom()]); functions that were `NA` in `x` stay `NA` silently, new
-#' `NA` functions (without values on the new `arg`) give a
+#' of missing evaluations. When re-evaluating a `tf` on new `arg` values
+#' (`tfd(x, arg = ...)`), functions that were `NA` in `x` stay `NA` silently,
+#' new `NA` functions (without values on the new `arg`) give a
 #' `tf_na_entries_created` warning, as for raw input.
 #'
 #' **Input shapes** are canonicalized the same way by `tfd()`, [tfb_spline()]
@@ -448,9 +447,9 @@ tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
     # (the unknown-domain sentinel is checked in new_tfd(): only valid for
     # input without observed values, where it means "infer from the grid")
     assert_domain(domain)
-  } else if (is.null(domain) && !anyNA(tf_domain(data))) {
-    # keep the domain of the input, also when re-evaluating on new `arg`
-    # (#319); an unknown domain (vectors of NA functions) is inferred
+  } else if (is.null(domain) && !re_eval && !anyNA(tf_domain(data))) {
+    # keep the domain of the input; with new `arg`, new_tfd() infers it from
+    # them; an unknown domain (vectors of NA functions) is inferred, too
     domain <- tf_domain(data)
   }
   if (!vec_size(data)) {
@@ -541,6 +540,12 @@ tfd.tf <- function(data, arg = NULL, domain = NULL, evaluator = NULL, ...) {
 
     # new_tfd() drops the missing evaluations: functions with the same
     # missing args stay on a (reduced) common grid, all-NA ones become NA
+  }
+  if (re_eval && !length(unlist(arg))) {
+    # no new `arg` values: NA functions (not an empty vector, D10) on the
+    # domain of the input
+    evaluations[] <- list(NULL)
+    domain <- domain %||% tf_domain(data)
   }
   names(evaluations) <- names(data)
   new_tfd(

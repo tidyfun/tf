@@ -81,7 +81,7 @@ tf_warp.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
   assert_flag(keep_new_arg)
   arg <- tf_arg(x)
   domain <- tf_domain(x)
-  warp <- tfd_on_arg(warp, arg)
+  warp <- tfd(warp, arg = arg)
   warp_evals <- map(
     tf_evaluations(warp),
     \(vals) stabilize_warp_values(vals, domain)
@@ -138,7 +138,7 @@ tf_align.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
   if (length(x) > 1 && length(arg_list) == 1) {
     arg_list <- rep(arg_list, length(x))
   }
-  warp <- tfd_on_arg(warp, arg_list)
+  warp <- tfd(warp, arg = arg_list)
 
   x_evals <- tf_evaluations(x)
   warp_evals <- tf_evaluations(warp) |>
@@ -275,13 +275,6 @@ tf_register <- function(
   method <- match.arg(method)
   assert_tf(x)
   assert_flag(store_x)
-  # register on the observed range, report the input's domain (D6)
-  x_in <- x
-  narrowed <- reg_observed_domain(x, template)
-  if (!is.null(narrowed)) {
-    x <- narrowed$x
-    template <- narrowed$template
-  }
   warps <- tf_estimate_warps(
     x,
     ...,
@@ -309,59 +302,13 @@ tf_register <- function(
   inv_warps <- suppressWarnings(
     tfd(inv_warps, arg = inv_arg, domain = tf_domain(x))
   )
-  if (!is.null(narrowed)) {
-    domain <- tf_domain(x_in)
-    registered <- reg_set_domain(registered, domain)
-    inv_warps <- reg_set_domain(inv_warps, domain)
-    tmpl <- reg_set_domain(tmpl, domain)
-  }
   new_tf_registration(
     registered = registered,
     inv_warps = inv_warps,
     template = tmpl,
-    x = if (store_x) x_in else NULL,
+    x = if (store_x) x else NULL,
     call = cl
   )
-}
-
-# Registration works on the observed range of a tfd's args, not on a wider
-# domain: re-gridding keeps the domain (D6), and the warps of re-gridded data
-# must be those of the same data constructed on the sub-grid (as on main,
-# where re-gridding narrowed the domain). Returns NULL if nothing needs to
-# change, else `x` (and a `template` on the same domain) with the observed
-# range as domain. Results get the input's domain back via reg_set_domain().
-reg_observed_domain <- function(x, template = NULL) {
-  if (!is_tfd(x) || is_tf_mv(x)) {
-    return(NULL)
-  }
-  domain <- tf_domain(x)
-  grid <- unlist(tf_arg(x), use.names = FALSE)
-  grid <- grid[is.finite(grid)]
-  if (length(grid) < 2 || diff(range(grid)) <= 0) {
-    return(NULL)
-  }
-  observed <- range(grid)
-  if (all(observed == domain)) {
-    return(NULL)
-  }
-  attr(x, "domain") <- observed
-  if (is_tfd(template) && isTRUE(all(tf_domain(template) == domain))) {
-    attr(template, "domain") <- observed
-  }
-  list(x = x, template = template)
-}
-
-# put the input's domain back on a tfd result (and on its template attribute)
-reg_set_domain <- function(f, domain) {
-  if (is_tfd(f) && !is_tf_mv(f)) {
-    attr(f, "domain") <- domain
-  }
-  tmpl <- attr(f, "template")
-  if (is_tfd(tmpl) && !is_tf_mv(tmpl)) {
-    attr(tmpl, "domain") <- domain
-    attr(f, "template") <- tmpl
-  }
-  f
 }
 
 #-------------------------------------------------------------------------------
@@ -569,18 +516,6 @@ tf_estimate_warps.tfd_reg <- function(
   method <- match.arg(method)
   assert_count(max_iter, positive = TRUE)
   assert_number(tol, lower = 0)
-  narrowed <- reg_observed_domain(x, template)
-  if (!is.null(narrowed)) {
-    warps <- tf_estimate_warps(
-      narrowed$x,
-      ...,
-      template = narrowed$template,
-      method = method,
-      max_iter = max_iter,
-      tol = tol
-    )
-    return(reg_set_domain(warps, tf_domain(x)))
-  }
 
   abort_srvf_mv_univariate(method)
 
@@ -644,8 +579,8 @@ tf_estimate_warps.tfd_reg <- function(
     warps <- do.call(backend, c(list(x = x, template = current_template), dots))
 
     aligned <- tf_align(x, warps)
-    aligned_on_arg <- suppressWarnings(tfd_on_arg(aligned, arg))
-    template_on_arg <- suppressWarnings(tfd_on_arg(current_template, arg))
+    aligned_on_arg <- suppressWarnings(tf_interpolate(aligned, arg = arg))
+    template_on_arg <- suppressWarnings(tfd(current_template, arg = arg))
     template_vec <- tf_evaluate(template_on_arg, arg = arg)[[1]]
 
     # Per-curve objective of the CURRENT iterate vs the CURRENT template.
@@ -811,18 +746,6 @@ tf_estimate_warps.tfd_irreg <- function(
   method <- match.arg(method)
   assert_count(max_iter, positive = TRUE)
   assert_number(tol, lower = 0)
-  narrowed <- reg_observed_domain(x, template)
-  if (!is.null(narrowed)) {
-    warps <- tf_estimate_warps(
-      narrowed$x,
-      ...,
-      template = narrowed$template,
-      method = method,
-      max_iter = max_iter,
-      tol = tol
-    )
-    return(reg_set_domain(warps, tf_domain(x)))
-  }
 
   abort_srvf_mv_univariate(method)
 
@@ -842,11 +765,11 @@ tf_estimate_warps.tfd_irreg <- function(
 
   arg_list <- ensure_list(tf_arg(x))
   arg_common <- sort_unique(arg_list, simplify = TRUE)
-  x_common <- suppressWarnings(tfd_on_arg(x, arg_common))
+  x_common <- suppressWarnings(tfd(x, arg = arg_common))
   template_common <- if (is.null(template)) {
     NULL
   } else {
-    suppressWarnings(tfd_on_arg(template, arg_common))
+    suppressWarnings(tfd(template, arg = arg_common))
   }
 
   warp_common <- tf_estimate_warps.tfd_reg(

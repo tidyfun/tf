@@ -107,10 +107,9 @@ same grid (\code{tfd.tf} with a list of \code{arg} vectors gives irregular data)
 where \emph{all} functions are \code{NA} drops out of the grid and evaluating the
 functions there interpolates, as everywhere between grid points. The
 default \code{domain} is the range of all supplied \code{arg} values, including those
-of missing evaluations. Re-evaluating a \code{tf} on new \code{arg} values
-(\code{tfd(x, arg = ...)}) keeps its domain (supply \code{domain} to restrict it, see
-also \code{\link[=tf_zoom]{tf_zoom()}}); functions that were \code{NA} in \code{x} stay \code{NA} silently, new
-\code{NA} functions (without values on the new \code{arg}) give a
+of missing evaluations. When re-evaluating a \code{tf} on new \code{arg} values
+(\code{tfd(x, arg = ...)}), functions that were \code{NA} in \code{x} stay \code{NA} silently,
+new \code{NA} functions (without values on the new \code{arg}) give a
 \code{tf_na_entries_created} warning, as for raw input.
 
 \strong{Input shapes} are canonicalized the same way by \code{tfd()}, \code{\link[=tfb_spline]{tfb_spline()}}

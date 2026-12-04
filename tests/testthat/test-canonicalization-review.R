@@ -7,7 +7,7 @@ rv_mat <- function(n = 20, seed = 2) {
   matrix(rnorm(n * 21), n, 21)
 }
 
-test_that("function-wise summaries of partially observed functions (D6)", {
+test_that("function-wise summaries of partially observed functions", {
   # as on main: each function is integrated over its own observed range
   x <- tfd(list(0:4, 1:3), arg = list(0:4, 1:3))
   expect_equal(unname(tf_fmean(x, arg = 0:4)), c(2, 1))
@@ -16,7 +16,7 @@ test_that("function-wise summaries of partially observed functions (D6)", {
   expect_equal(unname(tf_crosscor(x, x, arg = 0:4)), c(1, 1))
 })
 
-test_that("registration on a grid inside the domain gives main's warps (D6)", {
+test_that("registration of data on a sub-grid gives main's warps", {
   a <- rv_arg
   m <- t(vapply(1:5, \(i) sin(2 * pi * a + i) + i * a, numeric(21)))
   xr <- tfd(m[, 4:17], arg = a[4:17])
@@ -30,30 +30,33 @@ test_that("registration on a grid inside the domain gives main's warps (D6)", {
   expect_equal(w[[3]][1:2], c(0.151906, 0.201906), tolerance = 1e-5)
 })
 
-test_that("integrals beyond the observed `arg` warn (D6)", {
+test_that("re-gridding: domains as on main", {
   x <- tfd(rv_mat(3), arg = rv_arg)
-  xs <- tfd(x, arg = rv_arg[3:19])
-  expect_identical(tf_domain(xs), c(0, 1))
-  expect_warning(
-    res <- tf_integrate(xs),
-    class = "tf_warning_integration_limits"
+  sub <- rv_arg[3:15]
+  sub_range <- range(sub)
+  # tfd shrinks the domain to the new grid, for regular and irregular input
+  xi <- suppressWarnings(tfd(
+    map(1:3, \(i) rv_mat(3)[i, -(i + 1)]),
+    arg = map(1:3, \(i) rv_arg[-(i + 1)])
+  ))
+  for (input in list(x, xi)) {
+    expect_identical(tf_domain(tfd(input, arg = sub)), sub_range)
+    expect_identical(tf_domain(tf_interpolate(input, arg = sub)), sub_range)
+  }
+  per_fun <- list(rv_arg[2:10], rv_arg[3:15], rv_arg[5:20])
+  expect_identical(tf_domain(tfd(x, arg = per_fun)), range(per_fun))
+  # ... so integrals with default limits integrate over the new grid
+  expect_no_warning(res <- tf_integrate(tfd(x, arg = sub)))
+  expect_false(anyNA(res))
+  # tfb_spline keeps its domain, tfb_fpc uses the observed range (D5)
+  xb <- tfb_spline(x, k = 8, verbose = FALSE)
+  expect_identical(tf_domain(tf_interpolate(xb, arg = sub)), c(0, 1))
+  expect_identical(
+    tf_domain(tfb_spline(x, arg = sub, k = 8, verbose = FALSE)),
+    c(0, 1)
   )
-  expect_true(all(is.na(res)))
-  expect_no_warning(
-    tf_integrate(xs, lower = rv_arg[3], upper = rv_arg[19])
-  )
-  expect_no_warning(tf_integrate(tfd(xs, domain = range(rv_arg[3:19]))))
-  # irregular functions: per-function default limits, as on main
-  xi <- tfd(list(0:4, 1:3), arg = list(0:4, 1:3))
-  expect_no_warning(res <- tf_integrate(xi))
-  expect_equal(unname(res), c(8, 4))
-  expect_warning(
-    res <- tf_integrate(xi, lower = 0, upper = 4),
-    class = "tf_warning_integration_limits"
-  )
-  expect_equal(unname(res), c(8, NA))
-  # internal callers don't warn
-  expect_no_warning(tf_fmean(x, arg = rv_arg[3:19]))
+  expect_identical(tf_domain(tfd(xb, arg = sub)), sub_range)
+  expect_identical(tf_domain(tfb_fpc(x, arg = sub)), sub_range)
 })
 
 test_that("lists of (arg, value) pairs are per-function grids (replicates)", {
@@ -390,42 +393,156 @@ test_that("tfb_fpc aborts informatively for a grid with a single `arg`", {
   expect_false(anyNA(fit))
 })
 
-test_that("re-gridded input registers like data built on the sub-grid (D6)", {
-  # (was: different affine warps and errors for cc: the algorithms used the
-  # domain kept by re-gridding instead of the observed range)
+test_that("tfb lists of named vectors take the grid from the names, as on main", {
   a <- seq(0, 1, length.out = 41)
-  sh <- c(-0.06, -0.03, 0, 0.03, 0.06)
-  m <- t(sapply(sh, \(s) sin(2 * pi * (a + s)) + 0.5 * a))
-  sub <- 7:35
-  xs <- suppressWarnings(tfd(tfd(m, arg = a), arg = a[sub]))
-  xz <- tfd(m[, sub], arg = a[sub])
-  expect_identical(tf_domain(xs), c(0, 1))
-  quiet <- \(expr) suppressWarnings(suppressMessages(expr))
-  reg_args <- function(x, meth) {
-    args <- list(x, method = meth)
-    if (meth == "landmark") {
-      peaks <- a[sub][map_int(tf_evaluations(x), which.max)]
-      args$landmarks <- matrix(peaks, ncol = 1)
-    }
-    args
+  l <- list(A = setNames(a^2, a), B = setNames(a^3, a), C = setNames(a, a))
+  fit <- tfb_spline(l, k = 5, penalized = FALSE, verbose = FALSE)
+  expect_identical(tf_domain(fit), c(0, 1))
+  expect_equal(tf_arg(fit), a)
+  expect_identical(names(fit), c("A", "B", "C"))
+  expect_identical(tf_domain(tfb_fpc(l)), c(0, 1))
+  # tfd uses index positions, with a warning, as on main
+  expect_warning(x <- tfd(l), "index positions")
+  expect_equal(tf_domain(x), c(1, 41))
+})
+
+test_that("fpc_wsvd(): the zero-variation check is translation invariant", {
+  a <- seq(0, 1, length.out = 21)
+  m <- rbind(a, -a, a^2, -a^2)
+  ref <- tf_evaluations(tfb_fpc(m, arg = a))
+  # translation, scale of values and of `arg`
+  for (shift in c(1e6, 1e14)) {
+    fit <- tfb_fpc(shift + m, arg = a)
+    expect_s3_class(fit, "tfb_fpc")
+    expect_equal(
+      map2(tf_evaluations(fit), ref, \(f, r) f - shift - r),
+      map(ref, \(r) 0 * r),
+      tolerance = 1e-1,
+      info = shift
+    )
   }
-  for (meth in c("affine", "srvf", "cc", "landmark")) {
-    rs <- quiet(do.call(tf_register, reg_args(xs, meth)))
-    rz <- quiet(do.call(tf_register, reg_args(xz, meth)))
-    for (acc in list(tf_inv_warps, tf_aligned, tf_template)) {
-      expect_equal(
-        tf_evaluations(acc(rs)),
-        tf_evaluations(acc(rz)),
-        info = meth
-      )
-    }
-    # results report the input's domain
-    expect_identical(tf_domain(tf_aligned(rs)), c(0, 1), info = meth)
-    expect_identical(tf_domain(tf_inv_warps(rs)), c(0, 1), info = meth)
-    # warps estimated separately agree as well
-    ws <- quiet(do.call(tf_estimate_warps, reg_args(xs, meth)))
-    wz <- quiet(do.call(tf_estimate_warps, reg_args(xz, meth)))
-    expect_equal(tf_evaluations(ws), tf_evaluations(wz), info = meth)
-    expect_identical(tf_domain(ws), c(0, 1), info = meth)
+  expect_s3_class(tfb_fpc(1e-12 * m, arg = a), "tfb_fpc")
+  expect_s3_class(tfb_fpc(m, arg = a * 1e6), "tfb_fpc")
+  # identical curves still abort, translated or not
+  for (shift in c(0, 1e14)) {
+    expect_error(
+      tfb_fpc(shift + rbind(a, a, a), arg = a),
+      "don't vary around their mean",
+      class = "tf_error_fpc_too_few"
+    )
+  }
+})
+
+test_that("2-column matrices in lists are (arg, value) pairs, also with `arg`", {
+  pairs <- list(cbind(0:1, 1:2), cbind(0:1, c(2, 4)))
+  for (x in list(tfd(pairs), tfd(pairs, arg = 0:1))) {
+    expect_length(x, 2)
+    expect_equal(tf_evaluations(x), list(c(1, 2), c(2, 4)))
+  }
+  # only equally sized matrices are stacked (main: tfb_spline only)
+  m <- matrix(1:15, 3)
+  expect_error(tfd(list(m[1:2, ], m)), "cannot be formatted into dimension 2")
+  expect_error(
+    tfb_spline(list(m[1:2, ], m), arg = 1:5, verbose = FALSE),
+    "cannot be formatted into dimension 2"
+  )
+  expect_length(tfd(list(m, m)), 6)
+})
+
+test_that("rebasing onto tfb_mfpc: unobserved curves become NA (D10)", {
+  set.seed(5)
+  a <- seq(0, 1, length.out = 21)
+  m <- matrix(rnorm(8 * 21), 8, 21)
+  fit <- tfb_mfpc(tfd_mv(list(x = tfd(m, arg = a), y = tfd(m^2, arg = a))))
+  ga <- list(a, c(0.0123, 0.0456))
+  new <- tfd_mv(list(
+    x = tfd(list(m[1, ], c(1, 2)), arg = ga),
+    y = tfd(list(m[1, ]^2, c(1, 4)), arg = ga)
+  ))
+  # (was: scores 0, i.e. the mean function)
+  expect_warning(
+    re <- tf_rebase(new, fit),
+    class = "tf_na_entries_created"
+  )
+  expect_identical(unname(is.na(re)), c(FALSE, TRUE))
+  expect_true(all(is.na(tf_mfpc_scores(re)[2, ])))
+  expect_equal(
+    unname(tf_mfpc_scores(re)[1, ]),
+    unname(tf_mfpc_scores(fit)[1, ]),
+    tolerance = 1e-6
+  )
+  # unobserved in all curves: all NA
+  expect_warning(
+    re <- tf_rebase(new[2], fit),
+    class = "tf_na_entries_created"
+  )
+  expect_true(is.na(re))
+})
+
+test_that("unpenalized splines: sparse non-finite functions are NA (D7)", {
+  g <- seq(0, 1, length.out = 21)
+  # (was: error "too sparse data" before the non-finite check)
+  expect_warning(
+    fit <- tfb_spline(
+      list(g^2, c(Inf, Inf)),
+      arg = list(g, g[1:2]),
+      k = 4,
+      penalized = FALSE,
+      verbose = FALSE
+    ),
+    class = "tf_warning_fit_failed"
+  )
+  expect_identical(unname(is.na(fit)), c(FALSE, TRUE))
+  ref <- tfb_spline(list(g^2), arg = list(g), k = 4, penalized = FALSE)
+  expect_equal(
+    tf_evaluate(fit[1], arg = g)[[1]],
+    tf_evaluate(ref, arg = g)[[1]]
+  )
+  # sparse finite functions still abort
+  expect_error(
+    tfb_spline(
+      list(g^2, c(1, 2)),
+      arg = list(g, g[1:2]),
+      k = 4,
+      penalized = FALSE,
+      verbose = FALSE
+    ),
+    "too sparse"
+  )
+})
+
+test_that("re-evaluating a tf on an empty `arg` keeps its length (D10)", {
+  a <- seq(0, 1, length.out = 21)
+  x <- tfd(rv_mat(3), arg = a)
+  # (was: length 0)
+  expect_warning(
+    res <- tfd(x, arg = numeric()),
+    class = "tf_na_entries_created"
+  )
+  expect_length(res, 3)
+  expect_true(all(is.na(res)))
+  expect_identical(tf_domain(res), c(0, 1))
+  expect_warning(
+    res <- tfb_spline(x, arg = numeric(), verbose = FALSE),
+    class = "tf_na_entries_created"
+  )
+  expect_length(res, 3)
+  expect_true(all(is.na(res)))
+  expect_error(
+    suppressWarnings(tfb_fpc(x, arg = numeric())),
+    class = "tf_error_no_observed_values"
+  )
+})
+
+test_that("empty matrices with a grid give prototypes on the normalized grid", {
+  # (was: error for non-finite grid values or 0 columns)
+  for (input in list(
+    matrix(numeric(), 0, 3),
+    matrix(numeric(), 0, 0)
+  )) {
+    x <- tfd(input, arg = c(2, NA, 1, Inf))
+    expect_length(x, 0)
+    expect_equal(tf_arg(x), c(1, 2))
+    expect_length(tfb_spline(input, arg = c(2, NA, 1)), 0)
   }
 })

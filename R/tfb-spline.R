@@ -109,7 +109,15 @@ new_tfb_spline <- function(
   ls_fit <- gam_args$family$family == "gaussian" &
     gam_args$family$link == "identity"
 
-  underdetermined <- n_evaluations <= spec_object$bs.dim
+  # (functions with non-finite values can't be fit at all: they become NA
+  # functions with a `tf_warning_fit_failed` warning (D7), not an error here)
+  nonfinite <- tapply(
+    is.infinite(data$value) | is.nan(data$value),
+    data$id,
+    any
+  )
+  underdetermined <- n_evaluations <= spec_object$bs.dim &
+    !nonfinite[names(n_evaluations)]
   if (!penalized) {
     if (any(underdetermined)) {
       cli::cli_abort(
@@ -394,7 +402,7 @@ tfb_spline.list <- function(
   verbose = TRUE,
   ...
 ) {
-  raw <- canon_split_list(data, arg, index_warning = FALSE)
+  raw <- canon_split_list(data, arg, matrix_rules = TRUE)
   canon <- tf_canonicalize(
     raw$arg,
     raw$data,

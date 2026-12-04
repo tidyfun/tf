@@ -69,13 +69,6 @@ would silently NA-poison the trapezoidal sum, because the default linear
 evaluator does not extrapolate. Pass explicit \code{lower} / \code{upper} to integrate
 over a fixed sub-interval, or switch to an extrapolating evaluator
 (e.g. \code{\link[=tf_approx_fill_extend]{tf_approx_fill_extend()}}) to integrate over the full domain.
-
-Re-evaluating a \code{tfd} on a sub-interval of its domain (\code{tfd(x, arg = ...)},
-\code{\link[=tf_interpolate]{tf_interpolate()}}) keeps the domain, so the default limits of a regular
-\code{tfd} can lie outside of its \code{arg}: such integrals are \code{NA}, with a warning
-of class \code{tf_warning_integration_limits}. Supply \code{lower} and \code{upper} (e.g.
-\code{range(tf_arg(f))}), or restrict the domain with \code{tfd(f, domain = ...)} or
-\code{\link[=tf_zoom]{tf_zoom()}}. For \code{tfb}, the basis is evaluated at limits outside of \code{arg}.
 }
 \examples{
 arg <- seq(0, 1, length.out = 11)

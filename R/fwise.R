@@ -176,7 +176,7 @@ tf_fmean.default <- function(x, arg = tf_arg(x)) {
   assert_arg(arg = arg, x = x)
   # tfd() instead of tf_interpolate(): the tfb-method of the latter only keeps
   # the first of several per-function `arg`s (#327)
-  x_ <- tfd_on_arg(x, arg)
+  x_ <- tfd(x, arg = arg)
   arg <- ensure_list(arg)
   len <- map_dbl(arg, \(x) max(x) - min(x))
   tf_integrate(x_) / len
@@ -203,7 +203,7 @@ tf_fvar.default <- function(x, arg = tf_arg(x)) {
   assert_arg(arg = arg, x = x)
   arg <- ensure_list(arg)
   len <- map_dbl(arg, \(x) max(x) - min(x))
-  x_ <- tfd_on_arg(x, arg) # cast to tfd to avoid repeatedly casting back to tfb
+  x_ <- tfd(x, arg = arg) # cast to tfd to avoid repeatedly casting back to tfb
   x_c <- x_ - tf_fmean(x_)
   tf_integrate(x_c^2) / len
 }
@@ -334,7 +334,7 @@ fwise_cross_moments <- function(x, y, arg, variances = FALSE) {
   # evaluate on the common `arg` once (as tfd, to avoid repeatedly casting back
   # to tfb) and center there
   center <- function(f) {
-    f_ <- tfd_on_arg(f, arg)
+    f_ <- tfd(f, arg = arg)
     f_ - tf_fmean(f_)
   }
   x_c <- center(x)

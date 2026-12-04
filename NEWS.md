@@ -19,8 +19,8 @@
   * Duplicated values of a shared `arg` grid abort in every family; duplicated
     (id, arg) pairs in long data abort for `tfd()` and `tfb_fpc()` and are fit
     as replicates by `tfb_spline()`.
-  * Domains: `tfd()` uses a supplied `domain` or else the range of the
-    supplied `arg` grid (also where all values at its ends are `NA`).
+  * Domains of raw input: `tfd()` uses a supplied `domain` or else the range
+    of the supplied `arg` grid (also where all values at its ends are `NA`).
     `tfb_spline()` uses a supplied `domain` or else the range of the observed
     `arg`s (without a warning); `tfb_fpc()` always uses the range of the
     observed `arg`s, since FPCs can't be extrapolated (a wider supplied
@@ -28,32 +28,22 @@
     observed `arg`s aborts in every family.
   * Long data frames with an `id`, `arg` or `value` selector that doesn't
     select a column abort with the same informative error in every family.
-  * Lists of vectors without `arg` warn about using index positions for
-    `tfd()` only, as before; the tfb families stay silent.
-  * Re-evaluating a `tf` on new `arg`s with `tfd()` or `tf_interpolate()`
-    keeps its domain (before: the range of the new `arg`). Integrals with
-    default limits of a regular `tfd` re-evaluated on a sub-interval are
-    therefore `NA`, now with a warning of class
-    `tf_warning_integration_limits` that suggests explicit limits,
-    `tfd(x, domain = ...)` or `tf_zoom()`; for `tfb`, `tf_integrate()`
-    evaluates the basis at limits outside of `arg`. Internal callers
-    (`tf_fmean()` and friends, derivatives of `tfb` with non-identity links)
-    give the same results as before. Registration (`tf_register()`,
-    `tf_estimate_warps()`) of a re-evaluated `tfd` works on the range of its
-    `arg`s and gives the same warps, aligned functions and template as for the
-    same data constructed on the new `arg` (as before), but the results now
-    report the input's domain; function-wise summaries are unchanged.
+  * Lists of equal-length vectors without `arg`: `tfd()` uses index
+    positions (with a warning), the tfb families take the grid from the
+    vectors' names like from the column names of a matrix, as before for
+    `tfb_spline()`.
   * Empty input with `arg` gives a length-0 `tfd` prototype on the sorted,
     unique, finite `arg` values in every entry point of `tfd()`; the tfb
     families return their length-0 prototype without basis (#323).
   * Long data frames can be tibbles, and `id`, `arg` and `value` can mix names
     and column numbers.
   * `tfb_fpc()` gains a `list` method and a `domain` argument for `tf` input.
-  * A list of matrices (functions in rows) on a common `arg` grid is stacked
-    like `rbind()` in every family (before: only by `tfb_spline()` and
-    `tfb_fpc()`), with names from the row names; without `arg`, the grid comes
-    from the column names as for a matrix (2-column matrices without `arg`
-    are (arg, value) pairs, as before for `tfd()`).
+  * A list of equally sized matrices with functions in rows (and not 2
+    columns) is stacked like `rbind()` in every family, with names from the
+    row names and the grid from `arg` or the column names (before: only by
+    `tfb_spline()`; `tfd()` aborted). 2-column matrices in a list are always
+    (arg, value) pairs, in every family (before, `tfb_spline()` stacked
+    equally sized ones).
 * Custom `method`s for `tfb_fpc()` get a data frame whose `id` is a factor with
   levels in order of first appearance and must return one row of scores per
   level, in that order, and numeric `mu` (one value per `arg`), `efunctions`
@@ -62,7 +52,9 @@
 * `fpc_wsvd()` (the default method of `tfb_fpc()`) aborts with an informative
   error for fewer than 2 functions or functions without variation around
   their mean, and `tfb_fpc()` for data observed at a single `arg` value
-  (class `tf_error_fpc_too_few`) (#319).
+  (class `tf_error_fpc_too_few`), and for infinite values (class
+  `tf_error_fpc_nonfinite`); before, these failed with internal errors
+  (#319).
 * `NA` functions keep their position in all basis representations (#321):
   `tfb_spline()`, `tfb_fpc()`, `tfb()`, `tfb_mv()`, `tf_rebase()` and
   `vec_cast()` onto a `tfb` return `NA` entries where the input has `NA`
@@ -72,15 +64,20 @@
   `tf_na_entries_created` like `tfd()`; converting, re-evaluating or
   rebasing a `tf` whose `NA` functions exist already is silent in all
   families (also `tfd(<tf>)`, which warned before), only functions that
-  become `NA` (no values left on the new `arg`) warn. `vec_cast()` onto a
-  `tfb` is lossy and still needs `vctrs::allow_lossy_cast()`.
+  become `NA` (no values left on the new `arg`) warn. So re-evaluating a
+  `tf` on an empty `arg` gives `NA` functions (before: a length-0 vector;
+  `tfb_fpc()` aborts), and `tf_rebase()` onto a `tfb_mfpc()` basis returns
+  `NA` for curves without values on the basis' grid (before: the mean).
+  `vec_cast()` onto a `tfb` is lossy and still needs
+  `vctrs::allow_lossy_cast()`.
 * Input consisting only of `NA` functions gives `NA` functions in a spline
   basis on the supplied grid for `tfb_spline()` (also for summaries like
   `mean()`) and for `tf_rebase()` onto an existing basis; `tfb_fpc()` aborts
   with class `tf_error_no_observed_values` (#321).
 * Spline fits that fail for single functions give `NA` functions with a
   `tf_warning_fit_failed` warning instead of printed error messages (or an
-  error, for non-Gaussian families) (#321).
+  error, for non-Gaussian families and for unpenalized fits of functions
+  with non-finite values and fewer values than basis functions) (#321).
 * `tfb_mfpc()` fits on the curves observed in all components and returns curves
   that are `NA` in any component as `NA` in all components, instead of
   aborting; `tfb_mv()` keeps component-specific `NA` functions (#321).
@@ -122,8 +119,6 @@
   common grid whose rows were not sorted by `arg` within each function (#319).
 * `tfb_fpc()` with a custom `method` attached the scores to the wrong ids when
   the ids were not in sorted order (#319).
-* `tf_integrate()` of a `tfb` with an `arg` that doesn't reach the integration
-  limits evaluates the function at the limits instead of aborting (#319).
 * `tf_rebase()` of `tfb_mfpc` objects works for batches of new data that are
   all `NA`, and demoting a `tfb_mfpc` with `NA` curves (e.g. by arithmetic)
   no longer fails (#321).

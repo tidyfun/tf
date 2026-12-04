@@ -35,6 +35,11 @@ canon_split_matrix <- function(data, arg = NULL, call = caller_env()) {
       call = call
     )
   }
+  if (!nrow(data) && !is.null(arg)) {
+    # no functions: `arg` only defines the grid of the result (normalized
+    # like for the other empty inputs, whatever the number of columns)
+    return(list(arg = arg, data = list()))
+  }
   arg <- find_arg(data, arg) # list(grid): numeric, no NA, one per column
   # split() recycles the row index over the columns: one vector per row
   datalist <- split(data, factor(seq_len(nrow(data))))
@@ -109,10 +114,14 @@ check_df_column <- function(data, sel, what, call) {
 }
 
 # vectors of evaluations or (arg, value) pairs (2-column matrices / data
-# frames); NULL or all-NA entries are NA functions. `index_warning`: warn if
-# index positions are used for missing `arg` (tfd(), as on main; the tfb
-# constructors used the matrix method's rules, which don't warn)
-canon_split_list <- function(data, arg = NULL, index_warning = TRUE) {
+# frames); NULL or all-NA entries are NA functions.
+# `matrix_rules` (the tfb constructors, as their list methods did on main):
+# equal-length vectors without `arg` are the rows of a matrix (grid from the
+# vectors' names, see find_arg()), and so are the rows of equally sized
+# matrices; tfd() uses index positions for vectors without `arg` (with a
+# warning) and also stacks equally sized matrices. 2-column matrices are
+# always (arg, value) pairs.
+canon_split_list <- function(data, arg = NULL, matrix_rules = FALSE) {
   if (!length(data)) {
     # no functions: the grid(s) in `arg` only define the grid of the result
     return(list(arg = arg, data = list()))
@@ -137,32 +146,35 @@ canon_split_list <- function(data, arg = NULL, index_warning = TRUE) {
           i = "Supply {.arg arg} as a list of grids."
         ))
       }
+      if (matrix_rules && lens > 0 && all(lengths(data) == lens)) {
+        return(canon_split_matrix(bind_list(data), NULL))
+      }
       arg <- list(seq_len(lens))
-      if (lens > 0 && index_warning) {
+      if (lens > 0 && !matrix_rules) {
         cli::cli_warn("No {.arg arg} values supplied, using index positions.")
       }
     }
+    arg <- ensure_list(arg)
+    if (length(arg) == 1 && !anyDuplicated(arg[[1]])) {
+      # one shared grid
+      return(list(arg = arg, data = data))
+    }
     # one grid per function: duplicated `arg` values only matter where they
     # are observed, as for long data
-    arg <- ensure_list(arg)
     if (length(arg) == 1) {
       arg <- rep(arg, length(data))
     }
     return(list(arg = arg, data = data, shared = FALSE))
   }
-  # matrices of functions (rows) on a common grid `arg`: stack their rows, as
-  # rbind() does (their row names are the names, not the list names). Without
-  # `arg`, the grid comes from the column names as for a matrix, and
-  # 2-column matrices are (arg, value) pairs.
-  ncols <- map_int(data[!na_entries], \(x) if (is.matrix(x)) ncol(x) else NA)
-  rows <- map_lgl(data[!na_entries], \(x) is.matrix(x) && is.numeric(x))
-  stack <- all(rows) &&
-    !any(na_entries) &&
-    if (is.null(arg)) {
-      length(unique(ncols)) == 1 && ncols[1] != 2
-    } else {
-      is.numeric(arg) && !is.list(arg) && all(ncols == length(arg))
-    }
+  # equally sized matrices of functions (rows), not (arg, value) pairs: stack
+  # their rows, as rbind() does (their row names are the names, not the list
+  # names); without `arg`, the grid comes from the column names
+  dims <- map(data, dim)
+  stack <- !any(na_entries) &&
+    all(map_lgl(data, \(x) is.matrix(x) && is.numeric(x))) &&
+    length(unique(dims)) == 1 &&
+    dims[[1]][2] != 2 &&
+    (is.null(arg) || (is.numeric(arg) && length(arg) == dims[[1]][2]))
   if (stack) {
     return(canon_split_matrix(bind_list(unname(data)), arg))
   }
@@ -209,11 +221,18 @@ canon_split_tf <- function(data, arg = NULL) {
   evals <- data[, arg, matrix = FALSE, interpolate = TRUE]
   values <- map(evals, "value")
   args <- map(evals, "arg")
-  na_entries <- is.na(data)
+  # functions without values on the new grid are NA functions (D10)
+  na_entries <- is.na(data) | lengths(values) == 0
   values[na_entries] <- list(NULL)
   # NA functions keep the requested grid (it defines the grid of all-NA
-  # input, see tfb_spline_all_na())
-  args[na_entries] <- if (length(arg) == 1) arg else arg[na_entries]
+  # input, see tfb_spline_all_na()), or their own grid if none is requested
+  requested <- rep_len(arg, vec_size(data))
+  own <- rep_len(ensure_list(tf_arg(data)), vec_size(data))
+  args[na_entries] <- map2(
+    requested[na_entries],
+    own[na_entries],
+    \(r, o) if (length(r)) r else o
+  )
   names(values) <- names(data)
   list(arg = unname(args), data = values)
 }
@@ -527,14 +546,4 @@ abort_no_observed <- function(cls, call = caller_env()) {
     class = "tf_error_no_observed_values",
     call = call
   )
-}
-
-# Re-gridding for internal callers that rely on the domain of the result being
-# the range of the new `arg` (the behaviour of `tfd(x, arg = arg)` before #319,
-# which now keeps the domain of `x`, D6).
-tfd_on_arg <- function(x, arg, ...) {
-  grid <- unlist(arg, use.names = FALSE)
-  grid <- grid[is.finite(grid)]
-  domain <- if (length(grid) && diff(range(grid)) > 0) range(grid)
-  tfd(x, arg = arg, domain = domain, ...)
 }

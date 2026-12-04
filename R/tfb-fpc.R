@@ -282,7 +282,7 @@ tfb_fpc.list <- function(
   method = fpc_wsvd,
   ...
 ) {
-  raw <- canon_split_list(data, arg, index_warning = FALSE)
+  raw <- canon_split_list(data, arg, matrix_rules = TRUE)
   canon <- tf_canonicalize(
     raw$arg,
     raw$data,

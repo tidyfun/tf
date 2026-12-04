@@ -38,10 +38,6 @@ or zero crossings more accurate (... \emph{if} the interpolation works well ...)
 }
 
 For \code{tfd}-objects, this is just syntactic sugar for \code{tfd(object, arg = arg)}.
-The result keeps the domain of \code{object}, also if \code{arg} covers only part of
-it: functions are then not observed up to the ends of their domain (e.g.
-\code{\link[=tf_integrate]{tf_integrate()}} with default limits gives \code{NA}). Use \code{\link[=tf_zoom]{tf_zoom()}} or
-\code{tfd(object, arg = arg, domain = range(arg))} to restrict the domain.
 To inter/extrapolate more reliably and avoid \code{NA}s, call
 \code{tf_interpolate} with \code{evaluator = tf_approx_fill_extend}.\cr
 For \code{tfb}-objects, this re-evaluates basis functions on the new grid which can

@@ -954,11 +954,11 @@ test_that("explicit domain wider / narrower than the data", {
 test_that("domain of tf input re-evaluated on a sub-grid", {
   x <- tfd(canon_mat(), arg = canon_arg)
   sub <- canon_arg[1:11]
-  # D6: tfd keeps the input domain (was: shrunk to the new grid, #319);
-  # tfb_fpc can't extrapolate and uses the new grid's range, without a
+  # tfd shrinks the domain to the new grid (as on main), tfb_spline keeps
+  # it; tfb_fpc can't extrapolate and uses the new grid's range, without a
   # warning (D5, was: with a warning)
   cell <- run_cell(tfd(x, arg = sub))
-  expect_identical(tf_domain(cell$value), c(0, 1))
+  expect_identical(tf_domain(cell$value), c(0, 0.5))
   cell <- run_cell(tfb_spline(x, arg = sub, k = 8, verbose = FALSE))
   expect_identical(tf_domain(cell$value), c(0, 1))
   expect_equal(tf_arg(cell$value), sub)
@@ -1509,7 +1509,9 @@ test_that("non-finite values", {
   expect_true("tf_warning_fit_failed" %in% cell_warning_classes(cell))
   expect_length(cell$messages, 0)
   cell <- run_cell(canon_construct("tfb_fpc", m_inf, "matrix"))
-  expect_cell_error(cell, "infinite or missing values")
+  # (was: error "infinite or missing values in 'x'" from svd())
+  expect_cell_error(cell, "Can't estimate FPCs from non-finite values")
+  expect_s3_class(cell$error, "tf_error_fpc_nonfinite")
   # NaN counts as missing
   cell <- run_cell(canon_construct("tfd", m_nan, "matrix"))
   expect_cell_tf(cell, "tfd_irreg", 4)

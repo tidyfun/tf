@@ -562,19 +562,37 @@ mfpc_rescore <- function(newdata, mfpc_obj, arg = NULL) {
   na_curves <- is.na(newdata)
   names_out <- names(newdata)
   base_comps <- tf_components(mfpc_obj)
-  if (all(na_curves)) {
+  all_na <- function() {
     out <- map(
       base_comps,
       \(b) restore_na_entries(b[0], na_curves, names_out, ref_tfb = b)
     )
     names(out) <- spec$comp_names
-    return(new_tf_mv(out, domain = tf_domain(mfpc_obj), mfpc = spec))
+    new_tf_mv(out, domain = tf_domain(mfpc_obj), mfpc = spec)
   }
-  newdata <- newdata[!na_curves]
-  new_comps <- tf_components(newdata)
-
-  # univariate scores of the new data on each component's eigenfunctions
-  xi_new <- map2(new_comps, spec$uni, function(comp, u) {
+  if (all(na_curves)) {
+    return(all_na())
+  }
+  # curves without any value on the estimation grid of some component can't
+  # be scored: they become NA functions (D8, D10; was: scores 0, i.e. the
+  # mean)
+  observed <- which(!na_curves)
+  unobserved <- Reduce(
+    `|`,
+    map2(tf_components(newdata[observed]), spec$uni, \(comp, u) {
+      map_lgl(tf_evaluate(comp, arg = u$arg), \(v) all(is.na(v)))
+    })
+  )
+  if (any(unobserved)) {
+    warn_na_entries_created(observed[unobserved])
+    na_curves[observed[unobserved]] <- TRUE
+    if (all(na_curves)) {
+      return(all_na())
+    }
+  }
+  # the new data on each component's estimation grid
+  new_comps <- tf_components(newdata[!na_curves])
+  mats <- map2(new_comps, spec$uni, function(comp, u) {
     if (is.null(u$scoring_function)) {
       cli::cli_abort(
         "The univariate FPCA {.arg method} did not provide a scoring function; can't re-score new data."
@@ -590,7 +608,11 @@ mfpc_rescore <- function(newdata, mfpc_obj, arg = NULL) {
         i = "Re-scoring requires each new curve to be observable on the component's eigenfunction grid."
       ))
     }
-    mat <- mat[, idx, drop = FALSE]
+    mat[, idx, drop = FALSE]
+  })
+
+  # univariate scores of the new data on each component's eigenfunctions
+  xi_new <- map2(mats, spec$uni, function(mat, u) {
     quad_w <- trapezoid_weights(u$arg)
     as.matrix(u$scoring_function(mat, u$efunctions, u$mu, quad_w))
   })
