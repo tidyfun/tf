@@ -1,4 +1,14 @@
-# tf (development version)
+# tf 0.6.0
+
+## New features
+
+* New `gait_mv` dataset: the `gait` hip- and knee-angle trajectories as a single
+  vector-valued `tfd_mv` curve per subject (#300).
+* `tf_crosscov()` and `tf_crosscor()` work for vector-valued functions:
+  `tf_crosscov(x)` returns the function-wise cross-covariances between all
+  pairs of components of a `tf_mv` as a (functions x components x components)
+  array, `tf_crosscov(x, y)` those between the components of `x` and the
+  components of `y`, where either can also be a univariate `tf` (#274).
 
 ## Changed behaviour
 
@@ -149,6 +159,24 @@
     using the stored function, except that `tfd`s re-built from objects with
     stored copies of built-in evaluators (e.g. saved with an older version)
     use the current built-in of that name.
+* `tfd()` decides whether raw data are regular in the same way for data
+  frames, matrices, vectors and lists: the result is a `tfd_reg` whenever all
+  non-`NA` functions are observed on the same grid (`tfd.tf()` with a list of
+  per-function `arg`s still gives a `tfd_irreg`). Matrices and vectors whose
+  missing values all sit at the same `arg`s therefore now give a `tfd_reg` on
+  the reduced grid instead of a `tfd_irreg` (#314). Their domain is unchanged, so e.g.
+  `tf_integrate(tfd(c(NA, 1, 1)))` is now `NA` (the function is unobserved on
+  part of its domain) instead of the integral over each function's own
+  observed range.
+* Round trips through long data frames keep `NA` functions in place (#314):
+  * `as.data.frame(<tfd_irreg>, unnest = TRUE)` gives `NA` functions one row
+    with `arg` and `value` `NA` (previously: no rows). Code computing e.g.
+    `range(d$arg)` on such data needs `na.rm = TRUE`.
+  * `tfd.data.frame()` keeps ids whose rows all have missing `value`s or
+    `arg`s as `NA` functions instead of dropping them; only rows with a
+    missing `id` are dropped. Values at missing `arg`s are treated as missing.
+  * The long format does not store `domain` or `evaluator`: pass them to
+    `tfd()` to restore them.
 
 ## Bug fixes
 
@@ -200,42 +228,6 @@
   `tf_align()` (#323).
 * `lines()` and `points()` of `tf` and `tf_mv` objects without any non-`NA`
   function are a silent no-op instead of warning (#323).
-
-# tf 0.5.1
-
-## New features
-
-* New `gait_mv` dataset: the `gait` hip- and knee-angle trajectories as a single
-  vector-valued `tfd_mv` curve per subject (#300).
-* `tf_crosscov()` and `tf_crosscor()` work for vector-valued functions:
-  `tf_crosscov(x)` returns the function-wise cross-covariances between all
-  pairs of components of a `tf_mv` as a (functions x components x components)
-  array, `tf_crosscov(x, y)` those between the components of `x` and the
-  components of `y`, where either can also be a univariate `tf` (#274).
-
-## Changed behaviour
-
-* `tfd()` decides whether raw data are regular in the same way for data
-  frames, matrices, vectors and lists: the result is a `tfd_reg` whenever all
-  non-`NA` functions are observed on the same grid (`tfd.tf()` with a list of
-  per-function `arg`s still gives a `tfd_irreg`). Matrices and vectors whose
-  missing values all sit at the same `arg`s therefore now give a `tfd_reg` on
-  the reduced grid instead of a `tfd_irreg` (#314). Their domain is unchanged, so e.g.
-  `tf_integrate(tfd(c(NA, 1, 1)))` is now `NA` (the function is unobserved on
-  part of its domain) instead of the integral over each function's own
-  observed range.
-* Round trips through long data frames keep `NA` functions in place (#314):
-  * `as.data.frame(<tfd_irreg>, unnest = TRUE)` gives `NA` functions one row
-    with `arg` and `value` `NA` (previously: no rows). Code computing e.g.
-    `range(d$arg)` on such data needs `na.rm = TRUE`.
-  * `tfd.data.frame()` keeps ids whose rows all have missing `value`s or
-    `arg`s as `NA` functions instead of dropping them; only rows with a
-    missing `id` are dropped. Values at missing `arg`s are treated as missing.
-  * The long format does not store `domain` or `evaluator`: pass them to
-    `tfd()` to restore them.
-
-## Bug fixes
-
 * `tf_crosscov()` and `tf_crosscor()` no longer fail if `y` is a single function
   and `x` has per-function `arg`s, i.e. is irregular (#318).
 * `tf_fmean()`, `tf_fvar()`, `tf_fsd()`, `tf_crosscov()` and `tf_crosscor()`
