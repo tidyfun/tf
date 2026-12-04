@@ -24,7 +24,7 @@ test_that("tfd.numeric works", {
   f <- tfd(numeric())
   expect_s3_class(f, "tfd_reg")
   expect_length(f, 0)
-  expect_identical(attr(f, "arg"), list(integer()))
+  expect_identical(attr(f, "arg"), list(numeric()))
   expect_identical(attr(f, "domain"), c(NA_real_, NA_real_))
   expect_function(attr(f, "evaluator"), args = c("x", "arg", "evaluations"))
   expect_identical(attr(f, "evaluator_name"), "tf_approx_linear")

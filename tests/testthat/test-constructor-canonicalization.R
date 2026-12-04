@@ -1,16 +1,10 @@
-# Characterization ("pinning") tests for input canonicalization in the
-# constructor families tfd(), tfb_spline() and tfb_fpc() (and the tf_mv
-# constructors built on them), written before the shared canonicalization
-# refactor (#319). They pin the behaviour of main @ 414175e on edge-case
-# input, so that the refactor changes behaviour only deliberately.
-#
-# Marks:
-# - `# PIN-CHANGE(#nnn)`: current behaviour is a bug / inconsistency that the
-#   maintainer's decisions for issue #nnn will change. The refactor flips
-#   exactly these expectations.
-# - `# PIN-OPEN(#319)`: the families disagree and the maintainer still has to
-#   decide which behaviour is the unified one (see the design proposal).
-# Unmarked expectations are behaviour that should survive the refactor.
+# Input canonicalization in the constructor families tfd(), tfb_spline() and
+# tfb_fpc() (and the tf_mv constructors built on them) on edge-case input
+# (#319, #321). Written as characterization tests of main @ 414175e before the
+# shared canonicalization refactor; expectations the refactor changed
+# deliberately are commented with the decision and the old behaviour
+# ("was: ..."). `PIN-CHANGE(#323)` marks pinned behaviour that #323 will
+# change (evaluator lookup).
 
 # Helpers ----------------------------------------------------------------------
 
@@ -1498,20 +1492,16 @@ test_that("non-finite values", {
   m_inf[1, 3] <- Inf
   m_nan <- m
   m_nan[1, 3] <- NaN
-  # Inf: stored by tfd, NA fit for tfb_spline, error for tfb_fpc
+  # Inf: stored by tfd, error for the tfb constructors (S1; was: NA fit with
+  # a printed message for tfb_spline, svd() error for tfb_fpc)
   cell <- run_cell(canon_construct("tfd", m_inf, "matrix"))
   expect_cell_tf(cell, "tfd_reg", 4)
   expect_identical(tf_evaluations(cell$value)[[1]][3], Inf)
-  cell <- run_cell(canon_construct("tfb_spline", m_inf, "matrix"))
-  # D7: failing fit gives an NA entry with a classed warning (was: a
-  # printed message, #321)
-  expect_cell_tf(cell, "tfb_spline", 4, na = 1)
-  expect_true("tf_warning_fit_failed" %in% cell_warning_classes(cell))
-  expect_length(cell$messages, 0)
-  cell <- run_cell(canon_construct("tfb_fpc", m_inf, "matrix"))
-  # (was: error "infinite or missing values in 'x'" from svd())
-  expect_cell_error(cell, "Can't estimate FPCs from non-finite values")
-  expect_s3_class(cell$error, "tf_error_fpc_nonfinite")
+  for (family in c("tfb_spline", "tfb_fpc")) {
+    cell <- run_cell(canon_construct(family, m_inf, "matrix"))
+    expect_cell_error(cell, "from infinite values")
+    expect_s3_class(cell$error, "tf_error_nonfinite_values")
+  }
   # NaN counts as missing
   cell <- run_cell(canon_construct("tfd", m_nan, "matrix"))
   expect_cell_tf(cell, "tfd_irreg", 4)

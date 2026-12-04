@@ -612,9 +612,19 @@ mfpc_rescore <- function(newdata, mfpc_obj, arg = NULL) {
   })
 
   # univariate scores of the new data on each component's eigenfunctions
-  xi_new <- map2(mats, spec$uni, function(mat, u) {
+  xi_new <- Map(mats, spec$uni, f = function(mat, u) {
     quad_w <- trapezoid_weights(u$arg)
-    as.matrix(u$scoring_function(mat, u$efunctions, u$mu, quad_w))
+    xi <- as.matrix(u$scoring_function(mat, u$efunctions, u$mu, quad_w))
+    if (!identical(dim(xi), c(nrow(mat), NCOL(u$efunctions)))) {
+      cli::cli_abort(
+        c(
+          "The scoring function of the univariate FPCA must return one row per function and one column per eigenfunction.",
+          x = "Got a {nrow(xi)} x {ncol(xi)} matrix, expected {nrow(mat)} x {NCOL(u$efunctions)}."
+        ),
+        class = "tf_error_fpc_scores"
+      )
+    }
+    xi
   })
   xi_new <- bind_list(xi_new, "cbind")
   sqrt_w_cols <- rep(sqrt(spec$weights), spec$block_sizes)

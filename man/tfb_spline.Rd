@@ -198,7 +198,19 @@ Input is canonicalized like for \code{\link[=tfd]{tfd()}} (order, names, empty i
 there). Unlike \code{\link[=tfd]{tfd()}}, replicated (\code{id}, \code{arg}) pairs in long data are
 allowed and fitted as replicates. Without a supplied \code{domain}, the domain is
 the range of the observed \code{arg} values; a supplied \code{domain} must contain
-them.
+them. Infinite values abort (class \code{tf_error_nonfinite_values}); \code{NaN} is
+a missing value.
+
+\strong{Lists} (also for \code{\link[=tfb_fpc]{tfb_fpc()}}): 2-column matrices or data frames are
+(\code{arg}, value) pairs, one per function. Vectors are evaluations on \code{arg}
+or, without \code{arg}, on the grid given by their names if all observed
+vectors have the same names (numbers or names ending in numbers, like the
+column names of a matrix), else on index positions; without \code{arg},
+observed vectors of different lengths or with different names are an
+error. Equally sized matrices with the same column names (functions in
+rows) are stacked like \code{\link[=rbind]{rbind()}}, on \code{arg} or the grid given by their
+column names. \code{NULL}, \code{NA} and all-\code{NA} entries are \code{NA} functions and
+don't change the grid of the other functions.
 }
 \section{Methods (by class)}{
 \itemize{

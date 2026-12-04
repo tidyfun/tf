@@ -67,10 +67,6 @@ fit_unpenalized <- function(
 
 fit_unpenalized_ls <- function(data, spec_object, arg_u, regular) {
   eval_list <- split(data$value, data$id)
-  # functions with non-finite values can't be fit: fit the others, the failed
-  # ones become NA functions (see failed_fits(), D7)
-  failed <- map_lgl(eval_list, \(v) !all(is.finite(v)))
-  eval_list[failed] <- map(eval_list[failed], \(v) replace(v, TRUE, 0))
   if (regular) {
     eval_matrix <- bind_list(eval_list, "cbind")
     qr_basis <- qr(spec_object$X)
@@ -103,8 +99,6 @@ fit_unpenalized_ls <- function(data, spec_object, arg_u, regular) {
     )
   }
   names(coef_list) <- levels(data$id)
-  coef_list[failed] <- list(NULL)
-  pve[failed] <- NA_real_
   list(coef = coef_list, pve = pve)
 }
 
@@ -135,7 +129,7 @@ failed_fits <- function(fit) {
     c(
       "Spline fit failed for {sum(failed)} function{?s}: returning {.code NA} for {?it/them}.",
       i = "Affected entr{?y/ies}: {.val {ids}}.",
-      i = "Check for non-finite values or too few evaluations."
+      i = "Check for too few evaluations or convergence problems."
     ),
     class = "tf_warning_fit_failed"
   )
@@ -192,7 +186,19 @@ fit_penalized <- function(
           regular
         )$sp
     }
-    gam_args$sp <- exp(mean(log(pilot_sp), na.rm = TRUE)) # median?
+    pilot_sp <- pilot_sp[is.finite(pilot_sp)]
+    if (!length(pilot_sp)) {
+      # (no smoothing parameter to use for the final fit and store in the
+      # basis)
+      cli::cli_abort(
+        c(
+          "Can't estimate a global smoothing parameter: all pilot fits failed.",
+          i = "Use {.code global = FALSE} or supply {.arg sp}."
+        ),
+        class = "tf_error_fit_failed"
+      )
+    }
+    gam_args$sp <- exp(mean(log(pilot_sp))) # median?
   }
   if (!ls_fit) {
     return(

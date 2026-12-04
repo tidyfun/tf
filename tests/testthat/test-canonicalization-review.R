@@ -68,6 +68,16 @@ test_that("lists of (arg, value) pairs are per-function grids (replicates)", {
     tfb_spline(list(a = pr, b = pr), k = 4, verbose = FALSE)
   )
   expect_equal(unclass(one)[[1]], unclass(two)[[1]])
+  # both responses at each `arg` enter the fit: unpenalized coefficients are
+  # the least-squares fit to all 16 values
+  ls <- tfb_spline(list(a = pr), k = 4, penalized = FALSE, verbose = FALSE)
+  grid <- sort(unique(pr[, "arg"]))
+  basis <- attr(ls, "basis")(grid)
+  design <- basis[match(pr[, "arg"], grid), ]
+  expect_equal(
+    unname(unclass(ls)[[1]]),
+    unname(qr.coef(qr(design), pr[, "value"]))
+  )
   # duplicated pairs abort with the same message for all lengths
   expect_error(tfd(list(a = pr)), "duplicated")
   expect_error(tfd(list(a = pr, b = pr)), "duplicated")
@@ -197,22 +207,59 @@ test_that("all-NA input to unpenalized and non-Gaussian splines (D4)", {
   expect_true(is.na(mfp))
 })
 
-test_that("non-finite values make single unpenalized fits fail (D7)", {
+test_that("infinite values abort all tfb constructors up front (S1)", {
   m <- rv_mat()
   m[3, 5] <- Inf
-  expect_warning(
-    x <- tfb_spline(m, arg = rv_arg, k = 7, penalized = FALSE, verbose = FALSE),
-    class = "tf_warning_fit_failed"
+  m[1, 2] <- -Inf
+  # tfd stores them, as on main
+  expect_identical(tf_evaluations(tfd(m, arg = rv_arg))[[3]][5], Inf)
+  calls <- list(
+    \() tfb_spline(m, arg = rv_arg, k = 7, verbose = FALSE),
+    \() tfb_spline(m, arg = rv_arg, k = 7, penalized = FALSE, verbose = FALSE),
+    \() tfb_spline(m, arg = rv_arg, k = 7, global = TRUE, verbose = FALSE),
+    \()
+      tfb_spline(
+        abs(m),
+        arg = rv_arg,
+        k = 7,
+        family = poisson(),
+        verbose = FALSE
+      ),
+    \() tfb_spline(tfd(m, arg = rv_arg), k = 7, verbose = FALSE),
+    \() tfb_fpc(m, arg = rv_arg),
+    \() tfb_fpc(m, arg = rv_arg, method = \(data, arg, ...) stop("not called")),
+    \() tfb_fpc(tfd(m, arg = rv_arg))
   )
-  expect_identical(unname(which(is.na(x))), 3L)
-  ref <- tfb_spline(
-    m[-3, ],
-    arg = rv_arg,
-    k = 7,
-    penalized = FALSE,
-    verbose = FALSE
+  for (f in calls) {
+    err <- expect_error(f(), class = "tf_error_nonfinite_values")
+    expect_match(conditionMessage(err), "functions 1 and 3", fixed = TRUE)
+  }
+  # also when rebasing onto either basis
+  x <- tfd(rv_mat(), arg = rv_arg)
+  for (basis in list(
+    tfb_spline(x, k = 7, verbose = FALSE),
+    tfb_fpc(x)
+  )) {
+    expect_error(
+      tf_rebase(tfd(m, arg = rv_arg), basis),
+      class = "tf_error_nonfinite_values"
+    )
+  }
+  # NaN is a missing value, as for tfd
+  m_nan <- rv_mat()
+  m_nan[3, 5] <- NaN
+  fit <- tfb_spline(m_nan, arg = rv_arg, k = 7, verbose = FALSE)
+  expect_false(any(is.na(fit)))
+})
+
+test_that("a global fit whose pilot fits all fail aborts (S1)", {
+  local_mocked_bindings(
+    magic_smooth_coef = function(...) stop("mocked failure")
   )
-  expect_equal(unname(unclass(x)[-3]), unname(unclass(ref)[seq_along(ref)]))
+  expect_error(
+    tfb_spline(rv_mat(), arg = rv_arg, k = 7, global = TRUE, verbose = FALSE),
+    class = "tf_error_fit_failed"
+  )
 })
 
 test_that("empty input gives basis-less tfb prototypes", {
@@ -441,10 +488,13 @@ test_that("2-column matrices in lists are (arg, value) pairs, also with `arg`", 
   }
   # only equally sized matrices are stacked (main: tfb_spline only)
   m <- matrix(1:15, 3)
-  expect_error(tfd(list(m[1:2, ], m)), "cannot be formatted into dimension 2")
+  expect_error(
+    tfd(list(m[1:2, ], m)),
+    "Can't stack matrices of different sizes"
+  )
   expect_error(
     tfb_spline(list(m[1:2, ], m), arg = 1:5, verbose = FALSE),
-    "cannot be formatted into dimension 2"
+    "Can't stack matrices of different sizes"
   )
   expect_length(tfd(list(m, m)), 6)
 })
@@ -477,26 +527,37 @@ test_that("rebasing onto tfb_mfpc: unobserved curves become NA (D10)", {
     class = "tf_na_entries_created"
   )
   expect_true(is.na(re))
+  # unobservable in exactly one component: NA, the other curves are scored
+  # like a batch without it
+  gy <- list(a, c(0.0123, 0.0456), a)
+  one <- tfd_mv(list(
+    x = tfd(m[1:3, ], arg = a),
+    y = tfd(list(m[1, ]^2, c(1, 4), m[3, ]^2), arg = gy)
+  ))
+  expect_warning(
+    re <- tf_rebase(one, fit),
+    class = "tf_na_entries_created"
+  )
+  expect_identical(unname(is.na(re)), c(FALSE, TRUE, FALSE))
+  kept <- tf_rebase(one[c(1, 3)], fit)
+  expect_equal(
+    unname(tf_mfpc_scores(re)[c(1, 3), ]),
+    unname(tf_mfpc_scores(kept))
+  )
 })
 
-test_that("unpenalized splines: sparse non-finite functions are NA (D7)", {
+test_that("unpenalized splines: sparse infinite functions abort (S1)", {
   g <- seq(0, 1, length.out = 21)
-  # (was: error "too sparse data" before the non-finite check)
-  expect_warning(
-    fit <- tfb_spline(
+  # (main: error "too sparse data")
+  expect_error(
+    tfb_spline(
       list(g^2, c(Inf, Inf)),
       arg = list(g, g[1:2]),
       k = 4,
       penalized = FALSE,
       verbose = FALSE
     ),
-    class = "tf_warning_fit_failed"
-  )
-  expect_identical(unname(is.na(fit)), c(FALSE, TRUE))
-  ref <- tfb_spline(list(g^2), arg = list(g), k = 4, penalized = FALSE)
-  expect_equal(
-    tf_evaluate(fit[1], arg = g)[[1]],
-    tf_evaluate(ref, arg = g)[[1]]
+    class = "tf_error_nonfinite_values"
   )
   # sparse finite functions still abort
   expect_error(
@@ -545,4 +606,244 @@ test_that("empty matrices with a grid give prototypes on the normalized grid", {
     expect_equal(tf_arg(x), c(1, 2))
     expect_length(tfb_spline(input, arg = c(2, NA, 1)), 0)
   }
+})
+
+# Council round 3 ---------------------------------------------------------------
+
+test_that("fpc_wsvd(): no tolerances, scale-free PVE (S2)", {
+  m <- matrix(rep(0:3, 4), 4)
+  expect_s3_class(tfb_fpc(1e15 + m, arg = 1:4), "tfb_fpc")
+  a <- seq(0, 1, length.out = 21)
+  b <- rbind(a, -a, a^2, -a^2)
+  expect_s3_class(tfb_fpc(1e14 + b, arg = a), "tfb_fpc")
+  for (scale in c(1e-180, 1e180)) {
+    fit <- tfb_fpc(scale * b, arg = a)
+    expect_equal(
+      tf_evaluations(fit)[[3]] / scale,
+      a^2,
+      tolerance = 1e-6,
+      info = scale
+    )
+  }
+  for (scale in c(1e-200, 1e200)) {
+    expect_s3_class(tfb_fpc(b, arg = scale * a), "tfb_fpc")
+  }
+  # no variation at all
+  expect_error(
+    tfb_fpc(rbind(a, a, a), arg = a),
+    class = "tf_error_fpc_too_few"
+  )
+  expect_error(
+    tfb_fpc(1e15 + rbind(a, a, a), arg = a),
+    class = "tf_error_fpc_too_few"
+  )
+  # variation at the limit of the representable numbers is variation
+  expect_s3_class(
+    tfb_fpc(rbind(rep(0, 10), c(1e-300, rep(0, 9))), arg = 1:10),
+    "tfb_fpc"
+  )
+})
+
+test_that("lists: NA placeholders don't change the grid (S3)", {
+  g <- seq(2, 16, by = 2)
+  a <- setNames(g^2, g)
+  b <- setNames(g^1.5, g)
+  c3 <- setNames(sqrt(g), g)
+  ref <- list(
+    tfb_spline = tfb_spline(list(a = a, b = b, c = c3), k = 4, verbose = FALSE),
+    tfb_fpc = tfb_fpc(list(a = a, b = b, c = c3))
+  )
+  for (na in list(NULL, NA, rep(NA_real_, 3), rep(NA_real_, 8))) {
+    input <- list(a = a, n = na, b = b, c = c3)
+    fits <- list()
+    expect_warning(
+      fits$tfb_spline <- tfb_spline(input, k = 4, verbose = FALSE),
+      class = "tf_na_entries_created"
+    )
+    expect_warning(
+      fits$tfb_fpc <- tfb_fpc(input),
+      class = "tf_na_entries_created"
+    )
+    for (f in names(fits)) {
+      expect_identical(tf_domain(fits[[f]]), c(2, 16), info = f)
+      expect_identical(unname(is.na(fits[[f]])), c(FALSE, TRUE, FALSE, FALSE))
+      expect_equal(
+        tf_evaluations(fits[[f]][-2]),
+        tf_evaluations(ref[[f]]),
+        info = f
+      )
+    }
+  }
+})
+
+test_that("lists of vectors without `arg`: no silent re-gridding (S3)", {
+  g <- seq(2, 16, by = 2)
+  a <- setNames(g^2, g)
+  b <- setNames(g^1.5, g)
+  for (input in list(
+    list(a = a, b = setNames(g^1.5, g + 1)),
+    list(a = a, b = unname(b))
+  )) {
+    expect_error(
+      tfb_spline(input, k = 4, verbose = FALSE),
+      "different names"
+    )
+    expect_error(tfb_fpc(input), "different names")
+    # tfd: index positions, as on main
+    expect_warning(x <- tfd(input), "index positions")
+    expect_equal(tf_arg(x), 1:8)
+  }
+  expect_error(
+    tfb_spline(list(a = a, b = b[1:7]), k = 4, verbose = FALSE),
+    "different lengths"
+  )
+})
+
+test_that("lists of matrices: stacked only with the same column names (S3)", {
+  m1 <- matrix(1:16, 2, byrow = TRUE, dimnames = list(c("x", "y"), 1:8))
+  m2 <- matrix(17:32, 2, byrow = TRUE, dimnames = list(c("z", "w"), 1:8))
+  m3 <- m2[, 8:1]
+  for (ctor in list(
+    tfd,
+    tfb_fpc,
+    \(...) tfb_spline(..., k = 4, verbose = FALSE)
+  )) {
+    x <- ctor(list(m1, m2), arg = list(1:8))
+    expect_identical(names(x), c("x", "y", "z", "w"))
+    expect_equal(
+      tf_evaluations(x[3])[[1]],
+      as.numeric(17:24),
+      tolerance = 1e-6
+    )
+    expect_error(ctor(list(m1, m3)), "different column names")
+    expect_error(ctor(list(m1, NULL, m2)), "`NULL` or `NA` entries")
+    expect_error(ctor(list(m1, m2[1, , drop = FALSE])), "different sizes")
+  }
+})
+
+test_that("missing `arg` of empty columns: as on main per family (#4)", {
+  m <- rv_mat(4)[, 1:8]
+  m[, 8] <- NA
+  arg <- c(1:7, NA)
+  # tfb_spline drops the column, as on main
+  fit <- tfb_spline(m, arg = arg, k = 4, verbose = FALSE)
+  expect_identical(tf_domain(fit), c(1, 7))
+  expect_equal(
+    tf_evaluations(fit),
+    tf_evaluations(tfb_spline(m[, 1:7], arg = 1:7, k = 4, verbose = FALSE))
+  )
+  # tfd and tfb_fpc abort, as on main
+  expect_error(tfd(m, arg = arg), "missing values")
+  expect_error(tfb_fpc(m, arg = arg), "missing values")
+  # observed values at a missing `arg` abort for tfb_spline, too
+  m[1, 8] <- 1
+  expect_error(
+    tfb_spline(m, arg = arg, k = 4, verbose = FALSE),
+    "missing values"
+  )
+})
+
+test_that("empty prototypes: double grids, supplied domains (#5)", {
+  expect_identical(typeof(tf_arg(tfd())), "double")
+  expect_identical(tf_domain(tfb_fpc(list(), domain = c(1, 8))), c(1, 8))
+})
+
+test_that("rebasing onto tfb_mfpc validates the univariate scores (#6)", {
+  set.seed(6)
+  a <- seq(0, 1, length.out = 21)
+  m <- matrix(rnorm(8 * 21), 8, 21)
+  mv <- tfd_mv(list(x = tfd(m, arg = a), y = tfd(m^2, arg = a)))
+  bad <- tfb_mfpc(mv)
+  spec <- attr(bad, "mfpc")
+  spec$uni <- lapply(spec$uni, \(u) {
+    f <- u$scoring_function
+    u$scoring_function <- function(...) f(...)[1, , drop = FALSE]
+    u
+  })
+  attr(bad, "mfpc") <- spec
+  expect_error(tf_rebase(mv[1:3], bad), class = "tf_error_fpc_scores")
+})
+
+test_that("all-NA rebase: NA functions on the requested `arg` (#7)", {
+  a <- seq(0, 1, length.out = 21)
+  x <- tfd(rv_mat(8), arg = a)
+  all_na <- x[1:2]
+  all_na[1:2] <- NA
+  for (basis in list(tfb_spline(x, k = 8, verbose = FALSE), tfb_fpc(x))) {
+    rb <- expect_silent(tf_rebase(all_na, basis, arg = a[3:19]))
+    expect_true(all(is.na(rb)))
+    expect_equal(tf_arg(rb), a[3:19])
+    rb <- expect_silent(tf_rebase(all_na, basis, arg = numeric()))
+    expect_true(all(is.na(rb)))
+    expect_length(rb, 2)
+  }
+})
+
+test_that("custom fpc methods: data frames and row-matrix mu work (#8)", {
+  a <- seq(0, 1, length.out = 21)
+  m <- rv_mat(8)
+  meth <- function(type) {
+    function(data, arg, ...) {
+      mat <- as.matrix(tfd(data))
+      ef <- cbind(rep(1, length(arg)), arg - mean(arg))
+      ret <- list(
+        mu = rep(0, length(arg)),
+        efunctions = ef,
+        scores = cbind(rowMeans(mat), 0),
+        npc = 2,
+        evalues = c(1, 1)
+      )
+      if (type == "df_ef") ret$efunctions <- as.data.frame(ef)
+      if (type == "row_mu") ret$mu <- matrix(0, 1, length(arg))
+      if (type == "df_scores") ret$scores <- as.data.frame(ret$scores)
+      ret
+    }
+  }
+  for (type in c("plain", "df_ef", "row_mu", "df_scores")) {
+    fit <- tfb_fpc(m, arg = a, method = meth(type))
+    expect_equal(
+      unname(map_dbl(tf_evaluate(fit, arg = 0.5), 1)),
+      rowMeans(m),
+      info = type
+    )
+  }
+  bad <- function(data, arg, ...) {
+    ret <- meth("plain")(data, arg)
+    ret$mu <- matrix(0, 2, length(arg))
+    ret
+  }
+  expect_error(tfb_fpc(m, arg = a, method = bad), class = "tf_error_fpc_scores")
+})
+
+test_that("tf_rebase() warnings name positions in the input (#10)", {
+  a <- seq(0, 1, length.out = 21)
+  m <- rv_mat(8)
+  x <- tfd(m, arg = a)
+  xi <- tfd(
+    map(1:8, \(i) if (i == 6) m[i, 1:2] else m[i, ]),
+    arg = map(1:8, \(i) if (i == 6) a[1:2] else a)
+  )
+  xi[2] <- NA
+  collect <- function(expr) {
+    ws <- list()
+    withCallingHandlers(
+      expr,
+      warning = \(w) {
+        ws[[length(ws) + 1]] <<- w
+        invokeRestart("muffleWarning")
+      }
+    )
+    ws
+  }
+  fp <- tfb_fpc(x)
+  ws <- collect(re <- tf_rebase(xi, fp, arg = a[10:21]))
+  w <- Filter(\(w) inherits(w, "tf_na_entries_created"), ws)
+  expect_length(w, 1)
+  expect_match(conditionMessage(w[[1]]), "Affected index: 6", fixed = TRUE)
+  expect_identical(unname(which(is.na(re))), c(2L, 6L))
+  sp <- tfb_spline(x, k = 8, verbose = FALSE)
+  ws <- collect(tf_rebase(xi, sp))
+  w <- Filter(\(w) grepl("Sparse data", conditionMessage(w)), ws)
+  expect_length(w, 1)
+  expect_match(conditionMessage(w[[1]]), "Affected entries: 6", fixed = TRUE)
 })

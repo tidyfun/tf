@@ -1,19 +1,22 @@
 # the return value of an FPCA `method`: numeric mu (one value per arg),
-# efunctions (one row per arg) and scores (one column per efunction)
+# efunctions (one row per arg) and scores (one column per efunction), as
+# vectors / matrices (also from data frames or 1-row / 1-column matrices for
+# mu); returns the normalized spec.
 check_fpc_spec <- function(spec, arg, call = caller_env()) {
-  ok_num <- \(x)
-    (is.numeric(x) || (is.data.frame(x) && all(map_lgl(x, is.numeric))))
-  ok <- is.list(spec) &&
-    ok_num(spec$mu) &&
-    ok_num(spec$efunctions) &&
-    ok_num(spec$scores)
-  if (ok) {
-    ef <- as.matrix(spec$efunctions)
-    sc <- as.matrix(spec$scores)
-    ok <- length(spec$mu) == length(arg) &&
-      nrow(ef) == length(arg) &&
-      ncol(sc) == ncol(ef)
+  as_num_matrix <- function(x) {
+    if (is.data.frame(x)) x <- as.matrix(x)
+    if (is.numeric(x)) as.matrix(x)
   }
+  ef <- if (is.list(spec)) as_num_matrix(spec$efunctions)
+  sc <- if (is.list(spec)) as_num_matrix(spec$scores)
+  mu <- if (is.list(spec)) as_num_matrix(spec$mu)
+  ok <- !is.null(ef) &&
+    !is.null(sc) &&
+    !is.null(mu) &&
+    min(dim(mu)) == 1 &&
+    length(mu) == length(arg) &&
+    nrow(ef) == length(arg) &&
+    ncol(sc) == ncol(ef)
   if (!ok) {
     cli::cli_abort(
       c(
@@ -24,7 +27,10 @@ check_fpc_spec <- function(spec, arg, call = caller_env()) {
       call = call
     )
   }
-  invisible(NULL)
+  spec$mu <- as.numeric(mu)
+  spec$efunctions <- unname(ef)
+  spec$scores <- unname(sc)
+  spec
 }
 
 new_tfb_fpc <- function(
@@ -86,7 +92,7 @@ new_tfb_fpc <- function(
     fpc_args <- get_args(list(...), method)
     fpc_args <- c(fpc_args, list(data = data, arg = arg))
     fpc_spec <- do.call(method, fpc_args)
-    check_fpc_spec(fpc_spec, arg)
+    fpc_spec <- check_fpc_spec(fpc_spec, arg)
     basis_matrix <- cbind(fpc_spec$mu, fpc_spec$efunctions)
     basis_label <- paste0(fpc_spec$npc, " FPCs")
     score_variance <- fpc_spec$evalues
@@ -364,8 +370,9 @@ tfb_fpc.default <- function(
 # length-0 prototype. `na_known`: see tfb_spline_from_canon().
 tfb_fpc_from_canon <- function(canon, method = fpc_wsvd, ..., na_known = NULL) {
   if (!length(canon$entries)) {
-    return(new_tfb_fpc(numeric(0)))
+    return(new_tfb_fpc(numeric(0), domain = canon$domain))
   }
+  abort_nonfinite_values(canon$entries, canon$names, "tfb_fpc")
   is_na <- canon_is_na(canon)
   warn_new_na_entries(is_na, na_known)
   if (all(is_na)) {

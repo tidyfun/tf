@@ -63,31 +63,9 @@ fpc_wsvd.matrix <- function(data, arg, pve = 0.995) {
     )
   }
 
-  if (any(is.infinite(data))) {
-    cli::cli_abort(
-      c(
-        "Can't estimate FPCs from non-finite values.",
-        i = "{.arg data} contains {sum(is.infinite(data))} infinite value{?s}."
-      ),
-      class = "tf_error_fpc_nonfinite"
-    )
-  }
-
   # trapezoid integration weights:
   weights <- trapezoid_weights(arg)
   mean <- colMeans(data, na.rm = TRUE)
-  # no variation around the mean: deviations from the mean at the level of
-  # rounding errors of the mean (invariant to translation and scaling of the
-  # values, and to the scale of `arg`)
-  deviation <- max(abs(t(data) - mean), na.rm = TRUE)
-  if (
-    !isTRUE(deviation > 8 * .Machine$double.eps * max(abs(mean), na.rm = TRUE))
-  ) {
-    cli::cli_abort(
-      "Can't estimate FPCs: the functions in {.arg data} don't vary around their mean.",
-      class = "tf_error_fpc_too_few"
-    )
-  }
 
   data_wc <- t((t(data) - mean) * sqrt(weights))
 
@@ -106,13 +84,19 @@ fpc_wsvd.matrix <- function(data, arg, pve = 0.995) {
     simpute_svd(data_wc)
   }
 
-  if (!isTRUE(max(pc$d) > 0)) {
+  # proportions of variance from singular values relative to the largest one
+  # (no over- or underflow for very large or small values); the decomposition
+  # is unusable if there is no finite positive singular value (e.g. identical
+  # functions)
+  d_max <- suppressWarnings(max(pc$d[is.finite(pc$d)]))
+  d_rel <- (pc$d / d_max)^2
+  pve_observed <- cumsum(d_rel) / sum(d_rel)
+  if (!isTRUE(d_max > 0) || !all(is.finite(pve_observed))) {
     cli::cli_abort(
       "Can't estimate FPCs: the functions in {.arg data} don't vary around their mean.",
       class = "tf_error_fpc_too_few"
     )
   }
-  pve_observed <- cumsum(pc$d^2) / sum(pc$d^2)
   use <- min(which(pve_observed >= pve))
 
   efunctions <- pc$v[, 1:use] / sqrt(weights)

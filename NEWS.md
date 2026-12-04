@@ -24,14 +24,20 @@
     `tfb_spline()` uses a supplied `domain` or else the range of the observed
     `arg`s (without a warning); `tfb_fpc()` always uses the range of the
     observed `arg`s, since FPCs can't be extrapolated (a wider supplied
-    `domain` is reset with a warning). A supplied `domain` that excludes
-    observed `arg`s aborts in every family.
+    `domain` is reset with a warning; the domain of `tf` input is not a
+    supplied `domain`, so `tfb_fpc(<tf>)` no longer warns about it). A
+    supplied `domain` that excludes observed `arg`s aborts in every family.
   * Long data frames with an `id`, `arg` or `value` selector that doesn't
     select a column abort with the same informative error in every family.
-  * Lists of equal-length vectors without `arg`: `tfd()` uses index
-    positions (with a warning), the tfb families take the grid from the
-    vectors' names like from the column names of a matrix, as before for
-    `tfb_spline()`.
+  * Lists follow one rule (see `?tfb_spline`): 2-column matrices or data
+    frames are (arg, value) pairs; vectors are evaluations on `arg` or,
+    without `arg`, on index positions (`tfd()`, with a warning) or, for the
+    tfb families, on the grid given by the vectors' names if all observed
+    vectors have the same names, like the column names of a matrix (as
+    before for `tfb_spline()`). Without `arg`, vectors of different lengths
+    or (tfb) with different names abort instead of being re-gridded. `NULL`,
+    `NA` and all-`NA` entries are `NA` functions and don't change the grid of
+    the other functions (before: `tfb_spline()` aborted).
   * Empty input with `arg` gives a length-0 `tfd` prototype on the sorted,
     unique, finite `arg` values in every entry point of `tfd()`; the tfb
     families return their length-0 prototype without basis (#323).
@@ -39,22 +45,37 @@
     and column numbers.
   * `tfb_fpc()` gains a `list` method and a `domain` argument for `tf` input.
   * A list of equally sized matrices with functions in rows (and not 2
-    columns) is stacked like `rbind()` in every family, with names from the
-    row names and the grid from `arg` or the column names (before: only by
-    `tfb_spline()`; `tfd()` aborted). 2-column matrices in a list are always
+    columns) and the same column names is stacked like `rbind()` in every
+    family, with names from the row names and the grid from `arg` (a vector
+    or a list of one vector) or the column names (before: only by
+    `tfb_spline()`, also for different column names; `tfd()` aborted).
+    Matrices of different sizes or column names, or mixed with `NULL` or `NA`
+    entries, abort informatively. 2-column matrices in a list are always
     (arg, value) pairs, in every family (before, `tfb_spline()` stacked
     equally sized ones).
 * Custom `method`s for `tfb_fpc()` get a data frame whose `id` is a factor with
   levels in order of first appearance and must return one row of scores per
   level, in that order, and numeric `mu` (one value per `arg`), `efunctions`
-  (one row per `arg`) and `scores` (one column per eigenfunction);
-  `tfb_fpc()` now aborts with class `tf_error_fpc_scores` otherwise.
+  (one row per `arg`) and `scores` (one column per eigenfunction), as
+  vectors, matrices or data frames; `tfb_fpc()` now aborts with class
+  `tf_error_fpc_scores` otherwise. Rebasing onto a `tfb_mfpc()` basis checks
+  the dimensions of the univariate scores in the same way.
 * `fpc_wsvd()` (the default method of `tfb_fpc()`) aborts with an informative
   error for fewer than 2 functions or functions without variation around
-  their mean, and `tfb_fpc()` for data observed at a single `arg` value
-  (class `tf_error_fpc_too_few`), and for infinite values (class
-  `tf_error_fpc_nonfinite`); before, these failed with internal errors
-  (#319).
+  their mean (no positive singular value), and `tfb_fpc()` for data observed
+  at a single `arg` value (class `tf_error_fpc_too_few`); before, these
+  failed with internal errors. `fpc_wsvd()` computes the proportions of
+  explained variance relative to the largest singular value, so it now also
+  works for values of very small or large magnitude (e.g. `1e-180`) (#319).
+* Infinite values abort `tfb_spline()`, `tfb_fpc()` (also with a custom
+  `method`), `tfb()` and `tf_rebase()` onto a `tfb` up front with class
+  `tf_error_nonfinite_values`, naming the affected functions. Before, they
+  gave `NA` functions with printed errors (penalized `tfb_spline()`, also
+  from `tfd` and in `tf_rebase()`), internal errors (unpenalized and
+  non-Gaussian `tfb_spline()`, `tfb_fpc()`), all-`NA` results (`global =
+  TRUE`) or silently fitted values (custom `tfb_fpc()` methods,
+  `tf_rebase()` onto `tfb_fpc`). `tfd()` still stores infinite values, and
+  `NaN` is a missing value in every family (#319).
 * `NA` functions keep their position in all basis representations (#321):
   `tfb_spline()`, `tfb_fpc()`, `tfb()`, `tfb_mv()`, `tf_rebase()` and
   `vec_cast()` onto a `tfb` return `NA` entries where the input has `NA`
@@ -76,8 +97,8 @@
   with class `tf_error_no_observed_values` (#321).
 * Spline fits that fail for single functions give `NA` functions with a
   `tf_warning_fit_failed` warning instead of printed error messages (or an
-  error, for non-Gaussian families and for unpenalized fits of functions
-  with non-finite values and fewer values than basis functions) (#321).
+  error, for non-Gaussian families); `global = TRUE` aborts with class
+  `tf_error_fit_failed` if all pilot fits fail (#321).
 * `tfb_mfpc()` fits on the curves observed in all components and returns curves
   that are `NA` in any component as `NA` in all components, instead of
   aborting; `tfb_mv()` keeps component-specific `NA` functions (#321).

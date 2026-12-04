@@ -27,7 +27,14 @@
 
 # Shape adapters ---------------------------------------------------------------
 
-canon_split_matrix <- function(data, arg = NULL, call = caller_env()) {
+# `na_arg_padding`: columns without values may have missing `arg`s (they are
+# dropped; tfb_spline() only, as on main)
+canon_split_matrix <- function(
+  data,
+  arg = NULL,
+  na_arg_padding = FALSE,
+  call = caller_env()
+) {
   # numeric values, or logical NA (all-NA input)
   if (!is.numeric(data) && !(is.logical(data) && allMissing(data))) {
     cli::cli_abort(
@@ -39,6 +46,11 @@ canon_split_matrix <- function(data, arg = NULL, call = caller_env()) {
     # no functions: `arg` only defines the grid of the result (normalized
     # like for the other empty inputs, whatever the number of columns)
     return(list(arg = arg, data = list()))
+  }
+  if (na_arg_padding && is.numeric(arg) && length(arg) == ncol(data)) {
+    drop <- is.na(arg) & colSums(!is.na(data)) == 0
+    data <- data[, !drop, drop = FALSE]
+    arg <- arg[!drop]
   }
   arg <- find_arg(data, arg) # list(grid): numeric, no NA, one per column
   # split() recycles the row index over the columns: one vector per row
@@ -113,14 +125,19 @@ check_df_column <- function(data, sel, what, call) {
   invisible(NULL)
 }
 
-# vectors of evaluations or (arg, value) pairs (2-column matrices / data
-# frames); NULL or all-NA entries are NA functions.
-# `matrix_rules` (the tfb constructors, as their list methods did on main):
-# equal-length vectors without `arg` are the rows of a matrix (grid from the
-# vectors' names, see find_arg()), and so are the rows of equally sized
-# matrices; tfd() uses index positions for vectors without `arg` (with a
-# warning) and also stacks equally sized matrices. 2-column matrices are
-# always (arg, value) pairs.
+# Lists. One rule for all families (`matrix_rules`: the tfb constructors):
+# 1. (arg, value) pairs: 2-column matrices / data frames, one per function.
+# 2. Vectors of evaluations: the grid is `arg` if given; else (tfb only) the
+#    vectors' names if all observed vectors have the same names (numeric or
+#    with numeric suffixes, as for the column names of a matrix, see
+#    find_arg()); else index positions (with a warning for tfd(), as on
+#    main). Without `arg`, observed vectors of different lengths (or, for
+#    tfb, with different names) abort.
+# 3. Equally sized matrices of functions in rows (not 2 columns) with the
+#    same column names are stacked like rbind() (names from their row names);
+#    the grid is `arg` (a vector or a list of one vector) or the column names.
+# NA placeholders (NULL, scalar NA, all-NA vectors of any length) are NA
+# functions and never change the grid of the observed entries.
 canon_split_list <- function(data, arg = NULL, matrix_rules = FALSE) {
   if (!length(data)) {
     # no functions: the grid(s) in `arg` only define the grid of the result
@@ -136,24 +153,13 @@ canon_split_list <- function(data, arg = NULL, matrix_rules = FALSE) {
   vectors <- na_entries | map_lgl(data, \(x) is.numeric(x) && !is.array(x))
   if (all(vectors)) {
     if (is.null(arg)) {
-      lens <- unique(lengths(data[!na_entries]))
-      if (!length(lens)) {
-        lens <- max(lengths(data))
-      }
-      if (length(lens) > 1) {
-        cli::cli_abort(c(
-          "{.arg arg} cannot be NULL for vectors of different lengths.",
-          i = "Supply {.arg arg} as a list of grids."
-        ))
-      }
-      if (matrix_rules && lens > 0 && all(lengths(data) == lens)) {
-        return(canon_split_matrix(bind_list(data), NULL))
-      }
-      arg <- list(seq_len(lens))
-      if (lens > 0 && !matrix_rules) {
-        cli::cli_warn("No {.arg arg} values supplied, using index positions.")
-      }
+      arg <- list_vectors_grid(
+        data[!na_entries],
+        max(lengths(data)),
+        matrix_rules
+      )
     }
+    data[] <- map(data, \(x) if (is.null(x)) x else unname(x))
     arg <- ensure_list(arg)
     if (length(arg) == 1 && !anyDuplicated(arg[[1]])) {
       # one shared grid
@@ -166,17 +172,10 @@ canon_split_list <- function(data, arg = NULL, matrix_rules = FALSE) {
     }
     return(list(arg = arg, data = data, shared = FALSE))
   }
-  # equally sized matrices of functions (rows), not (arg, value) pairs: stack
-  # their rows, as rbind() does (their row names are the names, not the list
-  # names); without `arg`, the grid comes from the column names
-  dims <- map(data, dim)
-  stack <- !any(na_entries) &&
-    all(map_lgl(data, \(x) is.matrix(x) && is.numeric(x))) &&
-    length(unique(dims)) == 1 &&
-    dims[[1]][2] != 2 &&
-    (is.null(arg) || (is.numeric(arg) && length(arg) == dims[[1]][2]))
-  if (stack) {
-    return(canon_split_matrix(bind_list(unname(data)), arg))
+  matrices <- map_lgl(data[!na_entries], \(x) is.matrix(x) && is.numeric(x))
+  ncols <- map_int(data[!na_entries], \(x) NCOL(x))
+  if (all(matrices) && all(ncols != 2)) {
+    return(stack_list_matrices(data, na_entries, arg))
   }
   two_col <- map_lgl(data[!na_entries], \(x) {
     d <- dim(x)
@@ -208,6 +207,77 @@ canon_split_list <- function(data, arg = NULL, matrix_rules = FALSE) {
   values[na_values] <- list(NULL)
   names(values) <- names(data)
   list(arg = arg, data = values, shared = FALSE)
+}
+
+# grid of a list of observed vectors without `arg` (see canon_split_list())
+list_vectors_grid <- function(
+  observed,
+  len,
+  matrix_rules,
+  call = caller_env()
+) {
+  lens <- unique(lengths(observed))
+  if (length(lens) > 1) {
+    cli::cli_abort(
+      c(
+        "{.arg arg} cannot be NULL for vectors of different lengths.",
+        i = "Supply {.arg arg} as a list of grids."
+      ),
+      call = call
+    )
+  }
+  len <- if (length(lens)) lens else len
+  nms <- if (matrix_rules) unique(map(observed, names)) else list(NULL)
+  if (length(nms) > 1) {
+    cli::cli_abort(
+      c(
+        "Can't infer the grid from vectors with different names.",
+        i = "Supply {.arg arg}, or name all vectors by the same grid values."
+      ),
+      call = call
+    )
+  }
+  if (length(nms) && !is.null(nms[[1]])) {
+    # the names as column names of a matrix (as on main)
+    return(find_arg(matrix(0, 1, len, dimnames = list(NULL, nms[[1]])), NULL))
+  }
+  if (len > 0 && !matrix_rules) {
+    cli::cli_warn("No {.arg arg} values supplied, using index positions.")
+  }
+  list(seq_len(len))
+}
+
+# stack equally sized matrices with the same column names (functions in rows,
+# see canon_split_list())
+stack_list_matrices <- function(data, na_entries, arg, call = caller_env()) {
+  if (any(na_entries)) {
+    cli::cli_abort(
+      c(
+        "Can't stack matrices with {.code NULL} or {.code NA} entries in {.arg data}.",
+        i = "Use rows of {.code NA} in the matrices for missing functions."
+      ),
+      call = call
+    )
+  }
+  if (length(unique(map(data, dim))) > 1) {
+    cli::cli_abort(
+      "Can't stack matrices of different sizes in {.arg data}.",
+      call = call
+    )
+  }
+  if (length(unique(map(data, colnames))) > 1) {
+    cli::cli_abort(
+      c(
+        "Can't stack matrices with different column names in {.arg data}.",
+        i = "Their column names must define the same grid."
+      ),
+      call = call
+    )
+  }
+  if (is.list(arg) && length(arg) == 1) {
+    arg <- arg[[1]]
+  }
+  canon_split_matrix(bind_list(unname(data)), arg, call = call)
 }
 
 # evaluations of a tf on `arg` (default: its own grid(s)), for the tfb
@@ -247,7 +317,7 @@ is_unknown_domain <- function(domain) {
 
 # sorted, unique, finite grid values, inside `domain` (if known)
 normalize_grid <- function(arg, domain = NULL) {
-  grid <- unlist(arg, use.names = FALSE) %||% integer()
+  grid <- unlist(arg, use.names = FALSE) %||% numeric()
   grid <- sort(unique(grid[is.finite(grid)]))
   if (!is.null(domain) && !anyNA(domain)) {
     grid <- grid[grid >= domain[1] & grid <= domain[2]]
@@ -483,6 +553,32 @@ check_canon_duplicates <- function(canon, duplicates, ids, cls, call) {
     value = unlist(map(dup_entries, "value"))
   )
   check_duplicated_id_arg(long, cls = cls, call = call)
+}
+
+# Basis representations can't be fit to infinite values: the tfb families
+# abort up front, for every method (tfd stores them). `entries`: canonical
+# entries (or anything with a `value` per function, NULL for NA functions).
+# NaN is a missing value, as in tfd, and has been dropped before.
+abort_nonfinite_values <- function(entries, names, cls, call = caller_env()) {
+  bad <- which(map_lgl(entries, \(e) any(is.infinite(e$value))))
+  if (!length(bad)) {
+    return(invisible(NULL))
+  }
+  labels <- if (is.null(names)) bad else names[bad]
+  cli::cli_abort(
+    c(
+      "Can't create a {.cls {cls}} from infinite values.",
+      x = "Infinite values in {cli::qty(length(labels))}function{?s} {.val {labels}}.",
+      i = "Replace them by {.code NA} or drop these functions."
+    ),
+    class = "tf_error_nonfinite_values",
+    call = call
+  )
+}
+
+abort_nonfinite_tf <- function(x, cls, call = caller_env()) {
+  entries <- map(tf_evaluations(x), \(v) list(value = v))
+  abort_nonfinite_values(entries, names(x), cls, call = call)
 }
 
 canon_is_na <- function(canon) {

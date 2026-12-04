@@ -74,7 +74,17 @@ test_that("tf_integrate() of tfb with `arg`, as on main", {
   xb <- tfb_spline(tfd(rbind(g^2, g), arg = g), k = 15, verbose = FALSE)
   # a list `arg` works like the vector
   expect_equal(tf_integrate(xb, arg = list(g)), tf_integrate(xb, arg = g))
-  # limits inside of `arg` are interpolated on `arg` (main values)
+  # an explicit sub-grid with limits inside of it: integrates over [lower,
+  # upper] (trapezoidal rule on the grid points in between plus the limits)
+  sub <- seq(0.1, 0.9, by = 0.01)
+  expect_equal(
+    unname(tf_integrate(xb, arg = sub, lower = 0.2, upper = 0.8)),
+    c((0.8^3 - 0.2^3) / 3, (0.8^2 - 0.2^2) / 2),
+    tolerance = 1e-3
+  )
+  # limits inside of `arg` are interpolated on `arg`. 0.25125 is main's value,
+  # a regression pin: the true integral of x^2 over [0.1, 0.9] is 0.2427 (the
+  # FPC fit interpolates linearly between the 5 grid points)
   gf <- seq(0, 1, by = 0.25)
   xf <- tfb_fpc(tfd(rbind(gf^2, gf^2 + gf, gf), arg = gf))
   expect_equal(unname(tf_integrate(xf[1], lower = 0.1, upper = 0.9)), 0.25125)

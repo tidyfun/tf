@@ -109,15 +109,7 @@ new_tfb_spline <- function(
   ls_fit <- gam_args$family$family == "gaussian" &
     gam_args$family$link == "identity"
 
-  # (functions with non-finite values can't be fit at all: they become NA
-  # functions with a `tf_warning_fit_failed` warning (D7), not an error here)
-  nonfinite <- tapply(
-    is.infinite(data$value) | is.nan(data$value),
-    data$id,
-    any
-  )
-  underdetermined <- n_evaluations <= spec_object$bs.dim &
-    !nonfinite[names(n_evaluations)]
+  underdetermined <- n_evaluations <= spec_object$bs.dim
   if (!penalized) {
     if (any(underdetermined)) {
       cli::cli_abort(
@@ -276,7 +268,19 @@ new_tfb_spline <- function(
 #' there). Unlike [tfd()], replicated (`id`, `arg`) pairs in long data are
 #' allowed and fitted as replicates. Without a supplied `domain`, the domain is
 #' the range of the observed `arg` values; a supplied `domain` must contain
-#' them.
+#' them. Infinite values abort (class `tf_error_nonfinite_values`); `NaN` is
+#' a missing value.
+#'
+#' **Lists** (also for [tfb_fpc()]): 2-column matrices or data frames are
+#' (`arg`, value) pairs, one per function. Vectors are evaluations on `arg`
+#' or, without `arg`, on the grid given by their names if all observed
+#' vectors have the same names (numbers or names ending in numbers, like the
+#' column names of a matrix), else on index positions; without `arg`,
+#' observed vectors of different lengths or with different names are an
+#' error. Equally sized matrices with the same column names (functions in
+#' rows) are stacked like [rbind()], on `arg` or the grid given by their
+#' column names. `NULL`, `NA` and all-`NA` entries are `NA` functions and
+#' don't change the grid of the other functions.
 #'
 #' @param penalized `TRUE` (default) estimates regularized/penalized basis
 #'   coefficients via [mgcv::magic()] or [mgcv::gam.fit()], `FALSE` yields
@@ -349,7 +353,7 @@ tfb_spline.matrix <- function(
   verbose = TRUE,
   ...
 ) {
-  raw <- canon_split_matrix(data, arg)
+  raw <- canon_split_matrix(data, arg, na_arg_padding = TRUE)
   canon <- tf_canonicalize(
     raw$arg,
     raw$data,
@@ -628,6 +632,7 @@ tfb_spline_from_canon <- function(canon, domain = NULL, ..., na_known = NULL) {
   if (!length(canon$entries)) {
     return(new_tfb_spline(numeric(0)))
   }
+  abort_nonfinite_values(canon$entries, canon$names, "tfb_spline")
   is_na <- canon_is_na(canon)
   warn_new_na_entries(is_na, na_known)
   if (all(is_na)) {

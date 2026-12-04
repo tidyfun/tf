@@ -171,7 +171,15 @@ test_that("all-NA input (D4)", {
 
 test_that("failed spline fits become NA functions with a classed warning (D7)", {
   m <- na_mat(4)
-  m[3, 5] <- Inf
+  m[3, 5] <- 1000
+  # a genuine failure of the fit of function 3 only
+  magic <- magic_smooth_coef
+  local_mocked_bindings(
+    magic_smooth_coef = function(evaluations, ...) {
+      if (any(evaluations > 999)) stop("mocked failure")
+      magic(evaluations, ...)
+    }
+  )
   expect_warning(
     x <- tfb_spline(m, arg = na_arg, k = 8, verbose = FALSE),
     class = "tf_warning_fit_failed"
