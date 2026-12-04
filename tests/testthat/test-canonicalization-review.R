@@ -978,3 +978,19 @@ test_that("all-NA input to non-Gaussian global splines builds the basis (D4)", {
     expect_identical(tf_arg(x), rv_arg)
   }
 })
+
+test_that("all-NA rebase onto tfb_fpc at a single `arg` gives a valid object", {
+  x <- tfd(rv_mat(8), arg = rv_arg)
+  fp <- tfb_fpc(x)
+  all_na <- x[1:3]
+  all_na[1:3] <- NA
+  rb <- tf_rebase(all_na, fp, arg = 0.5)
+  expect_identical(tf_domain(rb), tf_domain(fp))
+  expect_true(all(is.na(rb)))
+  expect_true(all(is.na(tfd(rb))))
+  # functions with values abort informatively there, as on main
+  expect_error(
+    tf_rebase(x[1:3], fp, arg = 0.5),
+    "Can't infer the `domain` from a single `arg` value"
+  )
+})

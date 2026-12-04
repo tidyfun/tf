@@ -207,8 +207,9 @@ rebase_all_na <- function(basis_from, na_entries, names_out, arg) {
   } else {
     attr(basis_from, "basis_matrix")[0, , drop = FALSE]
   }
-  if (is_tfb_fpc(basis_from) && length(arg)) {
-    # as new_tfb_fpc() for data on `arg`: FPCs aren't extrapolated
+  if (is_tfb_fpc(basis_from) && length(arg) > 1) {
+    # as new_tfb_fpc() for data on `arg`: FPCs aren't extrapolated (a single
+    # `arg` defines no domain: keep the basis' domain, as for an empty `arg`)
     attr(ret, "domain") <- range(arg)
   }
   ret
