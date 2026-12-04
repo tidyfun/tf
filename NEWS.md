@@ -1,4 +1,14 @@
-# tf (development version)
+# tf 0.6.0
+
+## New features
+
+* New `gait_mv` dataset: the `gait` hip- and knee-angle trajectories as a single
+  vector-valued `tfd_mv` curve per subject (#300).
+* `tf_crosscov()` and `tf_crosscor()` work for vector-valued functions:
+  `tf_crosscov(x)` returns the function-wise cross-covariances between all
+  pairs of components of a `tf_mv` as a (functions x components x components)
+  array, `tf_crosscov(x, y)` those between the components of `x` and the
+  components of `y`, where either can also be a univariate `tf` (#274).
 
 ## Changed behaviour
 
@@ -104,6 +114,69 @@
 * `tfb_mfpc()` fits on the curves observed in all components and returns curves
   that are `NA` in any component as `NA` in all components, instead of
   aborting; `tfb_mv()` keeps component-specific `NA` functions (#321).
+* The `evaluator` of a `tfd` is evaluated once, where it is written (in the
+  environment of the call to `tfd()`, `as.tfd()`, `tfd_mv()`,
+  `tf_interpolate()`, `tf_warp()`, `tf_align()`, `tf_rebase()`, ... or
+  `tf_evaluator<-`), and the stored function is re-used when `tfd`s are
+  re-built from existing ones instead of looking up its name again (#323).
+  See the `evaluator` section of `?tfd` for the lookup and label rules.
+  In detail:
+  * `evaluator` also accepts `pkg::fn`, anonymous functions and functions
+    passed on by wrappers or `do.call()`. `evaluator = NULL` selects the
+    default for raw data and keeps the evaluator of the input where there is
+    one (except for `tf_rebase()`, see below, and `tf_invert()`, whose result
+    is a new function with the default evaluator). Its signature (`x`, `arg`,
+    `evaluations`, optionally `...`) is checked before it is stored or used.
+  * `as.tfd()`, `as.tfd_mv()`, `tf_interpolate()`, `tf_warp()`,
+    `tf_align()`, `tf_rebase()`, `tf_jiggle()` and `tf_invert()` have an
+    explicit `evaluator` argument after `...`: it must be written out in
+    full (abbreviations such as `eva =` are an error instead of being passed
+    on to `tfd()`); an evaluator given by position is passed on to `tfd()`
+    as before.
+  * The printed label is the name of the built-in evaluator if the function
+    is one of them, however it was given; otherwise the string, bare name or
+    `pkg::fn` that was given (with `" (local)"` appended for a local function
+    masking a built-in), or `"<anonymous>"`.
+  * Arithmetic compares evaluators as functions, not by their labels: the
+    same function under two names gives no message, two different anonymous
+    functions do. `tf_combine()` now keeps the evaluator of its first `tfd`
+    input (with the same message if the inputs differ) instead of using
+    `tf_approx_linear`.
+  * `tf_warp()`, and `tf_align()` with domain-preserving warps, store the
+    evaluator of `x` (or the given one) in the result instead of
+    `tf_approx_linear` (`tf_align()` with other warps already stored that of
+    `x`); their values are computed as before. So the aligned curves of
+    `tf_register()` (e.g. `method = "srvf"`, `"cc"` or domain-preserving
+    `"affine"` warps) and `tf_register_shape()` now carry the evaluator of
+    `x`, which is used for their later evaluation off the grid.
+    `tfd_mv()` applies an explicit `evaluator` to a list of `tfd`s, and
+    `tf_rebase()` stores a given `evaluator` also for `tfd` targets (there,
+    `evaluator = NULL` stores `tf_approx_linear`, while the evaluator of
+    `object` computes the values, as before);
+    `tf_jiggle()` stores a given `evaluator` instead of ignoring it.
+    `tf_rebase(<tfb>, <tfd>, evaluator = fn)` works (#261).
+  * Objects whose stored label does not match their stored function keep
+    using the stored function, except that `tfd`s re-built from objects with
+    stored copies of built-in evaluators (e.g. saved with an older version)
+    use the current built-in of that name.
+* `tfd()` decides whether raw data are regular in the same way for data
+  frames, matrices, vectors and lists: the result is a `tfd_reg` whenever all
+  non-`NA` functions are observed on the same grid (`tfd.tf()` with a list of
+  per-function `arg`s still gives a `tfd_irreg`). Matrices and vectors whose
+  missing values all sit at the same `arg`s therefore now give a `tfd_reg` on
+  the reduced grid instead of a `tfd_irreg` (#314). Their domain is unchanged, so e.g.
+  `tf_integrate(tfd(c(NA, 1, 1)))` is now `NA` (the function is unobserved on
+  part of its domain) instead of the integral over each function's own
+  observed range.
+* Round trips through long data frames keep `NA` functions in place (#314):
+  * `as.data.frame(<tfd_irreg>, unnest = TRUE)` gives `NA` functions one row
+    with `arg` and `value` `NA` (previously: no rows). Code computing e.g.
+    `range(d$arg)` on such data needs `na.rm = TRUE`.
+  * `tfd.data.frame()` keeps ids whose rows all have missing `value`s or
+    `arg`s as `NA` functions instead of dropping them; only rows with a
+    missing `id` are dropped. Values at missing `arg`s are treated as missing.
+  * The long format does not store `domain` or `evaluator`: pass them to
+    `tfd()` to restore them.
 
 ## Bug fixes
 
@@ -145,42 +218,16 @@
 * `tf_rebase()` of `tfb_mfpc` objects works for batches of new data that are
   all `NA`, and demoting a `tfb_mfpc` with `NA` curves (e.g. by arithmetic)
   no longer fails (#321).
-
-# tf 0.5.1
-
-## New features
-
-* New `gait_mv` dataset: the `gait` hip- and knee-angle trajectories as a single
-  vector-valued `tfd_mv` curve per subject (#300).
-* `tf_crosscov()` and `tf_crosscor()` work for vector-valued functions:
-  `tf_crosscov(x)` returns the function-wise cross-covariances between all
-  pairs of components of a `tf_mv` as a (functions x components x components)
-  array, `tf_crosscov(x, y)` those between the components of `x` and the
-  components of `y`, where either can also be a univariate `tf` (#274).
-
-## Changed behaviour
-
-* `tfd()` decides whether raw data are regular in the same way for data
-  frames, matrices, vectors and lists: the result is a `tfd_reg` whenever all
-  non-`NA` functions are observed on the same grid (`tfd.tf()` with a list of
-  per-function `arg`s still gives a `tfd_irreg`). Matrices and vectors whose
-  missing values all sit at the same `arg`s therefore now give a `tfd_reg` on
-  the reduced grid instead of a `tfd_irreg` (#314). Their domain is unchanged, so e.g.
-  `tf_integrate(tfd(c(NA, 1, 1)))` is now `NA` (the function is unobserved on
-  part of its domain) instead of the integral over each function's own
-  observed range.
-* Round trips through long data frames keep `NA` functions in place (#314):
-  * `as.data.frame(<tfd_irreg>, unnest = TRUE)` gives `NA` functions one row
-    with `arg` and `value` `NA` (previously: no rows). Code computing e.g.
-    `range(d$arg)` on such data needs `na.rm = TRUE`.
-  * `tfd.data.frame()` keeps ids whose rows all have missing `value`s or
-    `arg`s as `NA` functions instead of dropping them; only rows with a
-    missing `id` are dropped. Values at missing `arg`s are treated as missing.
-  * The long format does not store `domain` or `evaluator`: pass them to
-    `tfd()` to restore them.
-
-## Bug fixes
-
+* Evaluators defined inside a function (given as a function or by name) can
+  be used for `tfd()`, `as.tfd()`, `tfd_mv()`, `tf_evaluator<-` and the
+  functions that forward `...` to `tfd()`, also after that function has
+  returned; before, construction or later operations failed with "object
+  not found" (#323).
+* Built-in evaluators given by name work with tf loaded but not attached also
+  in `tfd(<tf>)`, `tf_interpolate()`, `tf_rebase()`, `tf_warp()` and
+  `tf_align()` (#323).
+* `lines()` and `points()` of `tf` and `tf_mv` objects without any non-`NA`
+  function are a silent no-op instead of warning (#323).
 * `tf_crosscov()` and `tf_crosscor()` no longer fail if `y` is a single function
   and `x` has per-function `arg`s, i.e. is irregular (#318).
 * `tf_fmean()`, `tf_fvar()`, `tf_fsd()`, `tf_crosscov()` and `tf_crosscor()`

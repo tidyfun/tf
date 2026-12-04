@@ -13,7 +13,13 @@
 #' @param object a `tf` object whose representation should be changed.
 #' @param basis_from  the `tf` object with the desired basis, `arg`, `evaluator`, etc.
 #' @param arg optional new `arg` values, defaults to those of `basis_from`.
-#' @param ... forwarded to the `tfb` or `tfd` constructors.
+#' @param ... forwarded to the `tfb` or `tfd` constructors. For a `tfd`
+#'   result, an `evaluator` (written out in full, in the forms accepted by
+#'   [tfd()]) is stored in the result instead of that of `basis_from`;
+#'   `evaluator = NULL` means the default `tf_approx_linear`. For a `tfd`
+#'   `object`, this evaluator also computes the values on the new `arg`;
+#'   without it, the stored evaluator of `object` does (not that of
+#'   `basis_from`).
 #' @returns a `tf`-vector containing the data of `object` in the same representation
 #'   as `basis_from` (potentially modified by the arguments given in `...`).
 #' @examples
@@ -40,9 +46,18 @@ tf_rebase.tfd.tfd <- function(
   object,
   basis_from,
   arg = tf_arg(basis_from),
-  ...
+  ...,
+  evaluator
 ) {
   assert_domain_x_in_to(x = object, to = basis_from)
+  check_evaluator_not_abbreviated(...)
+  # an explicit evaluator is resolved where the user wrote it, used to
+  # re-evaluate `object` and stored; NULL: `object`'s evaluator computes (as
+  # before), the default is stored (#323)
+  has_evaluator <- !missing(evaluator)
+  explicit <- if (has_evaluator) {
+    resolve_evaluator(enquo(evaluator), \() evaluator, env = caller_env())
+  }
 
   default_arg <- identical(arg, tf_arg(basis_from))
 
@@ -68,15 +83,29 @@ tf_rebase.tfd.tfd <- function(
   }
 
   if (!identical(tf_arg(object), arg)) {
-    object <- tfd(object, arg, domain = tf_domain(basis_from), ...)
+    # (an evaluator given by position in `...` reaches tfd(), as before)
+    object <- if (is.null(explicit)) {
+      tfd(object, arg, domain = tf_domain(basis_from), ...)
+    } else {
+      inject(tfd(
+        object,
+        arg,
+        domain = tf_domain(basis_from),
+        ...,
+        evaluator = !!explicit
+      ))
+    }
   }
   if (is_irreg(basis_from)) {
     object <- as.tfd_irreg(object)
   }
   attr(object, "domain") <- tf_domain(basis_from)
-  attr(object, "evaluator") <- attr(basis_from, "evaluator")
-  attr(object, "evaluator_name") <- attr(basis_from, "evaluator_name")
-  object
+  stored <- if (has_evaluator) {
+    explicit %||% default_evaluator()
+  } else {
+    stored_evaluator(basis_from)
+  }
+  set_stored_evaluator(object, stored)
 }
 
 #' @export
@@ -229,14 +258,20 @@ tf_rebase.tfb.tfd <- function(
   object,
   basis_from,
   arg = tf_arg(basis_from),
-  ...
+  ...,
+  evaluator
 ) {
   assert_domain_x_in_to(x = object, to = basis_from)
-  tfd_args <- list(
-    domain = tf_domain(basis_from),
-    evaluator = attr(basis_from, "evaluator_name")
-  )
-  tfd_args <- modifyList(tfd_args, list(...))
+  check_evaluator_not_abbreviated(...)
+  # an explicit evaluator is resolved where the user wrote it (NULL: the
+  # default), otherwise the stored evaluator of `basis_from` is reused
+  # (#261, #323)
+  explicit <- if (!missing(evaluator)) {
+    resolve_evaluator(enquo(evaluator), \() evaluator, env = caller_env()) %||%
+      default_evaluator()
+  }
+  tfd_args <- modifyList(list(domain = tf_domain(basis_from)), list(...))
+  tfd_args["evaluator"] <- list(explicit %||% stored_evaluator(basis_from))
   do.call(tfd, append(tfd_args, list(data = object, arg = arg)))
 }
 

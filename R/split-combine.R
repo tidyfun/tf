@@ -157,9 +157,11 @@ tf_combine <- function(..., strict = FALSE) {
     tfs_data <- tfs_data[-duplicates, ]
   }
 
+  # the evaluator of the first tfd input is kept, as in arithmetic (#323)
+  evaluator <- pick_evaluator(tfs)
   # NA functions in the result were NA in all inputs: nothing to warn about
   withCallingHandlers(
-    tfd(tfs_data, domain = new_domain),
+    tfd(tfs_data, domain = new_domain, evaluator = evaluator),
     tf_na_entries_created = \(w) invokeRestart("muffleWarning")
   )
 }

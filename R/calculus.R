@@ -73,15 +73,25 @@ tf_invert <- function(x, ...) {
 }
 
 #' @export
-tf_invert.tfd <- function(x, ...) {
+tf_invert.tfd <- function(x, ..., evaluator) {
   assert_tfd(x)
   assert_monotonic(x)
+  check_evaluator_not_abbreviated(...)
 
   arg <- ensure_list(tf_arg(x))
   if (length(x) > 1 && length(arg) == 1) {
     arg <- rep(arg, length(x))
   }
-  tfd(arg, arg = tf_evaluations(x), ...)
+  if (missing(evaluator)) {
+    return(tfd(arg, arg = tf_evaluations(x), ...))
+  }
+  # resolved here, where the caller's environment is known (#323)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
+  inject(tfd(arg, arg = tf_evaluations(x), ..., evaluator = !!evaluator))
 }
 
 #' @export
@@ -216,7 +226,7 @@ tf_derive.tfd <- function(f, arg = tf_arg(f), order = 1, ...) {
 # domain and evaluator, with the NA entries reinserted
 derived_like <- function(f, data, arg, na_entries) {
   ret <- tfd(data, arg, domain = tf_domain(f))
-  tf_evaluator(ret) <- attr(f, "evaluator_name")
+  tf_evaluator(ret) <- stored_evaluator(f)
   restore_na_entries(ret, na_entries, names(f))
 }
 
@@ -455,7 +465,7 @@ tf_integrate.tfd <- function(
     data = data_list,
     arg = arg_out,
     domain = domain_out,
-    evaluator = !!attr(f, "evaluator_name")
+    evaluator = stored_evaluator(f)
   )
   restore_na_entries(ret, na_entries, names(f))
 }

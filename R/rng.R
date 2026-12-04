@@ -156,6 +156,9 @@ tf_rgp <- function(
 #'   random argument-grid changes? Defaults to `TRUE`; use `FALSE` to jitter or
 #'   sparsify each component independently.
 #' @param ... additional args for the returned `tfd` in `tf_jiggle`.
+#' @param evaluator for `tf_jiggle`: the evaluator stored in the result, in
+#'   the forms accepted by [tfd()]; if omitted or `NULL`, the one of `f`.
+#'   Must be written out in full.
 #' @returns an (irregular) `tfd` object.
 #' @importFrom stats runif
 #' @export
@@ -172,29 +175,45 @@ tf_jiggle <- function(f, amount = 0.4, ...) {
 }
 
 #' @export
-tf_jiggle.default <- function(f, amount = 0.4, ...) {
+tf_jiggle.default <- function(f, amount = 0.4, ..., evaluator) {
   assert_tfd(f)
   assert_number(amount, lower = 0, upper = 0.5)
+  check_evaluator_not_abbreviated(...)
+  # an explicit evaluator is resolved where the user wrote it and stored
+  # instead of the one of `f` (#323)
+  explicit <- if (!missing(evaluator)) {
+    resolve_evaluator(enquo(evaluator), \() evaluator, env = caller_env())
+  }
+  evaluator <- explicit %||% stored_evaluator(f)
   if (!vec_size(f)) {
-    return(as.tfd_irreg(f))
+    return(set_stored_evaluator(as.tfd_irreg(f), evaluator))
   }
   f <- as.tfd_irreg(f)
   new_args <- map(tf_arg(f), tf_jiggle_args, amount = amount)
-  evaluator <- attr(f, "evaluator_name")
   ret <- tfd(
     map2(new_args, tf_evaluations(f), cbind),
     domain = tf_domain(f),
     ...
   )
-  tf_evaluator(ret) <- evaluator
-  ret
+  set_stored_evaluator(ret, evaluator)
 }
 
 #' @export
 #' @rdname tf_jiggle
-tf_jiggle.tf_mv <- function(f, amount = 0.4, same_arg = TRUE, ...) {
+tf_jiggle.tf_mv <- function(f, amount = 0.4, same_arg = TRUE, ..., evaluator) {
+  if (missing(evaluator)) {
+    return(tf_mv_perturb(f, same_arg, "tf_jiggle", \(comp) {
+      tf_jiggle(comp, amount = amount, ...)
+    }))
+  }
+  # resolved once, before the loop over the components (#323)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   tf_mv_perturb(f, same_arg, "tf_jiggle", \(comp) {
-    tf_jiggle(comp, amount = amount, ...)
+    inject(tf_jiggle(comp, amount = amount, ..., evaluator = !!evaluator))
   })
 }
 
@@ -247,7 +266,7 @@ tf_sparsify.default <- function(f, dropout = 0.5, ...) {
   tf_args <- map2(tf_args, nas, \(x, y) x[!y])
   ret <- tfd.list(tf_evals, tf_args, domain = tf_domain(f))
   if (is_tfd(f)) {
-    evaluator <- attr(f, "evaluator_name")
+    evaluator <- stored_evaluator(f)
     tf_evaluator(ret) <- evaluator
   }
   ret

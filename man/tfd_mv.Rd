@@ -34,9 +34,9 @@ tfd_mv(data, ...)
 
 as.tfd_mv(data, ...)
 
-\method{as.tfd_mv}{default}(data, ...)
+\method{as.tfd_mv}{default}(data, ..., evaluator)
 
-\method{as.tfd_mv}{tf_mv}(data, ...)
+\method{as.tfd_mv}{tf_mv}(data, ..., evaluator)
 }
 \arguments{
 \item{data}{one of: a (named) \code{list} of univariate \code{tf} vectors (used
@@ -52,7 +52,9 @@ columns (one component per \code{value} column).}
 
 \item{domain}{range of \code{arg}, see \code{\link[=tfd]{tfd()}}.}
 
-\item{evaluator}{inter-/extrapolation function, see \code{\link[=tfd]{tfd()}}.}
+\item{evaluator}{inter-/extrapolation function, see \code{\link[=tfd]{tfd()}}. For a list
+of \code{tfd} components, an explicitly supplied (non-\code{NULL}) evaluator
+replaces their evaluators; otherwise they are kept.}
 
 \item{id, value}{for the \code{data.frame} method: the column defining function
 \code{id}, the column defining the \code{arg} grid, and the (possibly several)

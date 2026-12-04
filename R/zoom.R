@@ -78,7 +78,7 @@ tf_zoom.tfd <- function(
     cli::cli_abort("No data in zoom region.")
   }
   ret <- tfd(ret, domain = args$dom)
-  tf_evaluator(ret) <- attr(f, "evaluator_name")
+  tf_evaluator(ret) <- stored_evaluator(f)
   ret
 }
 

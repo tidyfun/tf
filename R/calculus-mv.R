@@ -1,7 +1,7 @@
 # Re-representation, calculus, smoothing (component-wise) ----------------------
 
 #' @export
-tf_rebase.tf_mv <- function(object, basis_from, arg = NULL, ...) {
+tf_rebase.tf_mv <- function(object, basis_from, arg = NULL, ..., evaluator) {
   comps <- tf_components(object)
   # re-express onto a multivariate FPCA basis -> joint re-scoring, not the
   # independent component-wise rebase below.
@@ -11,6 +11,14 @@ tf_rebase.tf_mv <- function(object, basis_from, arg = NULL, ...) {
   # only forward `arg` if supplied, so the univariate default (the basis'
   # own grid) applies otherwise
   extra <- c(if (!is.null(arg)) list(arg = arg), list(...))
+  if (!missing(evaluator)) {
+    # resolved once, before the loop over the components (#323)
+    extra["evaluator"] <- list(resolve_evaluator(
+      enquo(evaluator),
+      \() evaluator,
+      env = caller_env()
+    ))
+  }
   rebase_one <- function(o, b) do.call(tf_rebase, c(list(o, b), extra))
   if (is_tf_mv(basis_from)) {
     check_compatible_mv(object, basis_from)

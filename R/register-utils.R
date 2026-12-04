@@ -151,7 +151,7 @@ unwarp_non_domain_preserving <- function(
   x_evals,
   warp_evals,
   domain,
-  evaluator_name
+  evaluator
 ) {
   # Build (arg, value) pairs for each function, keeping only valid points
   valid_data <- pmap(
@@ -171,7 +171,7 @@ unwarp_non_domain_preserving <- function(
     datalist = map(valid_data, "value"),
     regular = FALSE,
     domain = domain,
-    evaluator = evaluator_name
+    evaluator = evaluator
   )
 }
 

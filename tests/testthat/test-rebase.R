@@ -142,12 +142,17 @@ test_that("#238 tf_rebase.tfb.tfd accepts dots without double-splicing", {
   expect_identical(attr(res1, "evaluator_name"), "tf_approx_spline")
 })
 
-test_that("tf_rebase with function-valued evaluator is documented as broken (see #261)", {
-  # Tracked in #261: tfd.tf needs to accept function-valued evaluator.
-  # When that issue is fixed, this test should be flipped to expect_no_error.
+test_that("tf_rebase accepts a function-valued evaluator (#261, #323)", {
+  set.seed(261)
   xb <- tfb(tf_rgp(3), verbose = FALSE)
   x <- tf_rgp(3)
-  expect_error(tf_rebase(xb, x, evaluator = tf_approx_spline))
+  res <- tf_rebase(xb, x, evaluator = tf_approx_spline)
+  expect_identical(attr(res, "evaluator"), tf_approx_spline)
+  expect_identical(attr(res, "evaluator_name"), "tf_approx_spline")
+  expect_equal(tf_evaluations(res), tf_evaluations(tfd(xb, arg = tf_arg(x))))
+  # without `evaluator`, the one of `basis_from` is used
+  tf_evaluator(x) <- tf_approx_locf
+  expect_identical(attr(tf_rebase(xb, x), "evaluator"), tf_approx_locf)
 })
 
 test_that("#239 tf_rebase(tfd, tfb_spline) fits on the target spline grid", {

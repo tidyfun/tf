@@ -11,9 +11,9 @@ tf_interpolate(object, arg, ...)
 
 \method{tf_interpolate}{tfb}(object, arg, ...)
 
-\method{tf_interpolate}{tfd}(object, arg, ...)
+\method{tf_interpolate}{tfd}(object, arg, ..., evaluator)
 
-\method{tf_interpolate}{tf_mv}(object, arg, ...)
+\method{tf_interpolate}{tf_mv}(object, arg, ..., evaluator)
 }
 \arguments{
 \item{object}{an object inheriting from \code{tf}.}
@@ -23,6 +23,11 @@ tf_interpolate(object, arg, ...)
 
 \item{...}{additional arguments handed over to \code{tfd} or \code{tfb}, for the
 construction of the returned object.}
+
+\item{evaluator}{for \code{tfd}: the evaluator used to compute the values on
+\code{arg} and stored in the result, in the forms accepted by \code{\link[=tfd]{tfd()}}. If
+omitted or \code{NULL}, the stored evaluator of \code{object} is used. Must be
+written out in full.}
 }
 \value{
 a \code{tfd} or \code{tfb} object on the new grid given by \code{arg}.

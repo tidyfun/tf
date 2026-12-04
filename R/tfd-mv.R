@@ -170,8 +170,9 @@ new_tf_mv <- function(
 }
 
 # normalize the `evaluator`/`basis` argument forwarding via rlang injection so
-# the univariate constructors' NSE-capture (`as_name(enexpr(evaluator))`) sees
-# the original expression rather than the local variable.
+# the univariate constructors' NSE-capture sees the original expression (for
+# `basis`) or the already resolved evaluator (see R/evaluator.R) rather than
+# the local variable.
 build_components <- function(data, constructor, arg, domain, dots, extra) {
   # `data` is a list whose elements are matrices/data.frames/numerics
   nms <- names(data) %||% paste0("v", seq_along(data))
@@ -221,7 +222,9 @@ build_components <- function(data, constructor, arg, domain, dots, extra) {
 #'   columns (one component per `value` column).
 #' @param arg evaluation grid, see [tfd()].
 #' @param domain range of `arg`, see [tfd()].
-#' @param evaluator inter-/extrapolation function, see [tfd()].
+#' @param evaluator inter-/extrapolation function, see [tfd()]. For a list
+#'   of `tfd` components, an explicitly supplied (non-`NULL`) evaluator
+#'   replaces their evaluators; otherwise they are kept.
 #' @param ... forwarded to the univariate [tfd()] constructor.
 #' @returns a `tfd_mv` object (a vctrs vector of length `n`).
 #' @seealso [tfb_mv()] for basis representation; [tf_components()],
@@ -269,10 +272,22 @@ tfd_mv.list <- function(
   if (!length(data)) {
     return(new_tf_mv(list(), domain = domain, class = "tfd_mv"))
   }
+  explicit_evaluator <- !missing(evaluator)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   if (all(map_lgl(data, is_tf))) {
+    if (explicit_evaluator && !is.null(evaluator)) {
+      # an explicit evaluator replaces that of tfd components (#323)
+      data <- map(data, \(comp) {
+        if (is_tfd(comp)) tf_evaluator(comp) <- evaluator
+        comp
+      })
+    }
     return(new_tf_mv(data, domain = domain))
   }
-  evaluator <- enexpr(evaluator)
   components <- build_components(
     data,
     constructor = tfd,
@@ -312,7 +327,11 @@ tfd_mv.array <- function(
     }
   ) |>
     setNames(comp_names)
-  evaluator <- enexpr(evaluator)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   components <- build_components(
     slices,
     constructor = tfd,
@@ -339,7 +358,11 @@ tfd_mv.data.frame <- function(
   evaluator = tf_approx_linear,
   ...
 ) {
-  evaluator <- enexpr(evaluator)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   col_nm <- function(sel) if (is.character(sel)) sel else names(data)[sel]
   components <- map(value, function(v) {
     rlang::inject(
@@ -364,7 +387,11 @@ tfd_mv.tf_mv <- function(
   evaluator = NULL,
   ...
 ) {
-  evaluator <- enexpr(evaluator)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
   components <- build_components(
     tf_components(data),
     constructor = tfd,
@@ -395,11 +422,37 @@ as.tfd_mv <- function(data, ...) UseMethod("as.tfd_mv")
 
 #' @rdname tfd_mv
 #' @export
-as.tfd_mv.default <- function(data, ...) tfd_mv(data, ...)
+as.tfd_mv.default <- function(data, ..., evaluator) {
+  check_evaluator_not_abbreviated(...)
+  if (missing(evaluator)) {
+    return(tfd_mv(data, ...))
+  }
+  # resolved here, where the caller's environment is known (#323)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
+  inject(tfd_mv(data, ..., evaluator = !!evaluator))
+}
 
 #' @rdname tfd_mv
 #' @export
-as.tfd_mv.tf_mv <- function(data, ...) {
-  components <- map(tf_components(data), \(comp) as.tfd(comp, ...))
+as.tfd_mv.tf_mv <- function(data, ..., evaluator) {
+  check_evaluator_not_abbreviated(...)
+  components <- if (missing(evaluator)) {
+    map(tf_components(data), \(comp) as.tfd(comp, ...))
+  } else {
+    # resolved once, before the loop over the components (#323)
+    evaluator <- resolve_evaluator(
+      enquo(evaluator),
+      \() evaluator,
+      env = caller_env()
+    )
+    map(
+      tf_components(data),
+      \(comp) inject(as.tfd(comp, ..., evaluator = !!evaluator))
+    )
+  }
   new_tf_mv(components, domain = tf_domain(data))
 }

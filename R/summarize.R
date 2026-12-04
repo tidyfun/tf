@@ -26,7 +26,7 @@ summarize_tf_list <- function(dots, op = NULL, eval = FALSE, verbose = TRUE) {
 
   args <- c(value, arg = list(attr(m, "arg")), domain = list(tf_domain(funs)))
   if (eval) {
-    ret <- do.call(tfd, c(args, evaluator = attr(funs, "evaluator_name")))
+    ret <- do.call(tfd, c(args, list(evaluator = stored_evaluator(funs))))
     empty <- length(ret) == 0
     if (empty) {
       ret <- c(ret, NA)

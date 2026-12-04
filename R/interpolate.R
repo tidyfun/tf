@@ -22,6 +22,10 @@
 #'   `object`.
 #' @param ...  additional arguments handed over to `tfd` or `tfb`, for the
 #'   construction of the returned object.
+#' @param evaluator for `tfd`: the evaluator used to compute the values on
+#'   `arg` and stored in the result, in the forms accepted by [tfd()]. If
+#'   omitted or `NULL`, the stored evaluator of `object` is used. Must be
+#'   written out in full.
 #' @returns a `tfd` or `tfb` object on the new grid given by `arg`.
 #' @seealso [tf_rebase()], which is more general.
 #' @family tidyfun inter/extrapolation functions
@@ -65,16 +69,41 @@ tf_interpolate.tfb <- function(object, arg, ...) {
 #' @export
 #' @rdname tf_interpolate
 #' @family tidyfun setters
-tf_interpolate.tfd <- function(object, arg, ...) {
-  tfd(object, arg = arg, ...)
+tf_interpolate.tfd <- function(object, arg, ..., evaluator) {
+  check_evaluator_not_abbreviated(...)
+  if (missing(evaluator)) {
+    return(tfd(object, arg = arg, ...))
+  }
+  # resolved here, where the caller's environment is known (#323)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
+  inject(tfd(object, arg = arg, ..., evaluator = !!evaluator))
 }
 
 #' @export
 #' @rdname tf_interpolate
-tf_interpolate.tf_mv <- function(object, arg, ...) {
+tf_interpolate.tf_mv <- function(object, arg, ..., evaluator) {
+  check_evaluator_not_abbreviated(...)
   comp_names <- attr(object, "comp_names")
+  has_evaluator <- !missing(evaluator)
+  if (has_evaluator) {
+    # resolved once, before the loop over the components (#323)
+    evaluator <- resolve_evaluator(
+      enquo(evaluator),
+      \() evaluator,
+      env = caller_env()
+    )
+  }
   comps <- imap(tf_components(object), function(comp, nm) {
-    tf_interpolate(comp, arg = tf_mv_component_arg(arg, nm, comp_names), ...)
+    comp_arg <- tf_mv_component_arg(arg, nm, comp_names)
+    if (has_evaluator) {
+      inject(tf_interpolate(comp, arg = comp_arg, ..., evaluator = !!evaluator))
+    } else {
+      tf_interpolate(comp, arg = comp_arg, ...)
+    }
   })
   new_tf_mv(comps, domain = tf_domain(object), mfpc = attr(object, "mfpc"))
 }

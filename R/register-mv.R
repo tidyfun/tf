@@ -14,13 +14,36 @@ mv_registration_signal <- function(x, ref_component = 1L) {
 }
 
 #' @export
-tf_warp.tf_mv <- function(x, warp, ...) {
-  map_components(x, \(comp) tf_warp(comp, warp, ...))
+tf_warp.tf_mv <- function(x, warp, ..., evaluator) {
+  if (missing(evaluator)) {
+    return(map_components(x, \(comp) tf_warp(comp, warp, ...)))
+  }
+  # resolved once, before the loop over the components (#323)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
+  map_components(
+    x,
+    \(comp) inject(tf_warp(comp, warp, ..., evaluator = !!evaluator))
+  )
 }
 
 #' @export
-tf_align.tf_mv <- function(x, warp, ...) {
-  map_components(x, \(comp) tf_align(comp, warp, ...))
+tf_align.tf_mv <- function(x, warp, ..., evaluator) {
+  if (missing(evaluator)) {
+    return(map_components(x, \(comp) tf_align(comp, warp, ...)))
+  }
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
+  map_components(
+    x,
+    \(comp) inject(tf_align(comp, warp, ..., evaluator = !!evaluator))
+  )
 }
 
 #' @export
@@ -197,6 +220,15 @@ srvf_mv_array_to_tfd_mv <- function(
   })
   names(components) <- comp_names
   tfd_mv(components, arg = arg, domain = domain)
+}
+
+# give each component of `to` the stored evaluator of the same component of
+# `from` (the aligned curves keep the evaluators of the input, #323)
+copy_component_evaluators <- function(to, from) {
+  comps <- map2(tf_components(to), tf_components(from), \(comp, src) {
+    set_stored_evaluator(comp, stored_evaluator(src) %||% default_evaluator())
+  })
+  new_tf_mv(comps, domain = tf_domain(to))
 }
 
 srvf_mv_gamma_to_warps <- function(gamma, arg, domain, curve_names = NULL) {
@@ -554,12 +586,15 @@ tf_register_shape_srvf_mv <- function(
   rotations <- best$R
   dimnames(rotations) <- list(comp_names, comp_names, curve_names)
   list(
-    registered = srvf_mv_array_to_tfd_mv(
-      best$betan,
-      arg = arg,
-      comp_names = comp_names,
-      domain = domain,
-      curve_names = curve_names
+    registered = copy_component_evaluators(
+      srvf_mv_array_to_tfd_mv(
+        best$betan,
+        arg = arg,
+        comp_names = comp_names,
+        domain = domain,
+        curve_names = curve_names
+      ),
+      from = x
     ),
     warps = warps,
     # a user-supplied template is returned as-is so that tf_template() yields
