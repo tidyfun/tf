@@ -222,6 +222,15 @@ srvf_mv_array_to_tfd_mv <- function(
   tfd_mv(components, arg = arg, domain = domain)
 }
 
+# give each component of `to` the stored evaluator of the same component of
+# `from` (the aligned curves keep the evaluators of the input, #323)
+copy_component_evaluators <- function(to, from) {
+  comps <- map2(tf_components(to), tf_components(from), \(comp, src) {
+    set_stored_evaluator(comp, stored_evaluator(src) %||% default_evaluator())
+  })
+  new_tf_mv(comps, domain = tf_domain(to))
+}
+
 srvf_mv_gamma_to_warps <- function(gamma, arg, domain, curve_names = NULL) {
   gamma <- as.matrix(gamma)
   # fdasrvf returns `gamma` normalized to the observed time grid; rescale by
@@ -577,12 +586,15 @@ tf_register_shape_srvf_mv <- function(
   rotations <- best$R
   dimnames(rotations) <- list(comp_names, comp_names, curve_names)
   list(
-    registered = srvf_mv_array_to_tfd_mv(
-      best$betan,
-      arg = arg,
-      comp_names = comp_names,
-      domain = domain,
-      curve_names = curve_names
+    registered = copy_component_evaluators(
+      srvf_mv_array_to_tfd_mv(
+        best$betan,
+        arg = arg,
+        comp_names = comp_names,
+        domain = domain,
+        curve_names = curve_names
+      ),
+      from = x
     ),
     warps = warps,
     # a user-supplied template is returned as-is so that tf_template() yields

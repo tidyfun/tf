@@ -222,7 +222,9 @@ build_components <- function(data, constructor, arg, domain, dots, extra) {
 #'   columns (one component per `value` column).
 #' @param arg evaluation grid, see [tfd()].
 #' @param domain range of `arg`, see [tfd()].
-#' @param evaluator inter-/extrapolation function, see [tfd()].
+#' @param evaluator inter-/extrapolation function, see [tfd()]. For a list
+#'   of `tfd` components, an explicitly supplied (non-`NULL`) evaluator
+#'   replaces their evaluators; otherwise they are kept.
 #' @param ... forwarded to the univariate [tfd()] constructor.
 #' @returns a `tfd_mv` object (a vctrs vector of length `n`).
 #' @seealso [tfb_mv()] for basis representation; [tf_components()],

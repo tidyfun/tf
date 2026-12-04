@@ -131,7 +131,9 @@ lookup_evaluator_name <- function(name, env) {
     }
     env <- parent.env(env)
   }
-  fun <- fun %||% get0(name, envir = tf_namespace(), mode = "function")
+  # (only tf's own namespace: its parents were visited by the walk already)
+  fun <- fun %||%
+    get0(name, envir = tf_namespace(), mode = "function", inherits = FALSE)
   list(found = found, value = value, fun = fun)
 }
 

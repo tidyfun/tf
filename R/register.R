@@ -29,14 +29,14 @@
 #' @param warp `tf` vector of warping functions used for transformation. See Details.
 #' @param ... additional arguments passed to [tfd()].
 #' @param evaluator for `tfd`: an evaluator (in the forms accepted by [tfd()])
-#'   for the result. The values are computed as before #323: `tf_warp()`
-#'   interpolates the warped functions with this evaluator, or with
-#'   `tf_approx_linear` if it is omitted; `tf_align()` re-evaluates on the
-#'   input grid (`keep_new_arg = FALSE`) with this evaluator, or else with the
-#'   evaluator of `x` for warps that are not domain-preserving and with
-#'   `tf_approx_linear` for domain-preserving ones. The result stores this
-#'   evaluator, or the one of `x` if it is omitted or `NULL`. Must be written
-#'   out in full.
+#'   for the result. `tf_warp()` interpolates the warped functions with this
+#'   evaluator, or with `tf_approx_linear` if it is omitted or `NULL`;
+#'   `tf_align()` re-evaluates on the input grid (`keep_new_arg = FALSE`) with
+#'   this evaluator, or else with the evaluator of `x` for warps that are not
+#'   domain-preserving and with `tf_approx_linear` for domain-preserving ones.
+#'   The result stores this evaluator, or the one of `x` if it is omitted or
+#'   `NULL`. Must be written out in full; an evaluator given by position in
+#'   `...` is passed on to [tfd()] and used and stored instead.
 #' @param keep_new_arg keep new `arg` values after (un)warping or return
 #'   `tfd` vector on `arg` values of the input (default `FALSE` is the latter)? See Details.
 #' @returns
@@ -80,11 +80,9 @@ tf_warp <- function(x, warp, ..., evaluator) {
 # Re-evaluate a warped/aligned result on the input's grid, carrying the
 # INPUT's domain so results keep `tf_domain(x)` (#266). Shared by the
 # `keep_new_arg = FALSE` paths of tf_warp.tfd and tf_align.tfd.
-retfd_keep_domain <- function(ret, arg, domain, ...) {
-  if ("domain" %in% ...names()) {
-    return(tfd(ret, arg = arg, ...))
-  }
-  tfd(ret, arg = arg, domain = domain, ...)
+retfd_keep_domain <- function(ret, arg, domain, dots) {
+  dots$domain <- dots$domain %||% domain
+  do.call(tfd, c(list(ret, arg = arg), dots))
 }
 
 #' @rdname tf_warp
@@ -102,17 +100,32 @@ tf_warp.tfd <- function(x, warp, ..., keep_new_arg = FALSE, evaluator) {
     tf_evaluations(warp),
     \(vals) stabilize_warp_values(vals, domain)
   )
-  # computed as before #323 (with the explicit evaluator or linear
-  # interpolation); the result stores the evaluator of `x` unless one is given
-  ret <- inject(tfd(
-    tf_evaluations(x),
-    warp_evals,
-    domain = domain,
-    ...,
-    evaluator = !!(explicit %||% default_evaluator())
-  ))
+  # computed with the explicit evaluator, or else as `...` determine (linear
+  # interpolation, or an evaluator given by position)
+  ret <- if (is.null(explicit)) {
+    tfd(tf_evaluations(x), warp_evals, domain = domain, ...)
+  } else {
+    inject(tfd(
+      tf_evaluations(x),
+      warp_evals,
+      domain = domain,
+      ...,
+      evaluator = !!explicit
+    ))
+  }
   if (!keep_new_arg) {
-    ret <- retfd_keep_domain(ret, arg, domain, ...)
+    ret <- retfd_keep_domain(ret, arg, domain, list(...))
+  }
+  store_warp_evaluator(ret, x, explicit, ...)
+}
+
+# the evaluator stored in the result of tf_warp()/tf_align(): the explicit
+# one, else that of `x` -- unless an evaluator was given by position in
+# `...`, which was used and stored by tfd() already
+store_warp_evaluator <- function(ret, x, explicit, ...) {
+  nms <- ...names() %||% rep("", ...length())
+  if (is.null(explicit) && any(is.na(nms) | !nzchar(nms))) {
+    return(ret)
   }
   set_stored_evaluator(
     ret,
@@ -211,19 +224,16 @@ tf_align.tfd <- function(x, warp, ..., keep_new_arg = FALSE, evaluator) {
       domain = domain
     )
   }
-  # computed as before #323 (see @param evaluator); the result stores the
+  # computed as described in @param evaluator; the result stores the
   # evaluator of `x` unless one is given
   if (!keep_new_arg) {
     # Re-evaluate on the input grid (evaluator returns NA outside valid range)
     if (!is.null(explicit)) {
       ret <- set_stored_evaluator(ret, explicit)
     }
-    ret <- retfd_keep_domain(ret, arg, domain, ...)
+    ret <- retfd_keep_domain(ret, arg, domain, list(...))
   }
-  set_stored_evaluator(
-    ret,
-    explicit %||% stored_evaluator(x) %||% default_evaluator()
-  )
+  store_warp_evaluator(ret, x, explicit, ...)
 }
 #' @rdname tf_align
 #' @export

@@ -157,17 +157,23 @@ not attached). As before, a string may also name a variable that holds
 the name of the function (one level of indirection). A string is
 resolved where the tf function is called: if your own wrapper passes on a
 \emph{name} of a function defined in its caller, it is not found -- pass the
-function itself instead. The functions that pass \code{evaluator} on to
+function itself instead. The same holds for methods of these generics
+in other packages that have their own \code{evaluator} argument and pass it
+on with \code{NextMethod()}. The functions that pass \code{evaluator} on to
 \code{tfd()} (\code{\link[=as.tfd]{as.tfd()}}, \code{\link[=as.tfd_mv]{as.tfd_mv()}}, \code{\link[=tf_interpolate]{tf_interpolate()}}, \code{\link[=tf_warp]{tf_warp()}},
 \code{\link[=tf_align]{tf_align()}}, \code{\link[=tf_rebase]{tf_rebase()}}, \code{\link[=tf_jiggle]{tf_jiggle()}}, \code{\link[=tf_invert]{tf_invert()}}) take it as an
 argument after \code{...}, so it must be written out in full there (an
-abbreviation is an error).
+abbreviation is an error). An evaluator given \emph{by position} in their
+\code{...} is passed on to \code{tfd()} as before (and looked up from there, so
+only built-ins and functions visible from \pkg{tf} are found).
 \item \emph{\code{NULL} and omission}: \code{evaluator = NULL} means \code{tf_approx_linear} for
-raw data, and the evaluator of the input for \verb{tfd(<tfd>)}, \code{\link[=as.tfd]{as.tfd()}},
+raw data (also for \code{\link[=tf_invert]{tf_invert()}}, whose result is a new function), and
+the evaluator of the input for \verb{tfd(<tfd>)}, \code{\link[=as.tfd]{as.tfd()}},
 \code{\link[=tf_interpolate]{tf_interpolate()}}, \code{\link[=tfd_mv]{tfd_mv()}} with \code{tfd} components, \code{\link[=tf_warp]{tf_warp()}},
 \code{\link[=tf_align]{tf_align()}} and \code{\link[=tf_jiggle]{tf_jiggle()}}, i.e. the same as omitting it. For
-\code{\link[=tf_rebase]{tf_rebase()}} onto a \code{tfd}, omitting it keeps the evaluator of
-\code{basis_from}, while \code{NULL} means \code{tf_approx_linear}.
+\code{\link[=tf_rebase]{tf_rebase()}} onto a \code{tfd}, omitting it stores the evaluator of
+\code{basis_from}, while \code{NULL} stores \code{tf_approx_linear}; in both cases the
+evaluator of \code{object} computes the values on new \code{arg}s.
 \item \emph{Computing vs. storing}: re-evaluating a \code{tfd} on new \code{arg} values
 (\code{tfd(x, arg = )}, \code{\link[=tf_interpolate]{tf_interpolate()}}, \code{\link[=tf_rebase]{tf_rebase()}}) uses the explicitly
 given evaluator, or else the stored one of the input (for \code{\link[=tf_rebase]{tf_rebase()}}:
@@ -178,18 +184,28 @@ result). \code{\link[=tf_warp]{tf_warp()}} and \code{\link[=tf_align]{tf_align()
 \code{\link[=tf_evaluator]{tf_evaluator()}}) and used by the operations that re-build \code{tfd}s from
 existing ones (arithmetic, summaries, \code{\link[=tf_derive]{tf_derive()}}, \code{\link[=tf_integrate]{tf_integrate()}},
 \code{\link[=tf_smooth]{tf_smooth()}}, \code{\link[=tf_zoom]{tf_zoom()}}, re-evaluation with \code{tfd(x, arg = ...)},
-\code{\link[=tf_rebase]{tf_rebase()}}, \code{\link[=tf_warp]{tf_warp()}}, \code{\link[=tf_align]{tf_align()}}, \code{\link[=tf_combine]{tf_combine()}}, \code{\link[=tf_jiggle]{tf_jiggle()}},
+\code{\link[=tf_rebase]{tf_rebase()}}, \code{\link[=tf_warp]{tf_warp()}}, \code{\link[=tf_align]{tf_align()}} and the aligned curves of
+\code{\link[=tf_register]{tf_register()}} and \code{\link[=tf_register_shape]{tf_register_shape()}}, \code{\link[=tf_combine]{tf_combine()}}, \code{\link[=tf_jiggle]{tf_jiggle()}},
 \code{\link[=tf_sparsify]{tf_sparsify()}}, ...). Results that are \emph{new} functions computed from the
 input (e.g. warping functions, registration templates, \code{\link[=tf_invert]{tf_invert()}},
 and the norms, inner products and arc lengths of \code{tfd_mv}) use the default
 evaluator unless another one is given. When inputs with different
-evaluators are combined (arithmetic: the longer input, or the left one
-if both are equally long; \code{\link[=tf_combine]{tf_combine()}}: the first \code{tfd} input; \code{c()}:
-the first input), its evaluator is used, with a message for arithmetic
-and \code{\link[=tf_combine]{tf_combine()}}; evaluators are compared as functions. Re-built
-objects whose label names a built-in evaluator use the current built-in
-of that name (objects saved with an older version of \pkg{tf} carry their
-own copy, which they keep using until they are re-built).
+evaluators are combined, arithmetic uses the evaluator of the longer
+input (or the left one if both are equally long) and \code{\link[=tf_combine]{tf_combine()}}
+that of the first \code{tfd} input, with a message if they differ;
+evaluators are compared as functions (so two \code{tfd}s holding the same
+local closure, read back from separate files, have different
+evaluators, since their enclosing environments differ). \code{c()} takes the
+evaluator of the common prototype that \pkg{vctrs} selects, which is not
+always the first input (e.g. the input with the wider domain).
+\item \emph{Built-ins}: objects saved with an older version of \pkg{tf} carry their
+own copy of a built-in evaluator. Operations that construct a new \code{tfd}
+(\code{tfd}-\code{tfd} arithmetic, summaries such as \code{mean()}, \code{\link[=tf_derive]{tf_derive()}},
+\code{\link[=tf_integrate]{tf_integrate()}}, \code{\link[=tf_zoom]{tf_zoom()}}, \code{\link[=tf_smooth]{tf_smooth()}}, \code{tfd(x, arg = ...)},
+\code{\link[=tf_rebase]{tf_rebase()}}, ...) use the current built-in of the stored label;
+operations that keep the attributes of their input (arithmetic with
+scalars, \code{Math} functions such as \code{exp()}, subsetting with \code{[}, \code{c()})
+keep the stored copy.
 \item \emph{Label}: a short label for printing is stored as well: the name of the
 built-in evaluator if the function is one of them (however it was
 given), otherwise the string, bare name or \code{pkg::fn} that was given

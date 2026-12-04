@@ -202,17 +202,23 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator, na_known = NULL) {
 #'   the name of the function (one level of indirection). A string is
 #'   resolved where the tf function is called: if your own wrapper passes on a
 #'   *name* of a function defined in its caller, it is not found -- pass the
-#'   function itself instead. The functions that pass `evaluator` on to
+#'   function itself instead. The same holds for methods of these generics
+#'   in other packages that have their own `evaluator` argument and pass it
+#'   on with `NextMethod()`. The functions that pass `evaluator` on to
 #'   `tfd()` ([as.tfd()], [as.tfd_mv()], [tf_interpolate()], [tf_warp()],
 #'   [tf_align()], [tf_rebase()], [tf_jiggle()], [tf_invert()]) take it as an
 #'   argument after `...`, so it must be written out in full there (an
-#'   abbreviation is an error).
+#'   abbreviation is an error). An evaluator given *by position* in their
+#'   `...` is passed on to `tfd()` as before (and looked up from there, so
+#'   only built-ins and functions visible from \pkg{tf} are found).
 #' * *`NULL` and omission*: `evaluator = NULL` means `tf_approx_linear` for
-#'   raw data, and the evaluator of the input for `tfd(<tfd>)`, [as.tfd()],
+#'   raw data (also for [tf_invert()], whose result is a new function), and
+#'   the evaluator of the input for `tfd(<tfd>)`, [as.tfd()],
 #'   [tf_interpolate()], [tfd_mv()] with `tfd` components, [tf_warp()],
 #'   [tf_align()] and [tf_jiggle()], i.e. the same as omitting it. For
-#'   [tf_rebase()] onto a `tfd`, omitting it keeps the evaluator of
-#'   `basis_from`, while `NULL` means `tf_approx_linear`.
+#'   [tf_rebase()] onto a `tfd`, omitting it stores the evaluator of
+#'   `basis_from`, while `NULL` stores `tf_approx_linear`; in both cases the
+#'   evaluator of `object` computes the values on new `arg`s.
 #' * *Computing vs. storing*: re-evaluating a `tfd` on new `arg` values
 #'   (`tfd(x, arg = )`, [tf_interpolate()], [tf_rebase()]) uses the explicitly
 #'   given evaluator, or else the stored one of the input (for [tf_rebase()]:
@@ -223,18 +229,28 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator, na_known = NULL) {
 #'   [tf_evaluator()]) and used by the operations that re-build `tfd`s from
 #'   existing ones (arithmetic, summaries, [tf_derive()], [tf_integrate()],
 #'   [tf_smooth()], [tf_zoom()], re-evaluation with `tfd(x, arg = ...)`,
-#'   [tf_rebase()], [tf_warp()], [tf_align()], [tf_combine()], [tf_jiggle()],
+#'   [tf_rebase()], [tf_warp()], [tf_align()] and the aligned curves of
+#'   [tf_register()] and [tf_register_shape()], [tf_combine()], [tf_jiggle()],
 #'   [tf_sparsify()], ...). Results that are *new* functions computed from the
 #'   input (e.g. warping functions, registration templates, [tf_invert()],
 #'   and the norms, inner products and arc lengths of `tfd_mv`) use the default
 #'   evaluator unless another one is given. When inputs with different
-#'   evaluators are combined (arithmetic: the longer input, or the left one
-#'   if both are equally long; [tf_combine()]: the first `tfd` input; `c()`:
-#'   the first input), its evaluator is used, with a message for arithmetic
-#'   and [tf_combine()]; evaluators are compared as functions. Re-built
-#'   objects whose label names a built-in evaluator use the current built-in
-#'   of that name (objects saved with an older version of \pkg{tf} carry their
-#'   own copy, which they keep using until they are re-built).
+#'   evaluators are combined, arithmetic uses the evaluator of the longer
+#'   input (or the left one if both are equally long) and [tf_combine()]
+#'   that of the first `tfd` input, with a message if they differ;
+#'   evaluators are compared as functions (so two `tfd`s holding the same
+#'   local closure, read back from separate files, have different
+#'   evaluators, since their enclosing environments differ). `c()` takes the
+#'   evaluator of the common prototype that \pkg{vctrs} selects, which is not
+#'   always the first input (e.g. the input with the wider domain).
+#' * *Built-ins*: objects saved with an older version of \pkg{tf} carry their
+#'   own copy of a built-in evaluator. Operations that construct a new `tfd`
+#'   (`tfd`-`tfd` arithmetic, summaries such as `mean()`, [tf_derive()],
+#'   [tf_integrate()], [tf_zoom()], [tf_smooth()], `tfd(x, arg = ...)`,
+#'   [tf_rebase()], ...) use the current built-in of the stored label;
+#'   operations that keep the attributes of their input (arithmetic with
+#'   scalars, `Math` functions such as `exp()`, subsetting with `[`, `c()`)
+#'   keep the stored copy.
 #' * *Label*: a short label for printing is stored as well: the name of the
 #'   built-in evaluator if the function is one of them (however it was
 #'   given), otherwise the string, bare name or `pkg::fn` that was given

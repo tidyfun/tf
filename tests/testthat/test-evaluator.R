@@ -963,3 +963,143 @@ test_that("explicit NULL evaluators and mixed tf_combine() inputs (#323)", {
     expect_identical(attr(ret, "evaluator"), tf_approx_spline)
   }
 })
+
+# council round 3 on #323 -----------------------------------------------------
+
+test_that("evaluators given by position in `...` work as before (#323)", {
+  x <- tfd((1:5)^2, evaluator = "tf_approx_locf")
+  grid <- c(1, 1.5, 3, 5)
+  w <- tfd(c(1, 1.4, 2.3, 3.8, 5))
+  # (values and stored evaluators as on the base branch)
+  rb <- tf_rebase(x, x, grid, "tf_approx_nocb")
+  expect_identical(tf_evaluations(rb)[[1]], c(1, 4, 9, 25))
+  expect_identical(attr(rb, "evaluator"), tf_approx_locf)
+  wp <- tf_warp(x, w, "tf_approx_nocb")
+  expect_identical(tf_evaluations(wp)[[1]], c(1, 9, 16, 25, 25))
+  expect_identical(attr(wp, "evaluator"), tf_approx_nocb)
+  al <- tf_align(x, w, "tf_approx_nocb")
+  expect_identical(tf_evaluations(al)[[1]], c(1, 4, 9, 16, 25))
+  expect_identical(attr(al, "evaluator"), tf_approx_nocb)
+  ip <- tf_interpolate(x, grid, NULL, "tf_approx_nocb")
+  expect_identical(tf_evaluations(ip)[[1]], c(1, 4, 9, 25))
+  expect_identical(attr(ip, "evaluator"), tf_approx_nocb)
+})
+
+test_that("tf_align() passes `domain` on to tfd() as before (#323)", {
+  x <- tfd((1:5)^2, evaluator = "tf_approx_locf")
+  w <- tfd(c(1, 1.4, 2.3, 3.8, 5))
+  expect_identical(tf_domain(tf_align(x, w, domain = c(0, 6))), c(0, 6))
+  expect_identical(tf_domain(tf_align(x, w, domain = NULL)), tf_domain(x))
+})
+
+test_that("tf_rebase(evaluator = NULL) computes with `object`'s evaluator (#323)", {
+  x <- tfd((1:5)^2, evaluator = "tf_approx_locf")
+  ret <- tf_rebase(x, x, c(1, 1.5, 3, 5), evaluator = NULL)
+  # the off-grid value at 1.5 comes from locf, the default is stored
+  expect_identical(tf_evaluations(ret)[[1]], c(1, 1, 9, 25))
+  expect_identical(attr(ret, "evaluator"), tf_approx_linear)
+})
+
+test_that("tf's namespace is the last place an evaluator name is looked up (#323)", {
+  n <- 0
+  makeActiveBinding(
+    "ev_active_323",
+    function() {
+      n <<- n + 1
+      if (n == 1) "tf_approx_locf" else tf_approx_nocb
+    },
+    globalenv()
+  )
+  on.exit(rm("ev_active_323", envir = globalenv()), add = TRUE)
+  x <- tfd(1:5, evaluator = ev_active_323)
+  expect_identical(n, 1)
+  expect_identical(attr(x, "evaluator"), tf_approx_locf)
+})
+
+test_that("tf_register_shape() keeps the components' evaluators (#323)", {
+  skip_if_not_installed("fdasrvf")
+  t <- seq(0, 1, length.out = 31)
+  beta <- array(NA_real_, dim = c(3, length(t), 2))
+  for (i in 1:3) {
+    beta[i, , 1] <- t + 0.05 * i * sin(2 * pi * t)
+    beta[i, , 2] <- t^2
+  }
+  lin <- tfd_mv(beta, arg = t)
+  curves <- lin
+  comps <- tf_components(curves)
+  tf_evaluator(comps[[1]]) <- tf_approx_locf
+  tf_evaluator(comps[[2]]) <- tf_approx_nocb
+  curves <- tfd_mv(comps)
+  aligned <- tf_aligned(suppressWarnings(tf_register_shape(
+    curves,
+    max_iter = 1
+  )))
+  aligned_lin <- tf_aligned(suppressWarnings(tf_register_shape(
+    lin,
+    max_iter = 1
+  )))
+  expect_identical(
+    unname(map(tf_components(aligned), \(comp) attr(comp, "evaluator"))),
+    list(tf_approx_locf, tf_approx_nocb)
+  )
+  # values on the grid are unchanged
+  expect_equal(
+    map(tf_components(aligned), tf_evaluations),
+    map(tf_components(aligned_lin), tf_evaluations)
+  )
+})
+
+test_that("tf_align() with a shift warp computes as before (#323)", {
+  grid <- seq(0, 1, length.out = 21)
+  x <- tfd(rbind(sin(2 * pi * grid), (grid - 0.3)^2), arg = grid)
+  shift <- tfd(rbind(grid + 0.1, grid - 0.05), arg = grid)
+  # as before: x(h(t)) by linear interpolation where h(t) is in the domain,
+  # then re-evaluated on the grid with the evaluator of x (or the given one)
+  unwarped <- map2(tf_evaluations(x), tf_evaluations(shift), \(v, h) {
+    vals <- approx(grid, v, xout = h, rule = 1)$y
+    ok <- !is.na(vals)
+    cbind(arg = grid[ok], value = vals[ok])
+  })
+  expected <- function(ev) {
+    suppressWarnings(tfd(
+      tfd(unwarped, domain = c(0, 1), evaluator = ev),
+      arg = grid,
+      domain = c(0, 1)
+    ))
+  }
+  for (ev in c("tf_approx_spline", "tf_approx_locf", "tf_approx_nocb")) {
+    xe <- tfd(x, evaluator = ev)
+    ret <- suppressWarnings(tf_align(xe, shift))
+    exp_ev <- expected(ev)
+    expect_identical(tf_arg(ret), tf_arg(exp_ev), info = ev)
+    expect_equal(tf_evaluations(ret), tf_evaluations(exp_ev), info = ev)
+    expect_identical(attr(ret, "evaluator_name"), ev)
+    # an explicit evaluator re-evaluates (and is stored)
+    ret_none <- suppressWarnings(tf_align(
+      xe,
+      shift,
+      evaluator = tf_approx_none
+    ))
+    exp_none <- expected("tf_approx_none")
+    expect_identical(tf_arg(ret_none), tf_arg(exp_none), info = ev)
+    expect_equal(tf_evaluations(ret_none), tf_evaluations(exp_none), info = ev)
+    expect_identical(attr(ret_none, "evaluator"), tf_approx_none)
+  }
+})
+
+test_that("tfd_mv() applies an explicit evaluator to tfd components only (#323)", {
+  grid <- seq(0, 1, length.out = 11)
+  a <- tfd(rbind(grid, grid^2), arg = grid)
+  b <- tfb(a, k = 5, penalized = FALSE, verbose = FALSE)
+  ev <- make_offset_ev()
+  # mixed lists are rejected (as before), whatever the evaluator
+  expect_error(tfd_mv(list(a = a, b = b), evaluator = ev), "same kind")
+  # tfb components have no evaluator and are left alone
+  mv_b <- tfd_mv(list(a = b, b = b), evaluator = ev)
+  expect_identical(
+    map(tf_components(mv_b), class),
+    map(list(a = b, b = b), class)
+  )
+  mv_d <- tfd_mv(list(a = a, b = a), evaluator = ev)
+  expect_identical(attr(tf_components(mv_d)$b, "evaluator"), ev)
+})

@@ -51,11 +51,12 @@ tf_rebase.tfd.tfd <- function(
 ) {
   assert_domain_x_in_to(x = object, to = basis_from)
   check_evaluator_not_abbreviated(...)
-  # an explicit evaluator is resolved where the user wrote it (NULL: the
-  # default), used to re-evaluate `object` and stored (#323)
-  explicit <- if (!missing(evaluator)) {
-    resolve_evaluator(enquo(evaluator), \() evaluator, env = caller_env()) %||%
-      default_evaluator()
+  # an explicit evaluator is resolved where the user wrote it, used to
+  # re-evaluate `object` and stored; NULL: `object`'s evaluator computes (as
+  # before), the default is stored (#323)
+  has_evaluator <- !missing(evaluator)
+  explicit <- if (has_evaluator) {
+    resolve_evaluator(enquo(evaluator), \() evaluator, env = caller_env())
   }
 
   default_arg <- identical(arg, tf_arg(basis_from))
@@ -82,19 +83,29 @@ tf_rebase.tfd.tfd <- function(
   }
 
   if (!identical(tf_arg(object), arg)) {
-    object <- inject(tfd(
-      object,
-      arg,
-      domain = tf_domain(basis_from),
-      ...,
-      evaluator = !!explicit
-    ))
+    # (an evaluator given by position in `...` reaches tfd(), as before)
+    object <- if (is.null(explicit)) {
+      tfd(object, arg, domain = tf_domain(basis_from), ...)
+    } else {
+      inject(tfd(
+        object,
+        arg,
+        domain = tf_domain(basis_from),
+        ...,
+        evaluator = !!explicit
+      ))
+    }
   }
   if (is_irreg(basis_from)) {
     object <- as.tfd_irreg(object)
   }
   attr(object, "domain") <- tf_domain(basis_from)
-  set_stored_evaluator(object, explicit %||% stored_evaluator(basis_from))
+  stored <- if (has_evaluator) {
+    explicit %||% default_evaluator()
+  } else {
+    stored_evaluator(basis_from)
+  }
+  set_stored_evaluator(object, stored)
 }
 
 #' @export

@@ -114,13 +114,15 @@
   * `evaluator` also accepts `pkg::fn`, anonymous functions and functions
     passed on by wrappers or `do.call()`. `evaluator = NULL` selects the
     default for raw data and keeps the evaluator of the input where there is
-    one (except for `tf_rebase()`, see below). Its signature (`x`, `arg`,
+    one (except for `tf_rebase()`, see below, and `tf_invert()`, whose result
+    is a new function with the default evaluator). Its signature (`x`, `arg`,
     `evaluations`, optionally `...`) is checked before it is stored or used.
   * `as.tfd()`, `as.tfd_mv()`, `tf_interpolate()`, `tf_warp()`,
     `tf_align()`, `tf_rebase()`, `tf_jiggle()` and `tf_invert()` have an
     explicit `evaluator` argument after `...`: it must be written out in
     full (abbreviations such as `eva =` are an error instead of being passed
-    on to `tfd()`).
+    on to `tfd()`); an evaluator given by position is passed on to `tfd()`
+    as before.
   * The printed label is the name of the built-in evaluator if the function
     is one of them, however it was given; otherwise the string, bare name or
     `pkg::fn` that was given (with `" (local)"` appended for a local function
@@ -130,11 +132,17 @@
     functions do. `tf_combine()` now keeps the evaluator of its first `tfd`
     input (with the same message if the inputs differ) instead of using
     `tf_approx_linear`.
-  * `tf_warp()` and `tf_align()` store the evaluator of `x` (or the given
-    one) in the result instead of `tf_approx_linear`; their values are
-    computed as before. `tfd_mv()` applies an explicit `evaluator` to a list
-    of `tfd`s, and `tf_rebase()` stores a given `evaluator` also for `tfd`
-    targets (there, `evaluator = NULL` means `tf_approx_linear`);
+  * `tf_warp()`, and `tf_align()` with domain-preserving warps, store the
+    evaluator of `x` (or the given one) in the result instead of
+    `tf_approx_linear` (`tf_align()` with other warps already stored that of
+    `x`); their values are computed as before. So the aligned curves of
+    `tf_register()` (e.g. `method = "srvf"`, `"cc"` or domain-preserving
+    `"affine"` warps) and `tf_register_shape()` now carry the evaluator of
+    `x`, which is used for their later evaluation off the grid.
+    `tfd_mv()` applies an explicit `evaluator` to a list of `tfd`s, and
+    `tf_rebase()` stores a given `evaluator` also for `tfd` targets (there,
+    `evaluator = NULL` stores `tf_approx_linear`, while the evaluator of
+    `object` computes the values, as before);
     `tf_jiggle()` stores a given `evaluator` instead of ignoring it.
     `tf_rebase(<tfb>, <tfd>, evaluator = fn)` works (#261).
   * Objects whose stored label does not match their stored function keep
