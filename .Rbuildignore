@@ -42,3 +42,4 @@
 CLAUDE.md
 AGENTS.md
 ^pr-233-code-review\.md$
+^tests/testthat/testthat-problems\.rds$

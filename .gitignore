@@ -49,3 +49,6 @@ attic/sim-registration-v1/
 /.claude
 AGENTS.md
 *.whl
+
+# written by test runs
+tests/testthat/testthat-problems.rds
