@@ -58,6 +58,20 @@ for more details on spline basis representation (the default). See
 using an functional principal component representation with an
 orthonormal basis estimated from the data instead.
 
+**`NA` functions** (entries without any observed value, `NULL` entries
+of `tf` input) keep their position and are `NA` in the result: the basis
+is estimated from the other functions. Raw input (matrices, data frames,
+lists) that yields `NA` functions gives a `tf_na_entries_created`
+warning, like [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md);
+converting a `tf` with `NA` entries does not. For input that consists
+only of `NA` functions,
+[`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md)
+returns `NA` functions in a spline basis set up on the supplied `arg`
+values (and aborts if it can't set one up), while
+[`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md) aborts:
+FPCs can't be estimated without data. Failed spline fits of single
+functions become `NA` functions with a `tf_warning_fit_failed` warning.
+
 ## See also
 
 Other tfb-class:
@@ -78,8 +92,8 @@ xb <- tfb(x, k = 8, penalized = FALSE)
 xb
 #> tfb[2]: [0,1] -> [-0.9999508,1.019048] in basis representation:
 #>  using  s(arg, bs = "cr", k = 8, sp = NA)  
-#> 1: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄
-#> 2: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███
+#> [1]: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄
+#> [2]: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███
 
 as.tfb(x, basis = "spline", k = 8)
 #> Percentage of input data variability preserved in basis representation
@@ -88,6 +102,6 @@ as.tfb(x, basis = "spline", k = 8)
 #> 100 100 100 100 100 100
 #> tfb[2]: [0,1] -> [-0.9999447,1.021025] in basis representation:
 #>  using  s(arg, bs = "cr", k = 8, sp = -1)  
-#> 1: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄
-#> 2: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███
+#> [1]: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄
+#> [2]: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███
 ```

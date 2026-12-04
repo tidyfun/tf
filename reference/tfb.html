@@ -96,6 +96,16 @@ operator of the \(x(t)\) (<code>fpc</code>) or wavelets (<code>wavelet</code>).<
 <p>See <strong><code><a href="tfb_spline.html">tfb_spline()</a></code></strong> for more details on spline basis representation (the
 default). See <strong><code><a href="tfb_fpc.html">tfb_fpc()</a></code></strong> for using an functional principal component
 representation with an orthonormal basis estimated from the data instead.</p>
+<p><strong><code>NA</code> functions</strong> (entries without any observed value, <code>NULL</code> entries of
+<code>tf</code> input) keep their position and are <code>NA</code> in the result: the basis is
+estimated from the other functions. Raw input (matrices, data frames,
+lists) that yields <code>NA</code> functions gives a <code>tf_na_entries_created</code> warning,
+like <code><a href="tfd.html">tfd()</a></code>; converting a <code>tf</code> with <code>NA</code> entries does not. For input that
+consists only of <code>NA</code> functions, <code><a href="tfb_spline.html">tfb_spline()</a></code> returns <code>NA</code> functions in a
+spline basis set up on the supplied <code>arg</code> values (and aborts if it can't
+set one up), while <code><a href="tfb_fpc.html">tfb_fpc()</a></code> aborts: FPCs can't be estimated without data.
+Failed spline fits of single functions become <code>NA</code> functions with a
+<code>tf_warning_fit_failed</code> warning.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -117,8 +127,8 @@ representation with an orthonormal basis estimated from the data instead.</p>
 <span class="r-in"><span><span class="va">xb</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> tfb[2]: [0,1] -&gt; [-0.9999508,1.019048] in basis representation:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  using  s(arg, bs = "cr", k = 8, sp = NA)  </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1]: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [2]: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu">as.tfb</span><span class="op">(</span><span class="va">x</span>, basis <span class="op">=</span> <span class="st">"spline"</span>, k <span class="op">=</span> <span class="fl">8</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Percentage of input data variability preserved in basis representation</span>
@@ -127,8 +137,8 @@ representation with an orthonormal basis estimated from the data instead.</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> 100 100 100 100 100 100</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> tfb[2]: [0,1] -&gt; [-0.9999447,1.021025] in basis representation:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  using  s(arg, bs = "cr", k = 8, sp = -1)  </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1]: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [2]: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -182,6 +182,10 @@ fitted basis with <code><a href="tf_rebase.html">tf_rebase()</a></code>. Like th
 targets data observed on a common grid per component; re-scoring new data
 evaluates it on each component's estimation grid, so new curves must be
 observable there.</p>
+<p>Curves that are <code>NA</code> in <em>any</em> component are left out of the estimation and
+are <code>NA</code> in <em>all</em> components of the result (unlike for
+<code>tfb_mv(data, basis = "fpc")</code>, where every component keeps its own <code>NA</code>
+functions); at least 2 curves must be observed in all components.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
@@ -224,7 +228,7 @@ observable there.</p>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/dim.html" class="external-link">dim</a></span><span class="op">(</span><span class="fu">tf_mfpc_scores</span><span class="op">(</span><span class="va">m</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 20  8</span>
 <span class="r-in"><span><span class="fu">tf_mfpc_efunctions</span><span class="op">(</span><span class="va">m</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> tfd_mv&lt;d=2&gt;[8] (hip, knee): [0, 1] -&gt; [-1.658433, 1.351106] x [-1.564996, 1.729235]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> tfd_mv&lt;d=2&gt;[8] (hip, knee): [0, 1] -&gt; [-1.658433, 1.351106] x [-1.729235, 1.564996]</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> components based on 51 evaluations each, interpolation by tf_approx_linear</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1]: ▄▄▄▄▃▃▃▃▃▃▂▂▂▂▂▂▂▂▁▁▁▁▁▁▂▂ | ▃▃▃▃▂▂▂▂▁▁▂▂▂▂▂▂▂▂▂▂▃▃▃▃▄▄</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [2]: ▇▇▇▇▇▆▆▆▆▆▅▅▅▅▄▄▄▃▃▂▂▂▁▁▂▂ | ▆▇▇▇▇▆▆▆▆▆▆▆▆▆▆▅▅▄▄▃▂▁▁▁▁▁</span>

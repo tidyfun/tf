@@ -2,6 +2,197 @@
 
 ## tf (development version)
 
+### Changed behaviour
+
+- [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md),
+  [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md)
+  and [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md)
+  now share one canonicalization step for raw input (matrices, vectors,
+  lists, long data frames and `tf` objects), so the same input gives the
+  same functions, names and order in every family
+  ([\#319](https://github.com/tidyfun/tf/issues/319)). In detail:
+  - Functions and their names follow the order of first appearance of
+    the ids in long data for all families; unused factor levels are
+    ignored.
+  - Names always come from `data` (rownames, ids or list names), never
+    from `arg`, and are repaired the same way everywhere (`NA`, blank
+    and duplicated names as in `vctrs::vec_as_names(repair = "unique")`;
+    numeric-looking names are kept). Unnamed input stays unnamed, also
+    for
+    [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md)
+    and
+    [`tfb_mfpc()`](https://tidyfun.github.io/tf/reference/tfb_mfpc.md)
+    (before: names `"1"`, `"2"`, …), and so do results derived from such
+    objects
+    (e.g. [`tf_integrate()`](https://tidyfun.github.io/tf/reference/tf_integrate.md),
+    [`tf_fmean()`](https://tidyfun.github.io/tf/reference/functionwise.md),
+    [`tf_derive()`](https://tidyfun.github.io/tf/reference/tf_derive.md),
+    [`tf_zoom()`](https://tidyfun.github.io/tf/reference/tf_zoom.md),
+    the row names of
+    [`as.matrix()`](https://rdrr.io/r/base/matrix.html)). No function is
+    dropped because of its name.
+  - Duplicated values of a shared `arg` grid abort in every family;
+    duplicated (id, arg) pairs in long data abort for
+    [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) and
+    [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md) and
+    are fit as replicates by
+    [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md).
+  - Domains of raw input:
+    [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) uses a
+    supplied `domain` or else the range of the supplied `arg` grid (also
+    where all values at its ends are `NA`).
+    [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md)
+    uses a supplied `domain` or else the range of the observed `arg`s
+    (without a warning);
+    [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md)
+    always uses the range of the observed `arg`s, since FPCs can’t be
+    extrapolated (a wider supplied `domain` is reset with a warning; the
+    domain of `tf` input is not a supplied `domain`, so `tfb_fpc(<tf>)`
+    no longer warns about it). A supplied `domain` that excludes
+    observed `arg`s aborts in every family.
+  - Long data frames with an `id`, `arg` or `value` selector that
+    doesn’t select a column abort with the same informative error in
+    every family.
+  - Lists follow one rule (see
+    [`?tfd`](https://tidyfun.github.io/tf/reference/tfd.md)): 2-column
+    matrices or data frames are (arg, value) pairs; vectors are
+    evaluations on `arg` or, without `arg`, on index positions
+    ([`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md), with a
+    warning) or, for the tfb families, on the grid given by the vectors’
+    names if all observed vectors have the same names, like the column
+    names of a matrix (as before for
+    [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md)).
+    Without `arg`, vectors of different lengths or (tfb) with different
+    names abort instead of being re-gridded. `NULL`, `NA` and all-`NA`
+    entries are `NA` functions and don’t change the grid of the other
+    functions (before:
+    [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md)
+    aborted).
+  - Empty input with `arg` gives a length-0 `tfd` prototype on the
+    sorted, unique, finite `arg` values in every entry point of
+    [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md); the tfb
+    families return their length-0 prototype without basis
+    ([\#323](https://github.com/tidyfun/tf/issues/323)).
+  - Long data frames can be tibbles, and `id`, `arg` and `value` can mix
+    names and column numbers.
+  - [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md)
+    gains a `list` method and a `domain` argument for `tf` input.
+  - A list of equally sized matrices with functions in rows (and not 2
+    columns) and the same column names is stacked like
+    [`rbind()`](https://rdrr.io/r/base/cbind.html) in every family, with
+    names from the row names and the grid from `arg` (a vector or a list
+    of one vector) or the column names (before: only by
+    [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md),
+    also for different column names;
+    [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) aborted).
+    Matrices of different sizes or column names, or mixed with `NULL` or
+    `NA` entries, abort informatively. 2-column matrices in a list are
+    always (arg, value) pairs, in every family (before,
+    [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md)
+    stacked equally sized ones).
+- Custom `method`s for
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md) get a
+  data frame whose `id` is a factor with levels in order of first
+  appearance and must return one row of scores per level, in that order,
+  and numeric `mu` (one value per `arg`), `efunctions` (one row per
+  `arg`) and `scores` (one column per eigenfunction), as vectors,
+  matrices or data frames;
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md) now
+  aborts with class `tf_error_fpc_scores` otherwise. Rebasing onto a
+  [`tfb_mfpc()`](https://tidyfun.github.io/tf/reference/tfb_mfpc.md)
+  basis checks the dimensions of the univariate scores in the same way.
+- [`fpc_wsvd()`](https://tidyfun.github.io/tf/reference/fpc_wsvd.md)
+  (the default method of
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md))
+  aborts with an informative error for fewer than 2 functions or when
+  the centered data have no positive singular value (e.g. exactly
+  constant data), and
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md) for
+  data observed at a single `arg` value (class `tf_error_fpc_too_few`);
+  before, these failed with internal errors.
+  [`fpc_wsvd()`](https://tidyfun.github.io/tf/reference/fpc_wsvd.md)
+  computes the proportions of explained variance relative to the largest
+  singular value, so it now also works for complete data of very small
+  or large magnitude (e.g. `1e-180`)
+  ([\#319](https://github.com/tidyfun/tf/issues/319)).
+- Infinite values abort
+  [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md),
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md) (also
+  with a custom `method`),
+  [`tfb_mfpc()`](https://tidyfun.github.io/tf/reference/tfb_mfpc.md),
+  [`tfb()`](https://tidyfun.github.io/tf/reference/tfb.md) and
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md)
+  onto a `tfb` (also a
+  [`tfb_mfpc()`](https://tidyfun.github.io/tf/reference/tfb_mfpc.md)
+  basis) up front with class `tf_error_nonfinite_values`, naming the
+  affected functions. Before, they gave `NA` functions with printed
+  errors (penalized
+  [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md),
+  also from `tfd` and in
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md)),
+  internal errors (unpenalized and non-Gaussian
+  [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md),
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md),
+  [`tfb_mfpc()`](https://tidyfun.github.io/tf/reference/tfb_mfpc.md)),
+  all-`NA` results (`global = TRUE`) or silently fitted values (custom
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md)
+  methods,
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md)
+  onto `tfb_fpc`, `NaN` scores for
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md)
+  onto `tfb_mfpc`).
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) still stores
+  infinite values, and the constructors treat `NaN` values in their
+  input as missing ([\#319](https://github.com/tidyfun/tf/issues/319)).
+- `NA` functions keep their position in all basis representations
+  ([\#321](https://github.com/tidyfun/tf/issues/321)):
+  [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md),
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md),
+  [`tfb()`](https://tidyfun.github.io/tf/reference/tfb.md),
+  [`tfb_mv()`](https://tidyfun.github.io/tf/reference/tfb_mv.md),
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md)
+  and `vec_cast()` onto a `tfb` return `NA` entries where the input has
+  `NA` functions, and fit the basis on the other functions only (before,
+  they were dropped, imputed, replaced by the mean or aborted, depending
+  on input type and basis). Raw input yielding `NA` functions now warns
+  with class `tf_na_entries_created` like
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md); converting,
+  re-evaluating or rebasing a `tf` whose `NA` functions exist already is
+  silent in all families (also `tfd(<tf>)`, which warned before), only
+  functions that become `NA` (no values left on the new `arg`) warn. So
+  re-evaluating a `tf` on an empty `arg` gives `NA` functions (before: a
+  length-0 vector;
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md)
+  aborts), and
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md)
+  onto a
+  [`tfb_mfpc()`](https://tidyfun.github.io/tf/reference/tfb_mfpc.md)
+  basis returns `NA` for curves without values on the basis’ grid
+  (before: the mean). `vec_cast()` onto a `tfb` is lossy and still needs
+  [`vctrs::allow_lossy_cast()`](https://vctrs.r-lib.org/reference/vctrs-conditions.html).
+- Input consisting only of `NA` functions gives `NA` functions in a
+  spline basis on the supplied grid for
+  [`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md)
+  (also for summaries like [`mean()`](https://rdrr.io/r/base/mean.html))
+  and for
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md)
+  onto an existing basis;
+  [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md)
+  aborts with class `tf_error_no_observed_values`
+  ([\#321](https://github.com/tidyfun/tf/issues/321)).
+- Spline fits that fail for single functions give `NA` functions with a
+  `tf_warning_fit_failed` warning instead of printed error messages (or
+  an error, for non-Gaussian families); `global = TRUE` aborts with
+  class `tf_error_fit_failed` if all pilot fits fail
+  ([\#321](https://github.com/tidyfun/tf/issues/321)).
+- [`tfb_mfpc()`](https://tidyfun.github.io/tf/reference/tfb_mfpc.md)
+  fits on the curves observed in all components and returns curves that
+  are `NA` in any component as `NA` in all components, instead of
+  aborting;
+  [`tfb_mv()`](https://tidyfun.github.io/tf/reference/tfb_mv.md) keeps
+  component-specific `NA` functions
+  ([\#321](https://github.com/tidyfun/tf/issues/321)).
+
 ### Bug fixes
 
 - Curve, component and argument names that match formal arguments of
@@ -64,6 +255,17 @@
   `1 + 1e-15`), instead of failing with a cryptic error or silently
   merging the functions
   ([\#322](https://github.com/tidyfun/tf/issues/322)).
+- `tfb_spline(penalized = FALSE)` returned wrong fits for long data with
+  a common grid whose rows were not sorted by `arg` within each function
+  ([\#319](https://github.com/tidyfun/tf/issues/319)).
+- [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md) with
+  a custom `method` attached the scores to the wrong ids when the ids
+  were not in sorted order
+  ([\#319](https://github.com/tidyfun/tf/issues/319)).
+- [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md)
+  of `tfb_mfpc` objects works for batches of new data that are all `NA`,
+  and demoting a `tfb_mfpc` with `NA` curves (e.g. by arithmetic) no
+  longer fails ([\#321](https://github.com/tidyfun/tf/issues/321)).
 
 ## tf 0.5.1
 

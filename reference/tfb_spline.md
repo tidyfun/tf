@@ -233,6 +233,18 @@ large data sets. For very sparse or noisy curves, estimating a common
 smoothing parameter based on the data for all curves simultaneously is
 likely to yield better results, this is *not* what's implemented here.
 
+Input is canonicalized like for
+[`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) (order, names,
+empty input, see there). Unlike
+[`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md), replicated
+(`id`, `arg`) pairs in long data are allowed and fitted as replicates.
+Without a supplied `domain`, the domain is the range of the observed
+`arg` values; a supplied `domain` must contain them. Infinite values
+abort (class `tf_error_nonfinite_values`); `NaN` is a missing value.
+
+**Lists** are read as described in the details of
+[`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md).
+
 ## Methods (by class)
 
 - `tfb_spline(data.frame)`: convert data frames
@@ -278,6 +290,6 @@ fit <- tfb_spline(mat, arg = arg, k = 8, penalized = FALSE, verbose = FALSE)
 fit
 #> tfb[2]: [0,1] -> [-0.9999508,1.019048] in basis representation:
 #>  using  s(arg, bs = "cr", k = 8, sp = NA)  
-#> 1: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄
-#> 2: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███
+#> [1]: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄
+#> [2]: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███
 ```

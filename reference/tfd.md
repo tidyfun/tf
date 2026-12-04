@@ -13,9 +13,10 @@ and falls back on `1:ncol(data)` if that fails.
 `tfd.data.frame` uses the first 3 columns of `data` for `id` (function
 ID), `arg` (argument value) and `value` (function value) by default.
 
-`tfd.list` accepts a list of vectors of identical lengths containing
-evaluations or a list of 2-column matrices/data.frames with `arg` in the
-first and evaluations in the second column
+`tfd.list` accepts a list of vectors of evaluations, of 2-column
+matrices/data frames with `arg` in the first and evaluations in the
+second column, or of matrices with functions in rows (see **Lists** in
+the details).
 
 `tfd.default` returns class prototype when argument to tfd() is `NULL`
 or not a recognised class.
@@ -118,7 +119,39 @@ the same grid (`tfd.tf` with a list of `arg` vectors gives irregular
 data). So an `arg` where *all* functions are `NA` drops out of the grid
 and evaluating the functions there interpolates, as everywhere between
 grid points. The default `domain` is the range of all supplied `arg`
-values, including those of missing evaluations.
+values, including those of missing evaluations. When re-evaluating a
+`tf` on new `arg` values (`tfd(x, arg = ...)`), functions that were `NA`
+in `x` stay `NA` silently, new `NA` functions (without values on the new
+`arg`) give a `tf_na_entries_created` warning, as for raw input.
+
+**Input shapes** are canonicalized the same way by `tfd()`,
+[`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md)
+and [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md):
+functions (and their names) are in the order of first appearance of
+their `id` in long data (unused factor levels are ignored), names come
+from `data` (row names, ids or list names, never from `arg`) and are
+repaired with `vctrs::vec_as_names(repair = "unique")`, unnamed input
+stays unnamed. Duplicated values in a shared `arg` grid and duplicated
+(`id`, `arg`) pairs in long data are an error. Empty input gives a
+length-0 prototype on the sorted, unique, finite `arg` values, if any
+are supplied.
+
+**Lists** are read the same way by `tfd()`,
+[`tfb_spline()`](https://tidyfun.github.io/tf/reference/tfb_spline.md)
+and [`tfb_fpc()`](https://tidyfun.github.io/tf/reference/tfb_fpc.md):
+2-column matrices or data frames are (`arg`, value) pairs, one per
+function. Vectors are evaluations on `arg` or, without `arg`, on index
+positions (`tfd()`, with a warning) or, for the `tfb` constructors, on
+the grid given by their names if all observed vectors have the same
+names (numbers or names ending in numbers, like the column names of a
+matrix), else on index positions. Without `arg`, observed vectors of
+different lengths (or, for the `tfb` constructors, with different names)
+are an error. Equally sized matrices with the same column names
+(functions in rows) are stacked like
+[`rbind()`](https://rdrr.io/r/base/cbind.html), on `arg` (a vector or a
+list of one vector) or the grid given by their column names. `NULL`,
+`NA` and all-`NA` entries are `NA` functions and don't change the grid
+of the other functions.
 
 **`evaluator`**: must be the (quoted or bare) name of a function with
 signature `function(x, arg, evaluations)` that returns the functions'

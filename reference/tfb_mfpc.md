@@ -147,6 +147,11 @@ Like the univariate FPCA, the estimator targets data observed on a
 common grid per component; re-scoring new data evaluates it on each
 component's estimation grid, so new curves must be observable there.
 
+Curves that are `NA` in *any* component are left out of the estimation
+and are `NA` in *all* components of the result (unlike for
+`tfb_mv(data, basis = "fpc")`, where every component keeps its own `NA`
+functions); at least 2 curves must be observed in all components.
+
 ## References
 
 Happ, Clara, Greven, Sonja (2018). “Multivariate functional principal
@@ -194,7 +199,7 @@ m
 dim(tf_mfpc_scores(m))
 #> [1] 20  8
 tf_mfpc_efunctions(m)
-#> tfd_mv<d=2>[8] (hip, knee): [0, 1] -> [-1.658433, 1.351106] x [-1.564996, 1.729235]
+#> tfd_mv<d=2>[8] (hip, knee): [0, 1] -> [-1.658433, 1.351106] x [-1.729235, 1.564996]
 #> components based on 51 evaluations each, interpolation by tf_approx_linear
 #> [1]: ▄▄▄▄▃▃▃▃▃▃▂▂▂▂▂▂▂▂▁▁▁▁▁▁▂▂ | ▃▃▃▃▂▂▂▂▁▁▂▂▂▂▂▂▂▂▂▂▃▃▃▃▄▄
 #> [2]: ▇▇▇▇▇▆▆▆▆▆▅▅▅▅▄▄▄▃▃▂▂▂▁▁▂▂ | ▆▇▇▇▇▆▆▆▆▆▆▆▆▆▆▅▅▄▄▃▂▁▁▁▁▁

@@ -15,9 +15,10 @@ column names and falls back on 1:ncol(data) if that fails.
 tfd.data.frame uses the first 3 columns of data for
 id (function ID), arg (argument value) and value (function value)
 by default.
-tfd.list accepts a list of vectors of identical lengths
-containing evaluations or a list of 2-column matrices/data.frames with
-arg in the first and evaluations in the second column
+tfd.list accepts a list of vectors of evaluations, of
+2-column matrices/data frames with arg in the first and evaluations in
+the second column, or of matrices with functions in rows (see Lists in
+the details).
 tfd.default returns class prototype when argument to tfd() is
 NULL or not a recognised class.
 as.tfd_irreg converts regular tfd or tfb objects into
@@ -31,9 +32,10 @@ column names and falls back on 1:ncol(data) if that fails.
 tfd.data.frame uses the first 3 columns of data for
 id (function ID), arg (argument value) and value (function value)
 by default.
-tfd.list accepts a list of vectors of identical lengths
-containing evaluations or a list of 2-column matrices/data.frames with
-arg in the first and evaluations in the second column
+tfd.list accepts a list of vectors of evaluations, of
+2-column matrices/data frames with arg in the first and evaluations in
+the second column, or of matrices with functions in rows (see Lists in
+the details).
 tfd.default returns class prototype when argument to tfd() is
 NULL or not a recognised class.
 as.tfd_irreg converts regular tfd or tfb objects into
@@ -87,9 +89,10 @@ column names and falls back on <code>1:ncol(data)</code> if that fails.</p>
 <p><code>tfd.data.frame</code> uses the first 3 columns of <code>data</code> for
 <code>id</code> (function ID), <code>arg</code> (argument value) and <code>value</code> (function value)
 by default.</p>
-<p><code>tfd.list</code> accepts a list of vectors of identical lengths
-containing evaluations or a list of 2-column matrices/data.frames with
-<code>arg</code> in the first and evaluations in the second column</p>
+<p><code>tfd.list</code> accepts a list of vectors of evaluations, of
+2-column matrices/data frames with <code>arg</code> in the first and evaluations in
+the second column, or of matrices with functions in rows (see <strong>Lists</strong> in
+the details).</p>
 <p><code>tfd.default</code> returns class prototype when argument to tfd() is
 <code>NULL</code> or not a recognised class.</p>
 <p><code>as.tfd_irreg</code> converts regular <code>tfd</code> or <code>tfb</code> objects into
@@ -194,7 +197,32 @@ same grid (<code>tfd.tf</code> with a list of <code>arg</code> vectors gives irr
 where <em>all</em> functions are <code>NA</code> drops out of the grid and evaluating the
 functions there interpolates, as everywhere between grid points. The
 default <code>domain</code> is the range of all supplied <code>arg</code> values, including those
-of missing evaluations.</p>
+of missing evaluations. When re-evaluating a <code>tf</code> on new <code>arg</code> values
+(<code>tfd(x, arg = ...)</code>), functions that were <code>NA</code> in <code>x</code> stay <code>NA</code> silently,
+new <code>NA</code> functions (without values on the new <code>arg</code>) give a
+<code>tf_na_entries_created</code> warning, as for raw input.</p>
+<p><strong>Input shapes</strong> are canonicalized the same way by <code>tfd()</code>, <code><a href="tfb_spline.html">tfb_spline()</a></code>
+and <code><a href="tfb_fpc.html">tfb_fpc()</a></code>: functions (and their names) are in the order of first
+appearance of their <code>id</code> in long data (unused factor levels are ignored),
+names come from <code>data</code> (row names, ids or list names, never from <code>arg</code>)
+and are repaired with <code>vctrs::vec_as_names(repair = "unique")</code>, unnamed
+input stays unnamed. Duplicated values in a shared <code>arg</code> grid and
+duplicated (<code>id</code>, <code>arg</code>) pairs in long data are an error.
+Empty input gives a length-0 prototype on the sorted, unique, finite <code>arg</code>
+values, if any are supplied.</p>
+<p><strong>Lists</strong> are read the same way by <code>tfd()</code>, <code><a href="tfb_spline.html">tfb_spline()</a></code> and
+<code><a href="tfb_fpc.html">tfb_fpc()</a></code>: 2-column matrices or data frames are (<code>arg</code>, value) pairs,
+one per function. Vectors are evaluations on <code>arg</code> or, without <code>arg</code>, on
+index positions (<code>tfd()</code>, with a warning) or, for the <code>tfb</code> constructors,
+on the grid given by their names if all observed vectors have the same
+names (numbers or names ending in numbers, like the column names of a
+matrix), else on index positions. Without <code>arg</code>, observed vectors of
+different lengths (or, for the <code>tfb</code> constructors, with different names)
+are an error. Equally sized matrices with the same column names
+(functions in rows) are stacked like <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code>, on <code>arg</code> (a vector or a
+list of one vector) or the grid given by their column names. <code>NULL</code>, <code>NA</code>
+and all-<code>NA</code> entries are <code>NA</code> functions and don't change the grid of the
+other functions.</p>
 <p><strong><code>evaluator</code></strong>: must be the (quoted or bare) name of a
 function with signature <code>function(x, arg, evaluations)</code> that returns
 the functions' (approximated/interpolated) values at locations <code>x</code> based on

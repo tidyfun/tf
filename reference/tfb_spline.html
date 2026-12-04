@@ -255,6 +255,13 @@ is much faster than optimizing for each curve on large data sets. For very
 sparse or noisy curves, estimating a common smoothing parameter based on the
 data for all curves simultaneously is likely to yield better results, this is
 <em>not</em> what's implemented here.</p>
+<p>Input is canonicalized like for <code><a href="tfd.html">tfd()</a></code> (order, names, empty input, see
+there). Unlike <code><a href="tfd.html">tfd()</a></code>, replicated (<code>id</code>, <code>arg</code>) pairs in long data are
+allowed and fitted as replicates. Without a supplied <code>domain</code>, the domain is
+the range of the observed <code>arg</code> values; a supplied <code>domain</code> must contain
+them. Infinite values abort (class <code>tf_error_nonfinite_values</code>); <code>NaN</code> is
+a missing value.</p>
+<p><strong>Lists</strong> are read as described in the details of <code><a href="tfd.html">tfd()</a></code>.</p>
     </div>
     <div class="section level2">
     <h2 id="methods-by-class-">Methods (by class)<a class="anchor" aria-label="anchor" href="#methods-by-class-"></a></h2>
@@ -289,8 +296,8 @@ when data is missing</p></li>
 <span class="r-in"><span><span class="va">fit</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> tfb[2]: [0,1] -&gt; [-0.9999508,1.019048] in basis representation:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  using  s(arg, bs = "cr", k = 8, sp = NA)  </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1]: ▄▆▇█████▇▆▄▃▂▁▁▁▁▁▂▃▄</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [2]: ███▇▆▄▃▂▁▁▁▁▁▂▃▄▆▇███</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

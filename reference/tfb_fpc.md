@@ -29,11 +29,14 @@ tfb_fpc(
 # S3 method for class 'matrix'
 tfb_fpc(data, arg = NULL, domain = NULL, method = fpc_wsvd, ...)
 
+# S3 method for class 'list'
+tfb_fpc(data, arg = NULL, domain = NULL, method = fpc_wsvd, ...)
+
 # S3 method for class 'numeric'
 tfb_fpc(data, arg = NULL, domain = NULL, method = fpc_wsvd, ...)
 
 # S3 method for class 'tf'
-tfb_fpc(data, arg = NULL, method = fpc_wsvd, ...)
+tfb_fpc(data, arg = NULL, method = fpc_wsvd, ..., domain = NULL)
 
 # Default S3 method
 tfb_fpc(data, arg = NULL, domain = NULL, method = fpc_wsvd, ...)
@@ -96,9 +99,20 @@ with columns `id`, `arg`, `value` containing the functional data and
 returns a list with eigenfunctions and FPC scores structured like the
 return object of
 [`fpc_wsvd()`](https://tidyfun.github.io/tf/reference/fpc_wsvd.md) can
-be used for the `method` argument, see example below. Note that the mean
-function, with a fixed "score" of 1 for all functions, is used as the
-first basis function for all FPC bases.
+be used for the `method` argument, see example below. The `id` column of
+that data frame is a factor whose levels are the functions in order of
+first appearance in the input (their names, or their positions for
+unnamed input); `method` must return one row of `scores` per level, in
+the order of `levels(data$id)`. Note that the mean function, with a
+fixed "score" of 1 for all functions, is used as the first basis
+function for all FPC bases.
+
+The `domain` of a `tfb_fpc` is the range of the observed `arg` values:
+eigenfunctions can't be extrapolated. A supplied `domain` that is wider
+is reset to that range (with a warning), one that excludes observed
+`arg` values is an error. Infinite values abort (class
+`tf_error_nonfinite_values`). **Lists** are read as described in the
+details of [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md).
 
 ## Methods (by class)
 

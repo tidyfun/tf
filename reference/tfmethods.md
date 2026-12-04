@@ -184,8 +184,8 @@ tf_evaluator(x)
 #>     ret <- do.call(f, dots)
 #>     coredata(ret)[requested]
 #> }
-#> <bytecode: 0x5ea03e8393d8>
-#> <environment: 0x5ea03e8366b8>
+#> <bytecode: 0x5bd7003eefc8>
+#> <environment: 0x5bd7003f00d8>
 tf_evaluate(x, 0.25)
 #> $`1`
 #> [1] 1.630736
@@ -216,8 +216,8 @@ tf_basis(xb)
 #> {
 #>     Predict.matrix(object = spec, data = data_frame0(arg = arg))
 #> }
-#> <bytecode: 0x5ea041c1dd68>
-#> <environment: 0x5ea03fc90b40>
+#> <bytecode: 0x5bd70072cdb8>
+#> <environment: 0x5bd706226700>
 tf_basis(xb)(c(0, .1, .2))
 #>        [,1]   [,2]    [,3]   [,4]
 #> [1,] 1.0000 0.0000  0.0000 0.0000
