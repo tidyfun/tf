@@ -85,9 +85,10 @@ column names and falls back on \code{1:ncol(data)} if that fails.
 \code{id} (function ID), \code{arg} (argument value) and \code{value} (function value)
 by default.
 
-\code{tfd.list} accepts a list of vectors of identical lengths
-containing evaluations or a list of 2-column matrices/data.frames with
-\code{arg} in the first and evaluations in the second column
+\code{tfd.list} accepts a list of vectors of evaluations, of
+2-column matrices/data frames with \code{arg} in the first and evaluations in
+the second column, or of matrices with functions in rows (see \strong{Lists} in
+the details).
 
 \code{tfd.default} returns class prototype when argument to tfd() is
 \code{NULL} or not a recognised class.
@@ -121,6 +122,20 @@ input stays unnamed. Duplicated values in a shared \code{arg} grid and
 duplicated (\code{id}, \code{arg}) pairs in long data are an error.
 Empty input gives a length-0 prototype on the sorted, unique, finite \code{arg}
 values, if any are supplied.
+
+\strong{Lists} are read the same way by \code{tfd()}, \code{\link[=tfb_spline]{tfb_spline()}} and
+\code{\link[=tfb_fpc]{tfb_fpc()}}: 2-column matrices or data frames are (\code{arg}, value) pairs,
+one per function. Vectors are evaluations on \code{arg} or, without \code{arg}, on
+index positions (\code{tfd()}, with a warning) or, for the \code{tfb} constructors,
+on the grid given by their names if all observed vectors have the same
+names (numbers or names ending in numbers, like the column names of a
+matrix), else on index positions. Without \code{arg}, observed vectors of
+different lengths (or, for the \code{tfb} constructors, with different names)
+are an error. Equally sized matrices with the same column names
+(functions in rows) are stacked like \code{\link[=rbind]{rbind()}}, on \code{arg} (a vector or a
+list of one vector) or the grid given by their column names. \code{NULL}, \code{NA}
+and all-\code{NA} entries are \code{NA} functions and don't change the grid of the
+other functions.
 
 \strong{\code{evaluator}}: must be the (quoted or bare) name of a
 function with signature \verb{function(x, arg, evaluations)} that returns

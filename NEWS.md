@@ -29,7 +29,7 @@
     supplied `domain` that excludes observed `arg`s aborts in every family.
   * Long data frames with an `id`, `arg` or `value` selector that doesn't
     select a column abort with the same informative error in every family.
-  * Lists follow one rule (see `?tfb_spline`): 2-column matrices or data
+  * Lists follow one rule (see `?tfd`): 2-column matrices or data
     frames are (arg, value) pairs; vectors are evaluations on `arg` or,
     without `arg`, on index positions (`tfd()`, with a warning) or, for the
     tfb families, on the grid given by the vectors' names if all observed
@@ -61,21 +61,23 @@
   `tf_error_fpc_scores` otherwise. Rebasing onto a `tfb_mfpc()` basis checks
   the dimensions of the univariate scores in the same way.
 * `fpc_wsvd()` (the default method of `tfb_fpc()`) aborts with an informative
-  error for fewer than 2 functions or functions without variation around
-  their mean (no positive singular value), and `tfb_fpc()` for data observed
-  at a single `arg` value (class `tf_error_fpc_too_few`); before, these
-  failed with internal errors. `fpc_wsvd()` computes the proportions of
-  explained variance relative to the largest singular value, so it now also
-  works for values of very small or large magnitude (e.g. `1e-180`) (#319).
+  error for fewer than 2 functions or when the centered data have no
+  positive singular value (e.g. exactly constant data), and `tfb_fpc()` for
+  data observed at a single `arg` value (class `tf_error_fpc_too_few`);
+  before, these failed with internal errors. `fpc_wsvd()` computes the
+  proportions of explained variance relative to the largest singular value,
+  so it now also works for complete data of very small or large magnitude
+  (e.g. `1e-180`) (#319).
 * Infinite values abort `tfb_spline()`, `tfb_fpc()` (also with a custom
-  `method`), `tfb()` and `tf_rebase()` onto a `tfb` up front with class
-  `tf_error_nonfinite_values`, naming the affected functions. Before, they
-  gave `NA` functions with printed errors (penalized `tfb_spline()`, also
-  from `tfd` and in `tf_rebase()`), internal errors (unpenalized and
-  non-Gaussian `tfb_spline()`, `tfb_fpc()`), all-`NA` results (`global =
-  TRUE`) or silently fitted values (custom `tfb_fpc()` methods,
-  `tf_rebase()` onto `tfb_fpc`). `tfd()` still stores infinite values, and
-  `NaN` is a missing value in every family (#319).
+  `method`), `tfb_mfpc()`, `tfb()` and `tf_rebase()` onto a `tfb` (also a
+  `tfb_mfpc()` basis) up front with class `tf_error_nonfinite_values`, naming
+  the affected functions. Before, they gave `NA` functions with printed
+  errors (penalized `tfb_spline()`, also from `tfd` and in `tf_rebase()`),
+  internal errors (unpenalized and non-Gaussian `tfb_spline()`, `tfb_fpc()`,
+  `tfb_mfpc()`), all-`NA` results (`global = TRUE`) or silently fitted values
+  (custom `tfb_fpc()` methods, `tf_rebase()` onto `tfb_fpc`, `NaN` scores for
+  `tf_rebase()` onto `tfb_mfpc`). `tfd()` still stores infinite values, and
+  the constructors treat `NaN` values in their input as missing (#319).
 * `NA` functions keep their position in all basis representations (#321):
   `tfb_spline()`, `tfb_fpc()`, `tfb()`, `tfb_mv()`, `tf_rebase()` and
   `vec_cast()` onto a `tfb` return `NA` entries where the input has `NA`

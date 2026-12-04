@@ -138,7 +138,13 @@ check_df_column <- function(data, sel, what, call) {
 #    the grid is `arg` (a vector or a list of one vector) or the column names.
 # NA placeholders (NULL, scalar NA, all-NA vectors of any length) are NA
 # functions and never change the grid of the observed entries.
-canon_split_list <- function(data, arg = NULL, matrix_rules = FALSE) {
+# `na_arg_padding`: as for canon_split_matrix(), for stacked matrices.
+canon_split_list <- function(
+  data,
+  arg = NULL,
+  matrix_rules = FALSE,
+  na_arg_padding = FALSE
+) {
   if (!length(data)) {
     # no functions: the grid(s) in `arg` only define the grid of the result
     return(list(arg = arg, data = list()))
@@ -175,7 +181,7 @@ canon_split_list <- function(data, arg = NULL, matrix_rules = FALSE) {
   matrices <- map_lgl(data[!na_entries], \(x) is.matrix(x) && is.numeric(x))
   ncols <- map_int(data[!na_entries], \(x) NCOL(x))
   if (all(matrices) && all(ncols != 2)) {
-    return(stack_list_matrices(data, na_entries, arg))
+    return(stack_list_matrices(data, na_entries, arg, na_arg_padding))
   }
   two_col <- map_lgl(data[!na_entries], \(x) {
     d <- dim(x)
@@ -249,7 +255,13 @@ list_vectors_grid <- function(
 
 # stack equally sized matrices with the same column names (functions in rows,
 # see canon_split_list())
-stack_list_matrices <- function(data, na_entries, arg, call = caller_env()) {
+stack_list_matrices <- function(
+  data,
+  na_entries,
+  arg,
+  na_arg_padding = FALSE,
+  call = caller_env()
+) {
   if (any(na_entries)) {
     cli::cli_abort(
       c(
@@ -277,7 +289,12 @@ stack_list_matrices <- function(data, na_entries, arg, call = caller_env()) {
   if (is.list(arg) && length(arg) == 1) {
     arg <- arg[[1]]
   }
-  canon_split_matrix(bind_list(unname(data)), arg, call = call)
+  canon_split_matrix(
+    bind_list(unname(data)),
+    arg,
+    na_arg_padding = na_arg_padding,
+    call = call
+  )
 }
 
 # evaluations of a tf on `arg` (default: its own grid(s)), for the tfb

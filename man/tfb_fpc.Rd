@@ -92,7 +92,9 @@ is used as the first basis function for all FPC bases.
 The \code{domain} of a \code{tfb_fpc} is the range of the observed \code{arg} values:
 eigenfunctions can't be extrapolated. A supplied \code{domain} that is wider is
 reset to that range (with a warning), one that excludes observed \code{arg}
-values is an error.
+values is an error. Infinite values abort (class
+\code{tf_error_nonfinite_values}). \strong{Lists} are read as described in the
+details of \code{\link[=tfd]{tfd()}}.
 }
 \section{Methods (by class)}{
 \itemize{

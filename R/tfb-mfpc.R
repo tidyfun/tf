@@ -109,6 +109,9 @@ tfb_mfpc.tf_mv <- function(
   if (!tf_ncomp(data)) {
     cli::cli_abort("Can't compute MFPCA: {.arg data} has no components.")
   }
+  for (comp in tf_components(data)) {
+    abort_nonfinite_tf(comp, "tfb_mfpc")
+  }
   # the MFPCA is fitted on the curves observed in *all* components; curves
   # that are NA in any component are NA in all components of the result (#321)
   na_curves <- is.na(data)
@@ -552,6 +555,9 @@ mfpc_rescore <- function(newdata, mfpc_obj, arg = NULL) {
     ))
   }
   check_compatible_mv(newdata, mfpc_obj)
+  for (comp in tf_components(newdata)) {
+    abort_nonfinite_tf(comp, "tfb_mfpc")
+  }
   if (!isTRUE(all.equal(tf_domain(newdata), tf_domain(mfpc_obj)))) {
     cli::cli_abort(
       "{.arg newdata} domain {.val {tf_domain(newdata)}} does not match the MFPCA basis domain {.val {tf_domain(mfpc_obj)}}."
@@ -590,7 +596,8 @@ mfpc_rescore <- function(newdata, mfpc_obj, arg = NULL) {
       return(all_na())
     }
   }
-  # the new data on each component's estimation grid
+  # the new data on each component's estimation grid (unobserved grid
+  # points are NA columns)
   new_comps <- tf_components(newdata[!na_curves])
   mats <- map2(new_comps, spec$uni, function(comp, u) {
     if (is.null(u$scoring_function)) {
@@ -598,17 +605,7 @@ mfpc_rescore <- function(newdata, mfpc_obj, arg = NULL) {
         "The univariate FPCA {.arg method} did not provide a scoring function; can't re-score new data."
       )
     }
-    comp_df <- tf_2_df(comp, arg = u$arg)
-    mat <- df_2_mat(comp_df)
-    # align columns to the stored eigenfunction grid
-    idx <- match(u$arg, attr(mat, "arg"))
-    if (anyNA(idx)) {
-      cli::cli_abort(c(
-        "New data does not cover the training argument grid of every component.",
-        i = "Re-scoring requires each new curve to be observable on the component's eigenfunction grid."
-      ))
-    }
-    mat[, idx, drop = FALSE]
+    bind_list(unname(tf_evaluate(comp, arg = u$arg)))
   })
 
   # univariate scores of the new data on each component's eigenfunctions

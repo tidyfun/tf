@@ -28,7 +28,9 @@ check_fpc_spec <- function(spec, arg, call = caller_env()) {
     )
   }
   spec$mu <- as.numeric(mu)
-  spec$efunctions <- unname(ef)
+  # (the names of the eigenfunctions belong to the basis, e.g. for scoring)
+  dimnames(ef) <- list(NULL, colnames(ef))
+  spec$efunctions <- ef
   spec$scores <- unname(sc)
   spec
 }
@@ -163,7 +165,9 @@ new_tfb_fpc <- function(
 #' The `domain` of a `tfb_fpc` is the range of the observed `arg` values:
 #' eigenfunctions can't be extrapolated. A supplied `domain` that is wider is
 #' reset to that range (with a warning), one that excludes observed `arg`
-#' values is an error.
+#' values is an error. Infinite values abort (class
+#' `tf_error_nonfinite_values`). **Lists** are read as described in the
+#' details of [tfd()].
 #'
 #' @export
 #' @param method the function to use that computes eigenfunctions and scores.

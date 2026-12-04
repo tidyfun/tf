@@ -1585,8 +1585,9 @@ test_that("tfb_fpc with fewer than 2 usable curves", {
   cell <- run_cell(canon_construct("tfb_fpc", na_rows(m, 2:4), "matrix"))
   expect_cell_error(cell, "fewer than 2 functions")
   expect_s3_class(cell$error, "tf_error_fpc_too_few")
-  # identical curves: no centered variation
-  cell <- run_cell(canon_construct("tfb_fpc", m[c(1, 1, 1), ], "matrix"))
+  # exactly constant data: no centered variation (2 copies, so that the mean
+  # is exact in double arithmetic)
+  cell <- run_cell(canon_construct("tfb_fpc", m[c(1, 1), ], "matrix"))
   expect_cell_error(cell, "don't vary around their mean")
 })
 

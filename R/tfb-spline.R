@@ -271,16 +271,7 @@ new_tfb_spline <- function(
 #' them. Infinite values abort (class `tf_error_nonfinite_values`); `NaN` is
 #' a missing value.
 #'
-#' **Lists** (also for [tfb_fpc()]): 2-column matrices or data frames are
-#' (`arg`, value) pairs, one per function. Vectors are evaluations on `arg`
-#' or, without `arg`, on the grid given by their names if all observed
-#' vectors have the same names (numbers or names ending in numbers, like the
-#' column names of a matrix), else on index positions; without `arg`,
-#' observed vectors of different lengths or with different names are an
-#' error. Equally sized matrices with the same column names (functions in
-#' rows) are stacked like [rbind()], on `arg` or the grid given by their
-#' column names. `NULL`, `NA` and all-`NA` entries are `NA` functions and
-#' don't change the grid of the other functions.
+#' **Lists** are read as described in the details of [tfd()].
 #'
 #' @param penalized `TRUE` (default) estimates regularized/penalized basis
 #'   coefficients via [mgcv::magic()] or [mgcv::gam.fit()], `FALSE` yields
@@ -406,7 +397,12 @@ tfb_spline.list <- function(
   verbose = TRUE,
   ...
 ) {
-  raw <- canon_split_list(data, arg, matrix_rules = TRUE)
+  raw <- canon_split_list(
+    data,
+    arg,
+    matrix_rules = TRUE,
+    na_arg_padding = TRUE
+  )
   canon <- tf_canonicalize(
     raw$arg,
     raw$data,
@@ -654,6 +650,8 @@ tfb_spline_all_na <- function(canon, domain = NULL, ...) {
   grid <- canon$grid
   dots <- list(...)
   dots$verbose <- FALSE
+  # no smoothing parameter is estimated from the placeholder responses below
+  dots$global <- NULL
   basis <- NULL
   if (!anyNA(domain) && length(grid) > 1) {
     basis <- tryCatch(

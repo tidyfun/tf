@@ -173,6 +173,20 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator, na_known = NULL) {
 #' Empty input gives a length-0 prototype on the sorted, unique, finite `arg`
 #' values, if any are supplied.
 #'
+#' **Lists** are read the same way by `tfd()`, [tfb_spline()] and
+#' [tfb_fpc()]: 2-column matrices or data frames are (`arg`, value) pairs,
+#' one per function. Vectors are evaluations on `arg` or, without `arg`, on
+#' index positions (`tfd()`, with a warning) or, for the `tfb` constructors,
+#' on the grid given by their names if all observed vectors have the same
+#' names (numbers or names ending in numbers, like the column names of a
+#' matrix), else on index positions. Without `arg`, observed vectors of
+#' different lengths (or, for the `tfb` constructors, with different names)
+#' are an error. Equally sized matrices with the same column names
+#' (functions in rows) are stacked like [rbind()], on `arg` (a vector or a
+#' list of one vector) or the grid given by their column names. `NULL`, `NA`
+#' and all-`NA` entries are `NA` functions and don't change the grid of the
+#' other functions.
+#'
 #' **`evaluator`**: must be the (quoted or bare) name of a
 #' function with signature `function(x, arg, evaluations)` that returns
 #' the functions' (approximated/interpolated) values at locations `x` based on
@@ -382,9 +396,10 @@ tfd.data.frame <- function(
 }
 
 # TODO this will break for multivariate data!
-#' @description `tfd.list` accepts a list of vectors of identical lengths
-#' containing evaluations or a list of 2-column matrices/data.frames with
-#' `arg` in the first and evaluations in the second column
+#' @description `tfd.list` accepts a list of vectors of evaluations, of
+#' 2-column matrices/data frames with `arg` in the first and evaluations in
+#' the second column, or of matrices with functions in rows (see **Lists** in
+#' the details).
 #' @export
 #' @rdname tfd
 tfd.list <- function(

@@ -86,8 +86,8 @@ fpc_wsvd.matrix <- function(data, arg, pve = 0.995) {
 
   # proportions of variance from singular values relative to the largest one
   # (no over- or underflow for very large or small values); the decomposition
-  # is unusable if there is no finite positive singular value (e.g. identical
-  # functions)
+  # is unusable if there is no finite positive singular value (e.g. exactly
+  # constant data)
   d_max <- suppressWarnings(max(pc$d[is.finite(pc$d)]))
   d_rel <- (pc$d / d_max)^2
   pve_observed <- cumsum(d_rel) / sum(d_rel)

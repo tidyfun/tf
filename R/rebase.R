@@ -197,7 +197,8 @@ rebase_all_na <- function(basis_from, na_entries, names_out, arg) {
     ref_tfb = basis_from
   )
   arg <- sort_unique(unlist(arg, use.names = FALSE))
-  if (isTRUE(all.equal(arg, tf_arg(basis_from)))) {
+  arg_from <- tf_arg(basis_from)
+  if (length(arg) == length(arg_from) && all(arg == arg_from)) {
     return(ret)
   }
   attr(ret, "arg") <- arg
@@ -205,6 +206,10 @@ rebase_all_na <- function(basis_from, na_entries, names_out, arg) {
     attr(basis_from, "basis")(arg)
   } else {
     attr(basis_from, "basis_matrix")[0, , drop = FALSE]
+  }
+  if (is_tfb_fpc(basis_from) && length(arg)) {
+    # as new_tfb_fpc() for data on `arg`: FPCs aren't extrapolated
+    attr(ret, "domain") <- range(arg)
   }
   ret
 }

@@ -201,16 +201,7 @@ the range of the observed \code{arg} values; a supplied \code{domain} must conta
 them. Infinite values abort (class \code{tf_error_nonfinite_values}); \code{NaN} is
 a missing value.
 
-\strong{Lists} (also for \code{\link[=tfb_fpc]{tfb_fpc()}}): 2-column matrices or data frames are
-(\code{arg}, value) pairs, one per function. Vectors are evaluations on \code{arg}
-or, without \code{arg}, on the grid given by their names if all observed
-vectors have the same names (numbers or names ending in numbers, like the
-column names of a matrix), else on index positions; without \code{arg},
-observed vectors of different lengths or with different names are an
-error. Equally sized matrices with the same column names (functions in
-rows) are stacked like \code{\link[=rbind]{rbind()}}, on \code{arg} or the grid given by their
-column names. \code{NULL}, \code{NA} and all-\code{NA} entries are \code{NA} functions and
-don't change the grid of the other functions.
+\strong{Lists} are read as described in the details of \code{\link[=tfd]{tfd()}}.
 }
 \section{Methods (by class)}{
 \itemize{

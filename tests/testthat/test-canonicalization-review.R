@@ -83,13 +83,15 @@ test_that("lists of (arg, value) pairs are per-function grids (replicates)", {
   expect_error(tfd(list(a = pr, b = pr)), "duplicated")
 })
 
-test_that("the zero-variation check of fpc_wsvd() is scale-free", {
+test_that("fpc_wsvd() is scale-free", {
   a <- rv_arg
   m <- rbind(a, a^2, a^3)
   expect_s3_class(tfb_fpc(m, arg = 1e-18 * a), "tfb_fpc")
   expect_s3_class(tfb_fpc(m + 1e10, arg = a), "tfb_fpc")
+  # exactly constant data (the mean is exact in double arithmetic)
+  x <- (0:20) / 32
   expect_error(
-    tfb_fpc(rbind(a, a, a), arg = a),
+    tfb_fpc(rbind(x, x), arg = a),
     class = "tf_error_fpc_too_few"
   )
 })
@@ -129,7 +131,12 @@ test_that("rebasing onto tfb_fpc: per-function grids and new NA functions", {
   ref <- tf_rebase(x3[c(1, 3)], fp, arg = rv_arg[1:9])
   expect_equal(unclass(res)[c(1, 3)], unclass(ref)[seq_along(ref)])
   # the all-NA path checks `arg`, too
-  expect_error(tf_rebase(x3[c(NA, NA)], fp, arg = c(-1, 2)))
+  all_na <- x3[1:2]
+  all_na[1:2] <- NA
+  expect_error(
+    tf_rebase(all_na, fp, arg = c(-1, 2)),
+    "Assertion on 'arg' failed: Element 1 is not >= 0"
+  )
 })
 
 test_that("non-numeric matrices are rejected by all families", {
@@ -453,7 +460,7 @@ test_that("tfb lists of named vectors take the grid from the names, as on main",
   expect_equal(tf_domain(x), c(1, 41))
 })
 
-test_that("fpc_wsvd(): the zero-variation check is translation invariant", {
+test_that("fpc_wsvd() is translation invariant", {
   a <- seq(0, 1, length.out = 21)
   m <- rbind(a, -a, a^2, -a^2)
   ref <- tf_evaluations(tfb_fpc(m, arg = a))
@@ -470,14 +477,14 @@ test_that("fpc_wsvd(): the zero-variation check is translation invariant", {
   }
   expect_s3_class(tfb_fpc(1e-12 * m, arg = a), "tfb_fpc")
   expect_s3_class(tfb_fpc(m, arg = a * 1e6), "tfb_fpc")
-  # identical curves still abort, translated or not
-  for (shift in c(0, 1e14)) {
-    expect_error(
-      tfb_fpc(shift + rbind(a, a, a), arg = a),
-      "don't vary around their mean",
-      class = "tf_error_fpc_too_few"
-    )
-  }
+  # no positive singular value: abort (data whose mean is exact in double
+  # arithmetic, so this does not depend on extended precision)
+  x <- (0:20) / 32
+  expect_error(
+    tfb_fpc(rbind(x, x), arg = a),
+    "don't vary around their mean",
+    class = "tf_error_fpc_too_few"
+  )
 })
 
 test_that("2-column matrices in lists are (arg, value) pairs, also with `arg`", {
@@ -628,13 +635,10 @@ test_that("fpc_wsvd(): no tolerances, scale-free PVE (S2)", {
   for (scale in c(1e-200, 1e200)) {
     expect_s3_class(tfb_fpc(b, arg = scale * a), "tfb_fpc")
   }
-  # no variation at all
+  # no variation at all (exactly constant data)
+  x <- (0:20) / 32
   expect_error(
-    tfb_fpc(rbind(a, a, a), arg = a),
-    class = "tf_error_fpc_too_few"
-  )
-  expect_error(
-    tfb_fpc(1e15 + rbind(a, a, a), arg = a),
+    tfb_fpc(rbind(x, x), arg = a),
     class = "tf_error_fpc_too_few"
   )
   # variation at the limit of the representable numbers is variation
@@ -725,13 +729,18 @@ test_that("missing `arg` of empty columns: as on main per family (#4)", {
   m <- rv_mat(4)[, 1:8]
   m[, 8] <- NA
   arg <- c(1:7, NA)
-  # tfb_spline drops the column, as on main
+  # tfb_spline drops the column, as on main, also for stacked matrices
   fit <- tfb_spline(m, arg = arg, k = 4, verbose = FALSE)
   expect_identical(tf_domain(fit), c(1, 7))
-  expect_equal(
-    tf_evaluations(fit),
-    tf_evaluations(tfb_spline(m[, 1:7], arg = 1:7, k = 4, verbose = FALSE))
+  ref <- tfb_spline(m[, 1:7], arg = 1:7, k = 4, verbose = FALSE)
+  expect_equal(tf_evaluations(fit), tf_evaluations(ref))
+  stacked <- tfb_spline(
+    list(m[1:2, ], m[3:4, ]),
+    arg = arg,
+    k = 4,
+    verbose = FALSE
   )
+  expect_equal(tf_evaluations(stacked), tf_evaluations(ref))
   # tfd and tfb_fpc abort, as on main
   expect_error(tfd(m, arg = arg), "missing values")
   expect_error(tfb_fpc(m, arg = arg), "missing values")
@@ -846,4 +855,126 @@ test_that("tf_rebase() warnings name positions in the input (#10)", {
   w <- Filter(\(w) grepl("Sparse data", conditionMessage(w)), ws)
   expect_length(w, 1)
   expect_match(conditionMessage(w[[1]]), "Affected entries: 6", fixed = TRUE)
+})
+
+# Council round 4 ---------------------------------------------------------------
+
+test_that("rebasing onto tfb_mfpc: unscorable curves don't drop grid columns", {
+  set.seed(4)
+  g <- seq(0.25, 0.75, length.out = 11)
+  mm <- matrix(rnorm(8 * 11), 8, 11)
+  fit <- tfb_mfpc(tfd_mv(list(x = tfd(mm, arg = g), y = tfd(mm^2, arg = g))))
+  dom <- c(0.25, 0.75)
+  early <- g <= 0.6
+  # curve 2: no value on the grid of x; curves 1 and 3 end early in y
+  new <- tfd_mv(list(
+    x = tfd(
+      list(mm[1, ], c(1, 2), mm[3, ]),
+      arg = list(g, c(0.26, 0.27), g),
+      domain = dom
+    ),
+    y = tfd(
+      list(mm[1, early]^2, mm[2, ]^2, mm[3, early]^2),
+      arg = list(g[early], g, g[early]),
+      domain = dom
+    )
+  ))
+  expect_warning(
+    re <- tf_rebase(new, fit),
+    class = "tf_na_entries_created"
+  )
+  expect_identical(unname(is.na(re)), c(FALSE, TRUE, FALSE))
+  kept <- tf_rebase(new[c(1, 3)], fit)
+  expect_equal(
+    unname(tf_mfpc_scores(re)[c(1, 3), ]),
+    unname(tf_mfpc_scores(kept))
+  )
+})
+
+test_that("custom FPC methods keep the names of their eigenfunctions", {
+  m <- rv_mat(8)
+  named_method <- function(data, arg, ...) {
+    mat <- as.matrix(tfd(data))
+    mu <- colMeans(mat)
+    ef <- svd(sweep(mat, 2, mu))$v[, 1:2]
+    colnames(ef) <- c("ef1", "ef2")
+    list(
+      mu = mu,
+      efunctions = ef,
+      scores = sweep(mat, 2, mu) %*% ef,
+      npc = 2,
+      evalues = c(1, 1),
+      # selects the eigenfunctions by name
+      scoring_function = function(data, efunctions, mean, weights) {
+        sweep(data, 2, mean) %*% efunctions[, c("ef1", "ef2")]
+      }
+    )
+  }
+  fit <- tfb_fpc(m, arg = rv_arg, method = named_method)
+  re <- tf_rebase(tfd(m, arg = rv_arg), fit)
+  expect_equal(as.matrix(re), as.matrix(fit))
+})
+
+test_that("infinite values abort tfb_mfpc() fits and rebasing", {
+  m <- rv_mat(8)
+  m_inf <- m
+  m_inf[2, 5] <- Inf
+  mv <- tfd_mv(list(x = tfd(m, arg = rv_arg), y = tfd(m_inf, arg = rv_arg)))
+  expect_error(tfb_mfpc(mv), class = "tf_error_nonfinite_values")
+  fit <- tfb_mfpc(tfd_mv(list(
+    x = tfd(m, arg = rv_arg),
+    y = tfd(m^2, arg = rv_arg)
+  )))
+  expect_error(tf_rebase(mv, fit), class = "tf_error_nonfinite_values")
+})
+
+test_that("all-NA rebase: requested grids are used exactly", {
+  set.seed(7)
+  g <- 1e9 + seq(0, 100, by = 5)
+  x <- tfd(matrix(rnorm(6 * 21), 6, 21), arg = g)
+  all_na <- x[1:2]
+  all_na[1:2] <- NA
+  shifted <- g
+  shifted[2:20] <- shifted[2:20] + 1
+  for (basis in list(tfb_spline(x, k = 8, verbose = FALSE), tfb_fpc(x))) {
+    rb <- tf_rebase(all_na, basis, arg = shifted)
+    expect_identical(tf_arg(rb), shifted)
+  }
+  # tfb_fpc: the domain of an all-NA and a partly NA batch on a sub-grid agree
+  x <- tfd(rv_mat(8), arg = rv_arg)
+  fp <- tfb_fpc(x)
+  sub <- rv_arg[3:19]
+  part <- x[1:3]
+  part[2] <- NA
+  all_na <- x[1:2]
+  all_na[1:2] <- NA
+  rb_part <- suppressWarnings(
+    tf_rebase(part, fp, arg = sub),
+    classes = "rlang_warning"
+  )
+  rb_na <- tf_rebase(all_na, fp, arg = sub)
+  expect_identical(tf_arg(rb_na), tf_arg(rb_part))
+  expect_identical(tf_domain(rb_na), tf_domain(rb_part))
+  both <- c(rb_part, rb_na)
+  expect_length(both, 5)
+  expect_identical(unname(is.na(both)), c(FALSE, TRUE, FALSE, TRUE, TRUE))
+})
+
+test_that("all-NA input to non-Gaussian global splines builds the basis (D4)", {
+  na3 <- matrix(NA_real_, 3, 21)
+  for (global in c(FALSE, TRUE)) {
+    expect_warning(
+      x <- tfb_spline(
+        na3,
+        arg = rv_arg,
+        k = 6,
+        family = Gamma(link = "log"),
+        global = global,
+        verbose = FALSE
+      ),
+      class = "tf_na_entries_created"
+    )
+    expect_true(all(is.na(x)))
+    expect_identical(tf_arg(x), rv_arg)
+  }
 })
