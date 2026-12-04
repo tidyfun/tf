@@ -14,13 +14,13 @@ functional data:
 ## Usage
 
 ``` r
-tf_warp(x, warp, ...)
+tf_warp(x, warp, ..., evaluator)
 
 # S3 method for class 'tfd'
-tf_warp(x, warp, ..., keep_new_arg = FALSE)
+tf_warp(x, warp, ..., keep_new_arg = FALSE, evaluator)
 
 # S3 method for class 'tfb'
-tf_warp(x, warp, ...)
+tf_warp(x, warp, ..., evaluator)
 ```
 
 ## Arguments
@@ -39,6 +39,22 @@ tf_warp(x, warp, ...)
 
   additional arguments passed to
   [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md).
+
+- evaluator:
+
+  for `tfd`: an evaluator (in the forms accepted by
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md)) for the
+  result. `tf_warp()` interpolates the warped functions with this
+  evaluator, or with `tf_approx_linear` if it is omitted or `NULL`;
+  [`tf_align()`](https://tidyfun.github.io/tf/reference/tf_align.md)
+  re-evaluates on the input grid (`keep_new_arg = FALSE`) with this
+  evaluator, or else with the evaluator of `x` for warps that are not
+  domain-preserving and with `tf_approx_linear` for domain-preserving
+  ones. The result stores this evaluator, or the one of `x` if it is
+  omitted or `NULL`. Must be written out in full; an evaluator given by
+  position in `...` is passed on to
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) and used and
+  stored instead.
 
 - keep_new_arg:
 

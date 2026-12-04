@@ -47,7 +47,7 @@ irregular ones. Mainly used internally for tf_rebase operations etc."></head><bo
 
     <a class="navbar-brand me-2" href="../index.html">tf</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -223,11 +223,85 @@ are an error. Equally sized matrices with the same column names
 list of one vector) or the grid given by their column names. <code>NULL</code>, <code>NA</code>
 and all-<code>NA</code> entries are <code>NA</code> functions and don't change the grid of the
 other functions.</p>
-<p><strong><code>evaluator</code></strong>: must be the (quoted or bare) name of a
-function with signature <code>function(x, arg, evaluations)</code> that returns
-the functions' (approximated/interpolated) values at locations <code>x</code> based on
-the function <code>evaluations</code> available at locations <code>arg</code>.<br>
-Available <code>evaluator</code>-functions:</p><ul><li><p><code>tf_approx_linear</code> for linear interpolation without extrapolation (i.e.,
+<p><strong><code>evaluator</code></strong>: a function with signature <code>function(x, arg, evaluations)</code>
+that returns the functions' (approximated/interpolated) values at locations
+<code>x</code> based on the function <code>evaluations</code> available at locations <code>arg</code>.</p><ul><li><p><em>Forms</em>: a bare name (<code>evaluator = my_ev</code>), <code>pkg::fn</code>, a string naming a
+function (<code>evaluator = "my_ev"</code>), or any other expression that returns a
+function (e.g. an anonymous function). Its arguments must be <code>x</code>, <code>arg</code>
+and <code>evaluations</code> (in any order), optionally plus <code>...</code>.</p></li>
+<li><p><em>Lookup</em>: the argument is evaluated once, where it is written, i.e. in the
+environment of the call to the tf function (<code>tfd()</code>, <code>as.tfd()</code>,
+<code><a href="tfd_mv.html">tfd_mv()</a></code>, <code><a href="tf_interpolate.html">tf_interpolate()</a></code>, <code><a href="tf_warp.html">tf_warp()</a></code>, <code><a href="tf_rebase.html">tf_rebase()</a></code>, ...), so
+evaluators defined inside a function work. A bare name or a string is
+looked up as a <em>function</em> from there upwards, as for any function call in
+R (so a local function masks a built-in of the same name, and objects of
+that name that are not functions, including <code>NULL</code>, are skipped), and
+finally in <span class="pkg">tf</span>'s namespace (so built-ins also work if <span class="pkg">tf</span> is
+not attached). As before, a string may also name a variable that holds
+the name of the function (one level of indirection). A string is
+resolved where the tf function is called: if your own wrapper passes on a
+<em>name</em> of a function defined in its caller, it is not found – pass the
+function itself instead. The same holds for methods of these generics
+in other packages that have their own <code>evaluator</code> argument and pass it
+on with <code><a href="https://rdrr.io/r/base/UseMethod.html" class="external-link">NextMethod()</a></code>. The functions that pass <code>evaluator</code> on to
+<code>tfd()</code> (<code>as.tfd()</code>, <code><a href="tfd_mv.html">as.tfd_mv()</a></code>, <code><a href="tf_interpolate.html">tf_interpolate()</a></code>, <code><a href="tf_warp.html">tf_warp()</a></code>,
+<code><a href="tf_align.html">tf_align()</a></code>, <code><a href="tf_rebase.html">tf_rebase()</a></code>, <code><a href="tf_jiggle.html">tf_jiggle()</a></code>, <code><a href="tf_invert.html">tf_invert()</a></code>) take it as an
+argument after <code>...</code>, so it must be written out in full there (an
+abbreviation is an error). An evaluator given <em>by position</em> in their
+<code>...</code> is passed on to <code>tfd()</code> as before (and looked up from there, so
+only built-ins and functions visible from <span class="pkg">tf</span> are found).</p></li>
+<li><p><em><code>NULL</code> and omission</em>: <code>evaluator = NULL</code> means <code>tf_approx_linear</code> for
+raw data (also for <code><a href="tf_invert.html">tf_invert()</a></code>, whose result is a new function), and
+the evaluator of the input for <code>tfd(&lt;tfd&gt;)</code>, <code>as.tfd()</code>,
+<code><a href="tf_interpolate.html">tf_interpolate()</a></code>, <code><a href="tfd_mv.html">tfd_mv()</a></code> with <code>tfd</code> components, <code><a href="tf_warp.html">tf_warp()</a></code>,
+<code><a href="tf_align.html">tf_align()</a></code> and <code><a href="tf_jiggle.html">tf_jiggle()</a></code>, i.e. the same as omitting it. For
+<code><a href="tf_rebase.html">tf_rebase()</a></code> onto a <code>tfd</code>, omitting it stores the evaluator of
+<code>basis_from</code>, while <code>NULL</code> stores <code>tf_approx_linear</code>; in both cases the
+evaluator of <code>object</code> computes the values on new <code>arg</code>s.</p></li>
+<li><p><em>Computing vs. storing</em>: re-evaluating a <code>tfd</code> on new <code>arg</code> values
+(<code>tfd(x, arg = )</code>, <code><a href="tf_interpolate.html">tf_interpolate()</a></code>, <code><a href="tf_rebase.html">tf_rebase()</a></code>) uses the explicitly
+given evaluator, or else the stored one of the input (for <code><a href="tf_rebase.html">tf_rebase()</a></code>:
+of <code>object</code>, not of <code>basis_from</code>, whose evaluator is only stored in the
+result). <code><a href="tf_warp.html">tf_warp()</a></code> and <code><a href="tf_align.html">tf_align()</a></code> compute as described in their
+<code>evaluator</code> argument and store the evaluator of <code>x</code> (or the given one).</p></li>
+<li><p><em>Storage</em>: the function itself is stored in the object (see
+<code><a href="tfmethods.html">tf_evaluator()</a></code>) and used by the operations that re-build <code>tfd</code>s from
+existing ones (arithmetic, summaries, <code><a href="tf_derive.html">tf_derive()</a></code>, <code><a href="tf_integrate.html">tf_integrate()</a></code>,
+<code><a href="tf_smooth.html">tf_smooth()</a></code>, <code><a href="tf_zoom.html">tf_zoom()</a></code>, re-evaluation with <code>tfd(x, arg = ...)</code>,
+<code><a href="tf_rebase.html">tf_rebase()</a></code>, <code><a href="tf_warp.html">tf_warp()</a></code>, <code><a href="tf_align.html">tf_align()</a></code> and the aligned curves of
+<code><a href="tf_register.html">tf_register()</a></code> and <code><a href="tf_register_shape.html">tf_register_shape()</a></code>, <code><a href="tf_splitcombine.html">tf_combine()</a></code>, <code><a href="tf_jiggle.html">tf_jiggle()</a></code>,
+<code><a href="tf_jiggle.html">tf_sparsify()</a></code>, ...). Results that are <em>new</em> functions computed from the
+input (e.g. warping functions, registration templates, <code><a href="tf_invert.html">tf_invert()</a></code>,
+and the norms, inner products and arc lengths of <code>tfd_mv</code>) use the default
+evaluator unless another one is given. When inputs with different
+evaluators are combined, arithmetic uses the evaluator of the longer
+input (or the left one if both are equally long) and <code><a href="tf_splitcombine.html">tf_combine()</a></code>
+that of the first <code>tfd</code> input, with a message if they differ;
+evaluators are compared as functions (so two <code>tfd</code>s holding the same
+local closure, read back from separate files, have different
+evaluators, since their enclosing environments differ). <code><a href="https://rdrr.io/r/base/c.html" class="external-link">c()</a></code> takes the
+evaluator of the common prototype that <span class="pkg">vctrs</span> selects, which is not
+always the first input (e.g. the input with the wider domain).</p></li>
+<li><p><em>Built-ins</em>: objects saved with an older version of <span class="pkg">tf</span> carry their
+own copy of a built-in evaluator. Operations that construct a new <code>tfd</code>
+(<code>tfd</code>-<code>tfd</code> arithmetic, summaries such as <code><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean()</a></code>, <code><a href="tf_derive.html">tf_derive()</a></code>,
+<code><a href="tf_integrate.html">tf_integrate()</a></code>, <code><a href="tf_zoom.html">tf_zoom()</a></code>, <code><a href="tf_smooth.html">tf_smooth()</a></code>, <code>tfd(x, arg = ...)</code>,
+<code><a href="tf_rebase.html">tf_rebase()</a></code>, ...) use the current built-in of the stored label;
+operations that keep the attributes of their input (arithmetic with
+scalars, <code>Math</code> functions such as <code><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp()</a></code>, subsetting with <code>[</code>, <code><a href="https://rdrr.io/r/base/c.html" class="external-link">c()</a></code>)
+keep the stored copy.</p></li>
+<li><p><em>Label</em>: a short label for printing is stored as well: the name of the
+built-in evaluator if the function is one of them (however it was
+given), otherwise the string, bare name or <code>pkg::fn</code> that was given
+(e.g. the argument name of a wrapper that passes it on), with
+<code>" (local)"</code> appended if that is the name of a built-in (a local function
+masking it), and <code>"&lt;anonymous&gt;"</code> for all other expressions.</p></li>
+<li><p><em>Memory</em>: a function created inside another function keeps that
+function's environment (with all objects in it) alive as long as the
+<code>tfd</code> exists, and this environment is also written by
+<code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">saveRDS()</a></code>/<code><a href="https://rdrr.io/r/base/save.html" class="external-link">save()</a></code>: define evaluators that would capture large objects
+at top level.</p></li>
+</ul><p>Available <code>evaluator</code>-functions:</p><ul><li><p><code>tf_approx_linear</code> for linear interpolation without extrapolation (i.e.,
 <code><a href="https://rdrr.io/pkg/zoo/man/na.approx.html" class="external-link">zoo::na.approx()</a></code> with <code>na.rm = FALSE</code>)  – this is the default,</p></li>
 <li><p><code>tf_approx_spline</code> for cubic spline interpolation, (i.e., <code><a href="https://rdrr.io/pkg/zoo/man/na.approx.html" class="external-link">zoo::na.spline()</a></code>
 with <code>na.rm = FALSE</code>),</p></li>

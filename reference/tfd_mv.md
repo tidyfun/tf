@@ -36,10 +36,10 @@ tfd_mv(data, arg = NULL, domain = NULL, ...)
 as.tfd_mv(data, ...)
 
 # Default S3 method
-as.tfd_mv(data, ...)
+as.tfd_mv(data, ..., evaluator)
 
 # S3 method for class 'tf_mv'
-as.tfd_mv(data, ...)
+as.tfd_mv(data, ..., evaluator)
 ```
 
 ## Arguments
@@ -72,7 +72,9 @@ as.tfd_mv(data, ...)
 - evaluator:
 
   inter-/extrapolation function, see
-  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md).
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md). For a list
+  of `tfd` components, an explicitly supplied (non-`NULL`) evaluator
+  replaces their evaluators; otherwise they are kept.
 
 - id, value:
 

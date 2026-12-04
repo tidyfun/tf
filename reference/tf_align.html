@@ -15,7 +15,7 @@ to obtain aligned (registered) functions."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">tf</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -54,13 +54,13 @@ to obtain aligned (registered) functions.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">tf_align</span><span class="op">(</span><span class="va">x</span>, <span class="va">warp</span>, <span class="va">...</span><span class="op">)</span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">tf_align</span><span class="op">(</span><span class="va">x</span>, <span class="va">warp</span>, <span class="va">...</span>, <span class="va">evaluator</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'tfd'</span></span>
-<span><span class="fu">tf_align</span><span class="op">(</span><span class="va">x</span>, <span class="va">warp</span>, <span class="va">...</span>, keep_new_arg <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="fu">tf_align</span><span class="op">(</span><span class="va">x</span>, <span class="va">warp</span>, <span class="va">...</span>, keep_new_arg <span class="op">=</span> <span class="cn">FALSE</span>, <span class="va">evaluator</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'tfb'</span></span>
-<span><span class="fu">tf_align</span><span class="op">(</span><span class="va">x</span>, <span class="va">warp</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">tf_align</span><span class="op">(</span><span class="va">x</span>, <span class="va">warp</span>, <span class="va">...</span>, <span class="va">evaluator</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -78,6 +78,18 @@ registered/aligned functions and unaligned functions for <code>tf_align()</code>
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>additional arguments passed to <code><a href="tfd.html">tfd()</a></code>.</p></dd>
+
+
+<dt id="arg-evaluator">evaluator<a class="anchor" aria-label="anchor" href="#arg-evaluator"></a></dt>
+<dd><p>for <code>tfd</code>: an evaluator (in the forms accepted by <code><a href="tfd.html">tfd()</a></code>)
+for the result. <code><a href="tf_warp.html">tf_warp()</a></code> interpolates the warped functions with this
+evaluator, or with <code>tf_approx_linear</code> if it is omitted or <code>NULL</code>;
+<code>tf_align()</code> re-evaluates on the input grid (<code>keep_new_arg = FALSE</code>) with
+this evaluator, or else with the evaluator of <code>x</code> for warps that are not
+domain-preserving and with <code>tf_approx_linear</code> for domain-preserving ones.
+The result stores this evaluator, or the one of <code>x</code> if it is omitted or
+<code>NULL</code>. Must be written out in full; an evaluator given by position in
+<code>...</code> is passed on to <code><a href="tfd.html">tfd()</a></code> and used and stored instead.</p></dd>
 
 
 <dt id="arg-keep-new-arg">keep_new_arg<a class="anchor" aria-label="anchor" href="#arg-keep-new-arg"></a></dt>

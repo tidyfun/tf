@@ -43,7 +43,7 @@ approaches in most cases."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">tf</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -99,10 +99,10 @@ approaches in most cases.</strong></p>
 <span><span class="fu">tf_interpolate</span><span class="op">(</span><span class="va">object</span>, <span class="va">arg</span>, <span class="va">...</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'tfd'</span></span>
-<span><span class="fu">tf_interpolate</span><span class="op">(</span><span class="va">object</span>, <span class="va">arg</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="fu">tf_interpolate</span><span class="op">(</span><span class="va">object</span>, <span class="va">arg</span>, <span class="va">...</span>, <span class="va">evaluator</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'tf_mv'</span></span>
-<span><span class="fu">tf_interpolate</span><span class="op">(</span><span class="va">object</span>, <span class="va">arg</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">tf_interpolate</span><span class="op">(</span><span class="va">object</span>, <span class="va">arg</span>, <span class="va">...</span>, <span class="va">evaluator</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -121,6 +121,13 @@ approaches in most cases.</strong></p>
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>additional arguments handed over to <code>tfd</code> or <code>tfb</code>, for the
 construction of the returned object.</p></dd>
+
+
+<dt id="arg-evaluator">evaluator<a class="anchor" aria-label="anchor" href="#arg-evaluator"></a></dt>
+<dd><p>for <code>tfd</code>: the evaluator used to compute the values on
+<code>arg</code> and stored in the result, in the forms accepted by <code><a href="tfd.html">tfd()</a></code>. If
+omitted or <code>NULL</code>, the stored evaluator of <code>object</code> is used. Must be
+written out in full.</p></dd>
 
 </dl></div>
     <div class="section level2">

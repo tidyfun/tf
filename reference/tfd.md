@@ -153,10 +153,143 @@ list of one vector) or the grid given by their column names. `NULL`,
 `NA` and all-`NA` entries are `NA` functions and don't change the grid
 of the other functions.
 
-**`evaluator`**: must be the (quoted or bare) name of a function with
-signature `function(x, arg, evaluations)` that returns the functions'
+**`evaluator`**: a function with signature
+`function(x, arg, evaluations)` that returns the functions'
 (approximated/interpolated) values at locations `x` based on the
-function `evaluations` available at locations `arg`.  
+function `evaluations` available at locations `arg`.
+
+- *Forms*: a bare name (`evaluator = my_ev`), `pkg::fn`, a string naming
+  a function (`evaluator = "my_ev"`), or any other expression that
+  returns a function (e.g. an anonymous function). Its arguments must be
+  `x`, `arg` and `evaluations` (in any order), optionally plus `...`.
+
+- *Lookup*: the argument is evaluated once, where it is written, i.e. in
+  the environment of the call to the tf function (`tfd()`, `as.tfd()`,
+  [`tfd_mv()`](https://tidyfun.github.io/tf/reference/tfd_mv.md),
+  [`tf_interpolate()`](https://tidyfun.github.io/tf/reference/tf_interpolate.md),
+  [`tf_warp()`](https://tidyfun.github.io/tf/reference/tf_warp.md),
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md),
+  ...), so evaluators defined inside a function work. A bare name or a
+  string is looked up as a *function* from there upwards, as for any
+  function call in R (so a local function masks a built-in of the same
+  name, and objects of that name that are not functions, including
+  `NULL`, are skipped), and finally in tf's namespace (so built-ins also
+  work if tf is not attached). As before, a string may also name a
+  variable that holds the name of the function (one level of
+  indirection). A string is resolved where the tf function is called: if
+  your own wrapper passes on a *name* of a function defined in its
+  caller, it is not found – pass the function itself instead. The same
+  holds for methods of these generics in other packages that have their
+  own `evaluator` argument and pass it on with
+  [`NextMethod()`](https://rdrr.io/r/base/UseMethod.html). The functions
+  that pass `evaluator` on to `tfd()` (`as.tfd()`,
+  [`as.tfd_mv()`](https://tidyfun.github.io/tf/reference/tfd_mv.md),
+  [`tf_interpolate()`](https://tidyfun.github.io/tf/reference/tf_interpolate.md),
+  [`tf_warp()`](https://tidyfun.github.io/tf/reference/tf_warp.md),
+  [`tf_align()`](https://tidyfun.github.io/tf/reference/tf_align.md),
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md),
+  [`tf_jiggle()`](https://tidyfun.github.io/tf/reference/tf_jiggle.md),
+  [`tf_invert()`](https://tidyfun.github.io/tf/reference/tf_invert.md))
+  take it as an argument after `...`, so it must be written out in full
+  there (an abbreviation is an error). An evaluator given *by position*
+  in their `...` is passed on to `tfd()` as before (and looked up from
+  there, so only built-ins and functions visible from tf are found).
+
+- *`NULL` and omission*: `evaluator = NULL` means `tf_approx_linear` for
+  raw data (also for
+  [`tf_invert()`](https://tidyfun.github.io/tf/reference/tf_invert.md),
+  whose result is a new function), and the evaluator of the input for
+  `tfd(<tfd>)`, `as.tfd()`,
+  [`tf_interpolate()`](https://tidyfun.github.io/tf/reference/tf_interpolate.md),
+  [`tfd_mv()`](https://tidyfun.github.io/tf/reference/tfd_mv.md) with
+  `tfd` components,
+  [`tf_warp()`](https://tidyfun.github.io/tf/reference/tf_warp.md),
+  [`tf_align()`](https://tidyfun.github.io/tf/reference/tf_align.md) and
+  [`tf_jiggle()`](https://tidyfun.github.io/tf/reference/tf_jiggle.md),
+  i.e. the same as omitting it. For
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md)
+  onto a `tfd`, omitting it stores the evaluator of `basis_from`, while
+  `NULL` stores `tf_approx_linear`; in both cases the evaluator of
+  `object` computes the values on new `arg`s.
+
+- *Computing vs. storing*: re-evaluating a `tfd` on new `arg` values
+  (`tfd(x, arg = )`,
+  [`tf_interpolate()`](https://tidyfun.github.io/tf/reference/tf_interpolate.md),
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md))
+  uses the explicitly given evaluator, or else the stored one of the
+  input (for
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md):
+  of `object`, not of `basis_from`, whose evaluator is only stored in
+  the result).
+  [`tf_warp()`](https://tidyfun.github.io/tf/reference/tf_warp.md) and
+  [`tf_align()`](https://tidyfun.github.io/tf/reference/tf_align.md)
+  compute as described in their `evaluator` argument and store the
+  evaluator of `x` (or the given one).
+
+- *Storage*: the function itself is stored in the object (see
+  [`tf_evaluator()`](https://tidyfun.github.io/tf/reference/tfmethods.md))
+  and used by the operations that re-build `tfd`s from existing ones
+  (arithmetic, summaries,
+  [`tf_derive()`](https://tidyfun.github.io/tf/reference/tf_derive.md),
+  [`tf_integrate()`](https://tidyfun.github.io/tf/reference/tf_integrate.md),
+  [`tf_smooth()`](https://tidyfun.github.io/tf/reference/tf_smooth.md),
+  [`tf_zoom()`](https://tidyfun.github.io/tf/reference/tf_zoom.md),
+  re-evaluation with `tfd(x, arg = ...)`,
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md),
+  [`tf_warp()`](https://tidyfun.github.io/tf/reference/tf_warp.md),
+  [`tf_align()`](https://tidyfun.github.io/tf/reference/tf_align.md) and
+  the aligned curves of
+  [`tf_register()`](https://tidyfun.github.io/tf/reference/tf_register.md)
+  and
+  [`tf_register_shape()`](https://tidyfun.github.io/tf/reference/tf_register_shape.md),
+  [`tf_combine()`](https://tidyfun.github.io/tf/reference/tf_splitcombine.md),
+  [`tf_jiggle()`](https://tidyfun.github.io/tf/reference/tf_jiggle.md),
+  [`tf_sparsify()`](https://tidyfun.github.io/tf/reference/tf_jiggle.md),
+  ...). Results that are *new* functions computed from the input (e.g.
+  warping functions, registration templates,
+  [`tf_invert()`](https://tidyfun.github.io/tf/reference/tf_invert.md),
+  and the norms, inner products and arc lengths of `tfd_mv`) use the
+  default evaluator unless another one is given. When inputs with
+  different evaluators are combined, arithmetic uses the evaluator of
+  the longer input (or the left one if both are equally long) and
+  [`tf_combine()`](https://tidyfun.github.io/tf/reference/tf_splitcombine.md)
+  that of the first `tfd` input, with a message if they differ;
+  evaluators are compared as functions (so two `tfd`s holding the same
+  local closure, read back from separate files, have different
+  evaluators, since their enclosing environments differ).
+  [`c()`](https://rdrr.io/r/base/c.html) takes the evaluator of the
+  common prototype that vctrs selects, which is not always the first
+  input (e.g. the input with the wider domain).
+
+- *Built-ins*: objects saved with an older version of tf carry their own
+  copy of a built-in evaluator. Operations that construct a new `tfd`
+  (`tfd`-`tfd` arithmetic, summaries such as
+  [`mean()`](https://rdrr.io/r/base/mean.html),
+  [`tf_derive()`](https://tidyfun.github.io/tf/reference/tf_derive.md),
+  [`tf_integrate()`](https://tidyfun.github.io/tf/reference/tf_integrate.md),
+  [`tf_zoom()`](https://tidyfun.github.io/tf/reference/tf_zoom.md),
+  [`tf_smooth()`](https://tidyfun.github.io/tf/reference/tf_smooth.md),
+  `tfd(x, arg = ...)`,
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md),
+  ...) use the current built-in of the stored label; operations that
+  keep the attributes of their input (arithmetic with scalars, `Math`
+  functions such as [`exp()`](https://rdrr.io/r/base/Log.html),
+  subsetting with `[`, [`c()`](https://rdrr.io/r/base/c.html)) keep the
+  stored copy.
+
+- *Label*: a short label for printing is stored as well: the name of the
+  built-in evaluator if the function is one of them (however it was
+  given), otherwise the string, bare name or `pkg::fn` that was given
+  (e.g. the argument name of a wrapper that passes it on), with
+  `" (local)"` appended if that is the name of a built-in (a local
+  function masking it), and `"<anonymous>"` for all other expressions.
+
+- *Memory*: a function created inside another function keeps that
+  function's environment (with all objects in it) alive as long as the
+  `tfd` exists, and this environment is also written by
+  [`saveRDS()`](https://rdrr.io/r/base/readRDS.html)/[`save()`](https://rdrr.io/r/base/save.html):
+  define evaluators that would capture large objects at top level.
+
 Available `evaluator`-functions:
 
 - `tf_approx_linear` for linear interpolation without extrapolation

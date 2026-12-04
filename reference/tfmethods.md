@@ -92,10 +92,16 @@ is_tfb_mv(x)
 
 - value:
 
-  **for `tf_evaluator<-`:** (bare or quoted) name of a function that can
-  be used to interpolate an `tfd`. Needs to accept vector arguments `x`,
-  `arg`, `evaluations` and return evaluations of the function defined by
-  `arg`, `evaluations` at `x`.  
+  **for `tf_evaluator<-`:** a function that can be used to interpolate a
+  `tfd`, or the name of one (a string), accepted in the same forms as
+  the `evaluator` argument of
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md): the function
+  is resolved in the calling environment and stored in `x`, so locally
+  defined evaluators work (their enclosing environment is kept alive and
+  saved with `x`, see
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md)). Needs to
+  accept vector arguments `x`, `arg`, `evaluations` and return
+  evaluations of the function defined by `arg`, `evaluations` at `x`.  
   **for `tf_arg<-`:** (list of) new `arg`-values.  
   **for `tf_domain<-`:** sorted numeric vector with the 2 new endpoints
   of the domain.  
@@ -184,8 +190,8 @@ tf_evaluator(x)
 #>     ret <- do.call(f, dots)
 #>     coredata(ret)[requested]
 #> }
-#> <bytecode: 0x5bd7003eefc8>
-#> <environment: 0x5bd7003f00d8>
+#> <bytecode: 0x6310cca5a078>
+#> <environment: 0x6310cca55470>
 tf_evaluate(x, 0.25)
 #> $`1`
 #> [1] 1.630736
@@ -216,8 +222,8 @@ tf_basis(xb)
 #> {
 #>     Predict.matrix(object = spec, data = data_frame0(arg = arg))
 #> }
-#> <bytecode: 0x5bd70072cdb8>
-#> <environment: 0x5bd706226700>
+#> <bytecode: 0x6310d2675c30>
+#> <environment: 0x6310d5ecc538>
 tf_basis(xb)(c(0, .1, .2))
 #>        [,1]   [,2]    [,3]   [,4]
 #> [1,] 1.0000 0.0000  0.0000 0.0000

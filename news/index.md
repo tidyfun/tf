@@ -1,6 +1,21 @@
 # Changelog
 
-## tf (development version)
+## tf 0.6.0
+
+### New features
+
+- New `gait_mv` dataset: the `gait` hip- and knee-angle trajectories as
+  a single vector-valued `tfd_mv` curve per subject
+  ([\#300](https://github.com/tidyfun/tf/issues/300)).
+- [`tf_crosscov()`](https://tidyfun.github.io/tf/reference/functionwise.md)
+  and
+  [`tf_crosscor()`](https://tidyfun.github.io/tf/reference/functionwise.md)
+  work for vector-valued functions: `tf_crosscov(x)` returns the
+  function-wise cross-covariances between all pairs of components of a
+  `tf_mv` as a (functions x components x components) array,
+  `tf_crosscov(x, y)` those between the components of `x` and the
+  components of `y`, where either can also be a univariate `tf`
+  ([\#274](https://github.com/tidyfun/tf/issues/274)).
 
 ### Changed behaviour
 
@@ -192,6 +207,109 @@
   [`tfb_mv()`](https://tidyfun.github.io/tf/reference/tfb_mv.md) keeps
   component-specific `NA` functions
   ([\#321](https://github.com/tidyfun/tf/issues/321)).
+- The `evaluator` of a `tfd` is evaluated once, where it is written (in
+  the environment of the call to
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md),
+  [`as.tfd()`](https://tidyfun.github.io/tf/reference/tfd.md),
+  [`tfd_mv()`](https://tidyfun.github.io/tf/reference/tfd_mv.md),
+  [`tf_interpolate()`](https://tidyfun.github.io/tf/reference/tf_interpolate.md),
+  [`tf_warp()`](https://tidyfun.github.io/tf/reference/tf_warp.md),
+  [`tf_align()`](https://tidyfun.github.io/tf/reference/tf_align.md),
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md),
+  … or `tf_evaluator<-`), and the stored function is re-used when `tfd`s
+  are re-built from existing ones instead of looking up its name again
+  ([\#323](https://github.com/tidyfun/tf/issues/323)). See the
+  `evaluator` section of
+  [`?tfd`](https://tidyfun.github.io/tf/reference/tfd.md) for the lookup
+  and label rules. In detail:
+  - `evaluator` also accepts `pkg::fn`, anonymous functions and
+    functions passed on by wrappers or
+    [`do.call()`](https://rdrr.io/r/base/do.call.html).
+    `evaluator = NULL` selects the default for raw data and keeps the
+    evaluator of the input where there is one (except for
+    [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md),
+    see below, and
+    [`tf_invert()`](https://tidyfun.github.io/tf/reference/tf_invert.md),
+    whose result is a new function with the default evaluator). Its
+    signature (`x`, `arg`, `evaluations`, optionally `...`) is checked
+    before it is stored or used.
+  - [`as.tfd()`](https://tidyfun.github.io/tf/reference/tfd.md),
+    [`as.tfd_mv()`](https://tidyfun.github.io/tf/reference/tfd_mv.md),
+    [`tf_interpolate()`](https://tidyfun.github.io/tf/reference/tf_interpolate.md),
+    [`tf_warp()`](https://tidyfun.github.io/tf/reference/tf_warp.md),
+    [`tf_align()`](https://tidyfun.github.io/tf/reference/tf_align.md),
+    [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md),
+    [`tf_jiggle()`](https://tidyfun.github.io/tf/reference/tf_jiggle.md)
+    and
+    [`tf_invert()`](https://tidyfun.github.io/tf/reference/tf_invert.md)
+    have an explicit `evaluator` argument after `...`: it must be
+    written out in full (abbreviations such as `eva =` are an error
+    instead of being passed on to
+    [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md)); an
+    evaluator given by position is passed on to
+    [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) as before.
+  - The printed label is the name of the built-in evaluator if the
+    function is one of them, however it was given; otherwise the string,
+    bare name or `pkg::fn` that was given (with `" (local)"` appended
+    for a local function masking a built-in), or `"<anonymous>"`.
+  - Arithmetic compares evaluators as functions, not by their labels:
+    the same function under two names gives no message, two different
+    anonymous functions do.
+    [`tf_combine()`](https://tidyfun.github.io/tf/reference/tf_splitcombine.md)
+    now keeps the evaluator of its first `tfd` input (with the same
+    message if the inputs differ) instead of using `tf_approx_linear`.
+  - [`tf_warp()`](https://tidyfun.github.io/tf/reference/tf_warp.md),
+    and
+    [`tf_align()`](https://tidyfun.github.io/tf/reference/tf_align.md)
+    with domain-preserving warps, store the evaluator of `x` (or the
+    given one) in the result instead of `tf_approx_linear`
+    ([`tf_align()`](https://tidyfun.github.io/tf/reference/tf_align.md)
+    with other warps already stored that of `x`); their values are
+    computed as before. So the aligned curves of
+    [`tf_register()`](https://tidyfun.github.io/tf/reference/tf_register.md)
+    (e.g. `method = "srvf"`, `"cc"` or domain-preserving `"affine"`
+    warps) and
+    [`tf_register_shape()`](https://tidyfun.github.io/tf/reference/tf_register_shape.md)
+    now carry the evaluator of `x`, which is used for their later
+    evaluation off the grid.
+    [`tfd_mv()`](https://tidyfun.github.io/tf/reference/tfd_mv.md)
+    applies an explicit `evaluator` to a list of `tfd`s, and
+    [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md)
+    stores a given `evaluator` also for `tfd` targets (there,
+    `evaluator = NULL` stores `tf_approx_linear`, while the evaluator of
+    `object` computes the values, as before);
+    [`tf_jiggle()`](https://tidyfun.github.io/tf/reference/tf_jiggle.md)
+    stores a given `evaluator` instead of ignoring it.
+    `tf_rebase(<tfb>, <tfd>, evaluator = fn)` works
+    ([\#261](https://github.com/tidyfun/tf/issues/261)).
+  - Objects whose stored label does not match their stored function keep
+    using the stored function, except that `tfd`s re-built from objects
+    with stored copies of built-in evaluators (e.g. saved with an older
+    version) use the current built-in of that name.
+- [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) decides
+  whether raw data are regular in the same way for data frames,
+  matrices, vectors and lists: the result is a `tfd_reg` whenever all
+  non-`NA` functions are observed on the same grid
+  ([`tfd.tf()`](https://tidyfun.github.io/tf/reference/tfd.md) with a
+  list of per-function `arg`s still gives a `tfd_irreg`). Matrices and
+  vectors whose missing values all sit at the same `arg`s therefore now
+  give a `tfd_reg` on the reduced grid instead of a `tfd_irreg`
+  ([\#314](https://github.com/tidyfun/tf/issues/314)). Their domain is
+  unchanged, so e.g. `tf_integrate(tfd(c(NA, 1, 1)))` is now `NA` (the
+  function is unobserved on part of its domain) instead of the integral
+  over each function’s own observed range.
+- Round trips through long data frames keep `NA` functions in place
+  ([\#314](https://github.com/tidyfun/tf/issues/314)):
+  - `as.data.frame(<tfd_irreg>, unnest = TRUE)` gives `NA` functions one
+    row with `arg` and `value` `NA` (previously: no rows). Code
+    computing e.g. `range(d$arg)` on such data needs `na.rm = TRUE`.
+  - [`tfd.data.frame()`](https://tidyfun.github.io/tf/reference/tfd.md)
+    keeps ids whose rows all have missing `value`s or `arg`s as `NA`
+    functions instead of dropping them; only rows with a missing `id`
+    are dropped. Values at missing `arg`s are treated as missing.
+  - The long format does not store `domain` or `evaluator`: pass them to
+    [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) to restore
+    them.
 
 ### Bug fixes
 
@@ -266,53 +384,28 @@
   of `tfb_mfpc` objects works for batches of new data that are all `NA`,
   and demoting a `tfb_mfpc` with `NA` curves (e.g. by arithmetic) no
   longer fails ([\#321](https://github.com/tidyfun/tf/issues/321)).
-
-## tf 0.5.1
-
-### New features
-
-- New `gait_mv` dataset: the `gait` hip- and knee-angle trajectories as
-  a single vector-valued `tfd_mv` curve per subject
-  ([\#300](https://github.com/tidyfun/tf/issues/300)).
-- [`tf_crosscov()`](https://tidyfun.github.io/tf/reference/functionwise.md)
-  and
-  [`tf_crosscor()`](https://tidyfun.github.io/tf/reference/functionwise.md)
-  work for vector-valued functions: `tf_crosscov(x)` returns the
-  function-wise cross-covariances between all pairs of components of a
-  `tf_mv` as a (functions x components x components) array,
-  `tf_crosscov(x, y)` those between the components of `x` and the
-  components of `y`, where either can also be a univariate `tf`
-  ([\#274](https://github.com/tidyfun/tf/issues/274)).
-
-### Changed behaviour
-
-- [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) decides
-  whether raw data are regular in the same way for data frames,
-  matrices, vectors and lists: the result is a `tfd_reg` whenever all
-  non-`NA` functions are observed on the same grid
-  ([`tfd.tf()`](https://tidyfun.github.io/tf/reference/tfd.md) with a
-  list of per-function `arg`s still gives a `tfd_irreg`). Matrices and
-  vectors whose missing values all sit at the same `arg`s therefore now
-  give a `tfd_reg` on the reduced grid instead of a `tfd_irreg`
-  ([\#314](https://github.com/tidyfun/tf/issues/314)). Their domain is
-  unchanged, so e.g. `tf_integrate(tfd(c(NA, 1, 1)))` is now `NA` (the
-  function is unobserved on part of its domain) instead of the integral
-  over each function’s own observed range.
-- Round trips through long data frames keep `NA` functions in place
-  ([\#314](https://github.com/tidyfun/tf/issues/314)):
-  - `as.data.frame(<tfd_irreg>, unnest = TRUE)` gives `NA` functions one
-    row with `arg` and `value` `NA` (previously: no rows). Code
-    computing e.g. `range(d$arg)` on such data needs `na.rm = TRUE`.
-  - [`tfd.data.frame()`](https://tidyfun.github.io/tf/reference/tfd.md)
-    keeps ids whose rows all have missing `value`s or `arg`s as `NA`
-    functions instead of dropping them; only rows with a missing `id`
-    are dropped. Values at missing `arg`s are treated as missing.
-  - The long format does not store `domain` or `evaluator`: pass them to
-    [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md) to restore
-    them.
-
-### Bug fixes
-
+- Evaluators defined inside a function (given as a function or by name)
+  can be used for
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md),
+  [`as.tfd()`](https://tidyfun.github.io/tf/reference/tfd.md),
+  [`tfd_mv()`](https://tidyfun.github.io/tf/reference/tfd_mv.md),
+  `tf_evaluator<-` and the functions that forward `...` to
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md), also after
+  that function has returned; before, construction or later operations
+  failed with “object not found”
+  ([\#323](https://github.com/tidyfun/tf/issues/323)).
+- Built-in evaluators given by name work with tf loaded but not attached
+  also in `tfd(<tf>)`,
+  [`tf_interpolate()`](https://tidyfun.github.io/tf/reference/tf_interpolate.md),
+  [`tf_rebase()`](https://tidyfun.github.io/tf/reference/tf_rebase.md),
+  [`tf_warp()`](https://tidyfun.github.io/tf/reference/tf_warp.md) and
+  [`tf_align()`](https://tidyfun.github.io/tf/reference/tf_align.md)
+  ([\#323](https://github.com/tidyfun/tf/issues/323)).
+- [`lines()`](https://rdrr.io/r/graphics/lines.html) and
+  [`points()`](https://rdrr.io/r/graphics/points.html) of `tf` and
+  `tf_mv` objects without any non-`NA` function are a silent no-op
+  instead of warning
+  ([\#323](https://github.com/tidyfun/tf/issues/323)).
 - [`tf_crosscov()`](https://tidyfun.github.io/tf/reference/functionwise.md)
   and
   [`tf_crosscor()`](https://tidyfun.github.io/tf/reference/functionwise.md)

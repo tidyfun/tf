@@ -33,7 +33,13 @@ tf_rebase(object, basis_from, arg = tf_arg(basis_from), ...)
 
 - ...:
 
-  forwarded to the `tfb` or `tfd` constructors.
+  forwarded to the `tfb` or `tfd` constructors. For a `tfd` result, an
+  `evaluator` (written out in full, in the forms accepted by
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md)) is stored in
+  the result instead of that of `basis_from`; `evaluator = NULL` means
+  the default `tf_approx_linear`. For a `tfd` `object`, this evaluator
+  also computes the values on the new `arg`; without it, the stored
+  evaluator of `object` does (not that of `basis_from`).
 
 ## Value
 

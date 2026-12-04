@@ -19,7 +19,7 @@ be combined, compared or computed with."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">tf</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -86,7 +86,13 @@ be combined, compared or computed with.</p>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>forwarded to the <code>tfb</code> or <code>tfd</code> constructors.</p></dd>
+<dd><p>forwarded to the <code>tfb</code> or <code>tfd</code> constructors. For a <code>tfd</code>
+result, an <code>evaluator</code> (written out in full, in the forms accepted by
+<code><a href="tfd.html">tfd()</a></code>) is stored in the result instead of that of <code>basis_from</code>;
+<code>evaluator = NULL</code> means the default <code>tf_approx_linear</code>. For a <code>tfd</code>
+<code>object</code>, this evaluator also computes the values on the new <code>arg</code>;
+without it, the stored evaluator of <code>object</code> does (not that of
+<code>basis_from</code>).</p></dd>
 
 </dl></div>
     <div class="section level2">

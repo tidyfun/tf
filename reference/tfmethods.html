@@ -23,7 +23,7 @@ predicate inside helpers that assume scalar per-arg evaluations."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">tf</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -148,8 +148,12 @@ predicate inside helpers that assume scalar per-arg evaluations.</p>
 
 
 <dt id="arg-value">value<a class="anchor" aria-label="anchor" href="#arg-value"></a></dt>
-<dd><p><strong>for <code>tf_evaluator&lt;-</code>:</strong> (bare or quoted) name of a function
-that can be used to interpolate an <code>tfd</code>. Needs to accept vector arguments
+<dd><p><strong>for <code>tf_evaluator&lt;-</code>:</strong> a function that can be used to
+interpolate a <code>tfd</code>, or the name of one (a string), accepted in the same
+forms as the <code>evaluator</code> argument of <code><a href="tfd.html">tfd()</a></code>: the function is resolved
+in the calling environment and stored in <code>x</code>, so locally defined
+evaluators work (their enclosing environment is kept alive and saved
+with <code>x</code>, see <code><a href="tfd.html">tfd()</a></code>). Needs to accept vector arguments
 <code>x</code>, <code>arg</code>, <code>evaluations</code> and return evaluations of the function defined by
 <code>arg</code>, <code>evaluations</code> at <code>x</code>. <br><strong>for <code>tf_arg&lt;-</code>:</strong> (list of) new <code>arg</code>-values. <br><strong>for <code>tf_domain&lt;-</code>:</strong> sorted numeric vector with the 2 new endpoints of
 the domain. <br></p></dd>
@@ -239,8 +243,8 @@ the input object with modified properties.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     ret &lt;- do.call(f, dots)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     coredata(ret)[requested]</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> }</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;bytecode: 0x5bd7003eefc8&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x5bd7003f00d8&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;bytecode: 0x6310cca5a078&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x6310cca55470&gt;</span>
 <span class="r-in"><span><span class="fu"><a href="tf_evaluate.html">tf_evaluate</a></span><span class="op">(</span><span class="va">x</span>, <span class="fl">0.25</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $`1`</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1.630736</span>
@@ -271,8 +275,8 @@ the input object with modified properties.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> {</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Predict.matrix(object = spec, data = data_frame0(arg = arg))</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> }</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;bytecode: 0x5bd70072cdb8&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x5bd706226700&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;bytecode: 0x6310d2675c30&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x6310d5ecc538&gt;</span>
 <span class="r-in"><span><span class="fu">tf_basis</span><span class="op">(</span><span class="va">xb</span><span class="op">)</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">.1</span>, <span class="fl">.2</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        [,1]   [,2]    [,3]   [,4]</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1,] 1.0000 0.0000  0.0000 0.0000</span>

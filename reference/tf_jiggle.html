@@ -21,7 +21,7 @@ sparsify it by removing (100*dropout)% of the function values
 
     <a class="navbar-brand me-2" href="../index.html">tf</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -63,7 +63,7 @@ sparsify it by removing (100*dropout)% of the function values
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">tf_jiggle</span><span class="op">(</span><span class="va">f</span>, amount <span class="op">=</span> <span class="fl">0.4</span>, <span class="va">...</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'tf_mv'</span></span>
-<span><span class="fu">tf_jiggle</span><span class="op">(</span><span class="va">f</span>, amount <span class="op">=</span> <span class="fl">0.4</span>, same_arg <span class="op">=</span> <span class="cn">TRUE</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="fu">tf_jiggle</span><span class="op">(</span><span class="va">f</span>, amount <span class="op">=</span> <span class="fl">0.4</span>, same_arg <span class="op">=</span> <span class="cn">TRUE</span>, <span class="va">...</span>, <span class="va">evaluator</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">tf_sparsify</span><span class="op">(</span><span class="va">f</span>, dropout <span class="op">=</span> <span class="fl">0.5</span>, <span class="va">...</span><span class="op">)</span></span>
 <span></span>
@@ -94,6 +94,12 @@ than 0.5.</p></dd>
 <dd><p>for <code>tf_mv</code> objects, should all components receive the same
 random argument-grid changes? Defaults to <code>TRUE</code>; use <code>FALSE</code> to jitter or
 sparsify each component independently.</p></dd>
+
+
+<dt id="arg-evaluator">evaluator<a class="anchor" aria-label="anchor" href="#arg-evaluator"></a></dt>
+<dd><p>for <code>tf_jiggle</code>: the evaluator stored in the result, in
+the forms accepted by <code><a href="tfd.html">tfd()</a></code>; if omitted or <code>NULL</code>, the one of <code>f</code>.
+Must be written out in full.</p></dd>
 
 
 <dt id="arg-dropout">dropout<a class="anchor" aria-label="anchor" href="#arg-dropout"></a></dt>

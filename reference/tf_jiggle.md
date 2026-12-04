@@ -13,7 +13,7 @@ Randomly create some irregular functional data from regular ones.
 tf_jiggle(f, amount = 0.4, ...)
 
 # S3 method for class 'tf_mv'
-tf_jiggle(f, amount = 0.4, same_arg = TRUE, ...)
+tf_jiggle(f, amount = 0.4, same_arg = TRUE, ..., evaluator)
 
 tf_sparsify(f, dropout = 0.5, ...)
 
@@ -43,6 +43,12 @@ tf_sparsify(f, dropout = 0.5, same_arg = TRUE, ...)
   for `tf_mv` objects, should all components receive the same random
   argument-grid changes? Defaults to `TRUE`; use `FALSE` to jitter or
   sparsify each component independently.
+
+- evaluator:
+
+  for `tf_jiggle`: the evaluator stored in the result, in the forms
+  accepted by [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md);
+  if omitted or `NULL`, the one of `f`. Must be written out in full.
 
 - dropout:
 

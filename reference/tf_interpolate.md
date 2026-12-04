@@ -29,10 +29,10 @@ tf_interpolate(object, arg, ...)
 tf_interpolate(object, arg, ...)
 
 # S3 method for class 'tfd'
-tf_interpolate(object, arg, ...)
+tf_interpolate(object, arg, ..., evaluator)
 
 # S3 method for class 'tf_mv'
-tf_interpolate(object, arg, ...)
+tf_interpolate(object, arg, ..., evaluator)
 ```
 
 ## Arguments
@@ -50,6 +50,14 @@ tf_interpolate(object, arg, ...)
 
   additional arguments handed over to `tfd` or `tfb`, for the
   construction of the returned object.
+
+- evaluator:
+
+  for `tfd`: the evaluator used to compute the values on `arg` and
+  stored in the result, in the forms accepted by
+  [`tfd()`](https://tidyfun.github.io/tf/reference/tfd.md). If omitted
+  or `NULL`, the stored evaluator of `object` is used. Must be written
+  out in full.
 
 ## Value
 

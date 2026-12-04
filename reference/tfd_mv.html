@@ -17,7 +17,7 @@ trajectories \((x(t), y(t))\) or other multivariate-output curves."></head><body
 
     <a class="navbar-brand me-2" href="../index.html">tf</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -85,10 +85,10 @@ trajectories \((x(t), y(t))\) or other multivariate-output curves.</p>
 <span><span class="fu">as.tfd_mv</span><span class="op">(</span><span class="va">data</span>, <span class="va">...</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># Default S3 method</span></span>
-<span><span class="fu">as.tfd_mv</span><span class="op">(</span><span class="va">data</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="fu">as.tfd_mv</span><span class="op">(</span><span class="va">data</span>, <span class="va">...</span>, <span class="va">evaluator</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'tf_mv'</span></span>
-<span><span class="fu">as.tfd_mv</span><span class="op">(</span><span class="va">data</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">as.tfd_mv</span><span class="op">(</span><span class="va">data</span>, <span class="va">...</span>, <span class="va">evaluator</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -117,7 +117,9 @@ columns (one component per <code>value</code> column).</p></dd>
 
 
 <dt id="arg-evaluator">evaluator<a class="anchor" aria-label="anchor" href="#arg-evaluator"></a></dt>
-<dd><p>inter-/extrapolation function, see <code><a href="tfd.html">tfd()</a></code>.</p></dd>
+<dd><p>inter-/extrapolation function, see <code><a href="tfd.html">tfd()</a></code>. For a list
+of <code>tfd</code> components, an explicitly supplied (non-<code>NULL</code>) evaluator
+replaces their evaluators; otherwise they are kept.</p></dd>
 
 
 <dt id="arg-id-value">id, value<a class="anchor" aria-label="anchor" href="#arg-id-value"></a></dt>
