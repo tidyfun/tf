@@ -193,6 +193,15 @@ is much faster than optimizing for each curve on large data sets. For very
 sparse or noisy curves, estimating a common smoothing parameter based on the
 data for all curves simultaneously is likely to yield better results, this is
 \emph{not} what's implemented here.
+
+Input is canonicalized like for \code{\link[=tfd]{tfd()}} (order, names, empty input, see
+there). Unlike \code{\link[=tfd]{tfd()}}, replicated (\code{id}, \code{arg}) pairs in long data are
+allowed and fitted as replicates. Without a supplied \code{domain}, the domain is
+the range of the observed \code{arg} values; a supplied \code{domain} must contain
+them. Infinite values abort (class \code{tf_error_nonfinite_values}); \code{NaN} is
+a missing value.
+
+\strong{Lists} are read as described in the details of \code{\link[=tfd]{tfd()}}.
 }
 \section{Methods (by class)}{
 \itemize{

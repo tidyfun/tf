@@ -43,6 +43,17 @@ operator of the \eqn{x(t)} (\code{fpc}) or wavelets (\code{wavelet}).
 See \strong{\code{\link[=tfb_spline]{tfb_spline()}}} for more details on spline basis representation (the
 default). See \strong{\code{\link[=tfb_fpc]{tfb_fpc()}}} for using an functional principal component
 representation with an orthonormal basis estimated from the data instead.
+
+\strong{\code{NA} functions} (entries without any observed value, \code{NULL} entries of
+\code{tf} input) keep their position and are \code{NA} in the result: the basis is
+estimated from the other functions. Raw input (matrices, data frames,
+lists) that yields \code{NA} functions gives a \code{tf_na_entries_created} warning,
+like \code{\link[=tfd]{tfd()}}; converting a \code{tf} with \code{NA} entries does not. For input that
+consists only of \code{NA} functions, \code{\link[=tfb_spline]{tfb_spline()}} returns \code{NA} functions in a
+spline basis set up on the supplied \code{arg} values (and aborts if it can't
+set one up), while \code{\link[=tfb_fpc]{tfb_fpc()}} aborts: FPCs can't be estimated without data.
+Failed spline fits of single functions become \code{NA} functions with a
+\code{tf_warning_fit_failed} warning.
 }
 \examples{
 arg <- seq(0, 1, length.out = 21)

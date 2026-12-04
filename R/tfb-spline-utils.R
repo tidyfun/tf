@@ -102,6 +102,40 @@ fit_unpenalized_ls <- function(data, spec_object, arg_u, regular) {
   list(coef = coef_list, pve = pve)
 }
 
+# fit of a single function: on failure, NULL coefficients (an NA function,
+# see `failed_fits()`) and the error message
+try_fit <- function(expr) {
+  tryCatch(expr, error = function(e) {
+    list(
+      coef = NULL,
+      pve = NA_real_,
+      sp = NA_real_,
+      error = conditionMessage(e)
+    )
+  })
+}
+
+# Spline fits that failed (errors in the fitter or non-finite coefficients)
+# become NA functions, with one classed warning for all of them.
+failed_fits <- function(fit) {
+  failed <- map_lgl(fit$coef, \(co) is.null(co) || any(!is.finite(co)))
+  if (!any(failed)) {
+    return(fit)
+  }
+  fit$coef[failed] <- list(NULL)
+  fit$pve[failed] <- NA_real_
+  ids <- names(fit$coef)[failed]
+  cli::cli_warn(
+    c(
+      "Spline fit failed for {sum(failed)} function{?s}: returning {.code NA} for {?it/them}.",
+      i = "Affected entr{?y/ies}: {.val {ids}}.",
+      i = "Check for too few evaluations or convergence problems."
+    ),
+    class = "tf_warning_fit_failed"
+  )
+  fit
+}
+
 #---Penalized LS fits          -------------------------------------------------
 
 # utility functions for penalized spline representation:
@@ -152,6 +186,18 @@ fit_penalized <- function(
           regular
         )$sp
     }
+    pilot_sp <- pilot_sp[is.finite(pilot_sp)]
+    if (!length(pilot_sp)) {
+      # (no smoothing parameter to use for the final fit and store in the
+      # basis)
+      cli::cli_abort(
+        c(
+          "Can't estimate a global smoothing parameter: all pilot fits failed.",
+          i = "Use {.code global = FALSE} or supply {.arg sp}."
+        ),
+        class = "tf_error_fit_failed"
+      )
+    }
     gam_args$sp <- exp(mean(log(pilot_sp))) # median?
   }
   if (!ls_fit) {
@@ -177,15 +223,7 @@ fit_penalized_ls <- function(data, spec_object, arg_u, gam_args, regular) {
     index_list,
     eval_list,
     function(x, y) {
-      possibly(
-        magic_smooth_coef,
-        quiet = FALSE,
-        otherwise = list(
-          coef = rep(NA_real_, ncol(spec_object$X)),
-          pve = NA_real_,
-          sp = NA_real_
-        )
-      )(y, x, spec_object, gam_args)
+      try_fit(magic_smooth_coef(y, x, spec_object, gam_args))
     }
   )
   sp <- map_dbl(ret, "sp")
@@ -247,25 +285,11 @@ fit_ml <- function(data, spec_object, gam_args, arg_u, penalized, sp = -1) {
     index_list,
     eval_list,
     function(x, y) {
-      possibly(
-        fit_ml_once,
-        quiet = FALSE,
-        otherwise = list(
-          coef = rep(NA_real_, ncol(spec_object$X)),
-          pve = NA_real_,
-          sp = NA_real_
-        )
-      )(x, y, gam_prep = gam_prep, sp = sp)
+      try_fit(fit_ml_once(x, y, gam_prep = gam_prep, sp = sp))
     }
   )
   names(ret) <- levels(data$id)
   coef <- map(ret, "coef")
-  failed <- keep(coef, anyNA)
-  if (length(failed) > 0) {
-    cli::cli_abort(
-      "Basis representation failed for entries: {.val {names(failed)}}."
-    )
-  }
   sp_out <- NULL
   if (penalized) {
     if (fixed_sp) {

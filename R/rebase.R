@@ -98,9 +98,19 @@ tf_rebase.tfd.tfb_spline <- function(
   } else {
     arg
   }
+  abort_nonfinite_tf(object, "tfb_spline")
   dots <- list(...)
   basis_args <- attr(basis_from, "basis_args")
   dots$penalized <- dots$penalized %||% !is.na(basis_args$sp)
+  # NA functions stay NA functions, at their positions (#321)
+  na_entries <- is.na(object)
+  names_out <- names(object)
+  if (all(na_entries)) {
+    return(rebase_all_na(basis_from, na_entries, names_out, arg))
+  }
+  object <- object[!na_entries]
+  # messages about single functions name their position in the input
+  names(object) <- names_out[!na_entries] %||% as.character(which(!na_entries))
 
   # Fit on object's NATIVE arg values, reusing basis_from's mgcv spec -- no
   # pre-interpolation (that would compound interpolation error on top of basis
@@ -131,7 +141,7 @@ tf_rebase.tfd.tfb_spline <- function(
   attr(fit, "basis_args") <- attr(basis_from, "basis_args")
   attr(fit, "basis_label") <- attr(basis_from, "basis_label")
   attr(fit, "family_label") <- attr(basis_from, "family_label")
-  fit
+  restore_na_entries(fit, na_entries, names_out)
 }
 
 #' @export
@@ -142,14 +152,67 @@ tf_rebase.tfd.tfb_fpc <- function(
   ...
 ) {
   assert_same_domains(object, basis_from)
-  data <- tf_interpolate(object, arg = arg) |> tf_2_df()
-  new_tfb_fpc(
-    data = data,
+  assert_arg(arg, object)
+  abort_nonfinite_tf(object, "tfb_fpc")
+  # NA functions stay NA functions, at their positions (#321); so do
+  # functions without values on `arg`
+  na_entries <- is.na(object)
+  names_out <- names(object)
+  per_function <- is.list(arg) && length(arg) > 1
+  if (!all(na_entries)) {
+    kept <- which(!na_entries)
+    arg_kept <- if (per_function) arg[kept] else arg
+    object_on_arg <- withCallingHandlers(
+      tf_interpolate(object[kept], arg = arg_kept),
+      # (reported below, with positions in `object`)
+      tf_na_entries_created = \(w) invokeRestart("muffleWarning")
+    )
+    new_na <- is.na(object_on_arg)
+    if (any(new_na)) {
+      warn_na_entries_created(kept[new_na])
+    }
+    na_entries[kept[new_na]] <- TRUE
+    object_on_arg <- object_on_arg[!new_na]
+    if (per_function) arg_kept <- arg_kept[!new_na]
+  }
+  if (all(na_entries)) {
+    return(rebase_all_na(basis_from, na_entries, names_out, arg))
+  }
+  fit <- new_tfb_fpc(
+    data = tf_2_df(object_on_arg),
     basis_from = basis_from,
     domain = tf_domain(basis_from),
-    arg = arg,
+    arg = arg_kept,
     ...
   )
+  restore_na_entries(fit, na_entries, names_out)
+}
+
+# NA functions in the basis of `basis_from`, evaluated on `arg` (#321)
+rebase_all_na <- function(basis_from, na_entries, names_out, arg) {
+  ret <- restore_na_entries(
+    basis_from[0],
+    na_entries,
+    names_out,
+    ref_tfb = basis_from
+  )
+  arg <- sort_unique(unlist(arg, use.names = FALSE))
+  arg_from <- tf_arg(basis_from)
+  if (length(arg) == length(arg_from) && all(arg == arg_from)) {
+    return(ret)
+  }
+  attr(ret, "arg") <- arg
+  attr(ret, "basis_matrix") <- if (length(arg)) {
+    attr(basis_from, "basis")(arg)
+  } else {
+    attr(basis_from, "basis_matrix")[0, , drop = FALSE]
+  }
+  if (is_tfb_fpc(basis_from) && length(arg) > 1) {
+    # as new_tfb_fpc() for data on `arg`: FPCs aren't extrapolated (a single
+    # `arg` defines no domain: keep the basis' domain, as for an empty `arg`)
+    attr(ret, "domain") <- range(arg)
+  }
+  ret
 }
 
 #-------------------------------------------------------------------------------

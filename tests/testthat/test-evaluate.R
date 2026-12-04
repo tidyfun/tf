@@ -176,9 +176,11 @@ test_that("empty arg with non-identity links and for prototypes (#322)", {
     b <- tfb_spline(x, k = 4, family = fam, verbose = FALSE) |>
       suppressMessages() |>
       suppressWarnings()
+    # (unnamed: tfb_spline() keeps unnamed input unnamed since #319; was
+    # list(`1` = numeric(0), `2` = numeric(0)))
     expect_identical(
       tf_evaluate(b, numeric()),
-      list(`1` = numeric(0), `2` = numeric(0)),
+      list(numeric(0), numeric(0)),
       info = fam$family
     )
     mixed <- tf_evaluate(b, list(numeric(), 0.5))
@@ -251,9 +253,11 @@ test_that("non-identity links with NA entries, empty and non-empty grids (#322)"
     suppressMessages() |>
     suppressWarnings()
   b[2] <- NA
+  # (unnamed: tfb_spline() keeps unnamed input unnamed since #319; was
+  # index names "1", "2", ...)
   expect_identical(
     tf_evaluate(b, numeric()),
-    list(`1` = numeric(0), `2` = numeric(0), `3` = numeric(0))
+    list(numeric(0), numeric(0), numeric(0))
   )
   eta <- function(i, a) drop(attr(b, "basis")(a) %*% coef(b)[[i]])
   shared <- tf_evaluate(b, c(0.25, 0.5))
@@ -261,7 +265,7 @@ test_that("non-identity links with NA entries, empty and non-empty grids (#322)"
   expect_identical(shared[[2]], c(NA_real_, NA_real_))
   expect_equal(shared[[3]], unname(plogis(eta(3, c(0.25, 0.5)))))
   mixed <- tf_evaluate(b, list(numeric(), 0.5, 0.75))
-  expect_identical(lengths(mixed), c(`1` = 0L, `2` = 1L, `3` = 1L))
+  expect_identical(lengths(mixed), c(0L, 1L, 1L))
   expect_identical(mixed[[2]], NA_real_)
   expect_equal(mixed[[3]], unname(plogis(eta(3, 0.75))))
   # as.matrix() on an empty grid: a 3 x 0 matrix
@@ -269,7 +273,7 @@ test_that("non-identity links with NA entries, empty and non-empty grids (#322)"
   expect_identical(
     m,
     structure(
-      matrix(numeric(0), 3, 0, dimnames = list(c("1", "2", "3"), NULL)),
+      matrix(numeric(0), 3, 0, dimnames = list(NULL, NULL)),
       arg = numeric(0)
     )
   )
@@ -286,10 +290,12 @@ test_that("all-NA fitted tfb: link applied, arg still checked (#322)", {
   b_na <- b
   b_na[1:2] <- NA
   # the inverse link sees the NA evaluations, as for partly NA objects
-  expect_identical(tf_evaluate(b_na, 2 / 11), list(`1` = -999, `2` = -999))
+  # (unnamed: tfb_spline() keeps unnamed input unnamed since #319; was
+  # index names "1", "2", ...)
+  expect_identical(tf_evaluate(b_na, 2 / 11), list(-999, -999))
   expect_identical(
     tf_evaluate(b_na, list(numeric(), c(0, 1))),
-    list(`1` = numeric(0), `2` = c(-999, -999))
+    list(numeric(0), c(-999, -999))
   )
   b_one <- b
   b_one[1] <- NA

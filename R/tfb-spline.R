@@ -5,7 +5,8 @@ new_tfb_spline <- function(
   global = FALSE,
   verbose = FALSE,
   ...,
-  spec_override = NULL
+  spec_override = NULL,
+  domain_checked = FALSE
 ) {
   if (vec_size(data) == 0) {
     ret <- new_vctr(
@@ -22,17 +23,21 @@ new_tfb_spline <- function(
   domain <- domain %||% range(data$arg)
   arg_u <- uniquecombs(data$arg, ordered = TRUE)
 
-  assert_numeric(
-    domain,
-    finite = TRUE,
-    any.missing = FALSE,
-    sorted = TRUE,
-    len = 2,
-    unique = TRUE
-  )
-  u_args <- unlist(arg_u, use.names = FALSE)
-  if (domain[1] > min(u_args) || max(u_args) > domain[2]) {
-    cli::cli_abort("Evaluations must be inside the domain.")
+  # canonical input (tfb_spline_from_canon()) comes with a domain validated by
+  # tf_canonicalize(); only direct internal callers need these checks
+  if (!domain_checked) {
+    assert_numeric(
+      domain,
+      finite = TRUE,
+      any.missing = FALSE,
+      sorted = TRUE,
+      len = 2,
+      unique = TRUE
+    )
+    u_args <- unlist(arg_u, use.names = FALSE)
+    if (domain[1] > min(u_args) || max(u_args) > domain[2]) {
+      cli::cli_abort("Evaluations must be inside the domain.")
+    }
   }
 
   # explicit factor-conversion to avoid reordering:
@@ -46,7 +51,9 @@ new_tfb_spline <- function(
 
   n_evaluations <- table(data$id)
   arg_list <- split(data$arg, data$id)
-  regular <- all(duplicated(arg_list)[-1])
+  # (replicated args are fit like irregular data: the regular path expects one
+  # value per unique arg)
+  regular <- all(duplicated(arg_list)[-1]) && !anyDuplicated(arg_list[[1]])
 
   if (is.null(spec_override)) {
     s_args <- dots[names(dots) %in% formalArgs(s)]
@@ -145,10 +152,11 @@ new_tfb_spline <- function(
       )
     if (global && verbose) {
       cli::cli_inform(
-        "Using global smoothing parameter {.code sp = {round(fit$sp[1], 3)}} estimated on subsample of curves."
+        "Using global smoothing parameter {.code sp = {round(fit$sp[!is.na(fit$sp)][1], 3)}} estimated on subsample of curves."
       )
     }
   }
+  fit <- failed_fits(fit)
   if (!regular) {
     arg_u <- data_frame0(x = arg_u$x)
     spec_object$X <- PredictMat(
@@ -156,9 +164,9 @@ new_tfb_spline <- function(
       data = data_frame0(arg = arg_u$x)
     )
   }
-  if (isTRUE(min(fit$pve) < 0.5)) {
+  if (isTRUE(any(fit$pve < 0.5, na.rm = TRUE))) {
     cli::cli_warn(c(
-      x = "Smooth fit captures less than half of input data variability for {sum(fit$pve < .5)} entries.",
+      x = "Smooth fit captures less than half of input data variability for {sum(fit$pve < .5, na.rm = TRUE)} entries.",
       i = "Consider increasing basis dimension {.arg k} (or decreasing penalization ({.arg sp}))."
     ))
     verbose <- TRUE
@@ -176,7 +184,7 @@ new_tfb_spline <- function(
   basis_constructor <- smooth_spec_wrapper(spec_object)
   # sp: from fit for global/set, -1 for local smoothing/given as -1, NA for unpen
   if (isTRUE(dots$sp != -1) || global) {
-    s_args$sp <- fit$sp[1] |> unname()
+    s_args$sp <- fit$sp[!is.na(fit$sp)][1] |> unname()
   } else if (penalized) {
     s_args$sp <- -1
   } else {
@@ -256,6 +264,15 @@ new_tfb_spline <- function(
 #' data for all curves simultaneously is likely to yield better results, this is
 #' *not* what's implemented here.
 #'
+#' Input is canonicalized like for [tfd()] (order, names, empty input, see
+#' there). Unlike [tfd()], replicated (`id`, `arg`) pairs in long data are
+#' allowed and fitted as replicates. Without a supplied `domain`, the domain is
+#' the range of the observed `arg` values; a supplied `domain` must contain
+#' them. Infinite values abort (class `tf_error_nonfinite_values`); `NaN` is
+#' a missing value.
+#'
+#' **Lists** are read as described in the details of [tfd()].
+#'
 #' @param penalized `TRUE` (default) estimates regularized/penalized basis
 #'   coefficients via [mgcv::magic()] or [mgcv::gam.fit()], `FALSE` yields
 #'   ordinary least squares / ML estimates for basis coefficients. `FALSE` is
@@ -296,20 +313,24 @@ tfb_spline.data.frame <- function(
   verbose = TRUE,
   ...
 ) {
-  data <- df_2_df(data, id = id, arg = arg, value = value)
-  ret <- new_tfb_spline(
-    data,
+  raw <- canon_split_df(data, id = id, arg = arg, value = value)
+  # replicated (id, arg) pairs are allowed: the smoother fits all of them
+  canon <- tf_canonicalize(
+    raw$arg,
+    raw$data,
     domain = domain,
+    duplicates = "allow",
+    shared = raw$shared,
+    ids = raw$ids,
+    cls = "tfb_spline"
+  )
+  tfb_spline_from_canon(
+    canon,
     penalized = penalized,
     global = global,
     verbose = verbose,
     ...
   )
-  names_data <- data[, id] |>
-    unique() |>
-    as.character() |>
-    vec_as_names(repair = "unique")
-  setNames(ret, names_data)
 }
 
 #' @export
@@ -323,27 +344,20 @@ tfb_spline.matrix <- function(
   verbose = TRUE,
   ...
 ) {
-  if (is.null(arg)) {
-    arg <- unlist(find_arg(data, arg), use.names = FALSE)
-  }
-  names_data <- rownames(data)
-
-  data <- mat_2_df(data, arg)
-  ret <- new_tfb_spline(
-    data,
+  raw <- canon_split_matrix(data, arg, na_arg_padding = TRUE)
+  canon <- tf_canonicalize(
+    raw$arg,
+    raw$data,
     domain = domain,
+    cls = "tfb_spline"
+  )
+  tfb_spline_from_canon(
+    canon,
     penalized = penalized,
     global = global,
     verbose = verbose,
     ...
   )
-  if (!is.null(names_data)) {
-    names_data <- names_data |>
-      as.character() |>
-      vec_as_names(repair = "unique")
-    setNames(ret, names_data)
-  }
-  ret
 }
 
 #' @export
@@ -357,6 +371,9 @@ tfb_spline.numeric <- function(
   verbose = TRUE,
   ...
 ) {
+  if (!length(data)) {
+    return(tfb_spline.list(list(), arg = arg, domain = domain, ...))
+  }
   data <- t(as.matrix(data))
   tfb_spline(
     data = data,
@@ -380,53 +397,23 @@ tfb_spline.list <- function(
   verbose = TRUE,
   ...
 ) {
-  vectors <- map_lgl(data, is.numeric)
-  if (any(vectors) && !all(vectors)) {
-    cli::cli_abort("{.arg data} must have the same type.")
-  }
-
-  if (all(vectors)) {
-    lens <- lengths(data)
-    if (all(lens == lens[1])) {
-      data <- bind_list(data)
-      # dispatch to matrix method
-      return(tfb_spline(
-        data,
-        arg,
-        domain = domain,
-        penalized = penalized,
-        global = global,
-        verbose = verbose,
-        ...
-      ))
-    }
-    if (is.null(arg)) {
-      cli::cli_abort("{.arg arg} must be supplied.")
-    }
-    if (length(arg) != length(data) || any(lengths(arg) != lens)) {
-      cli::cli_abort("Length of {.arg arg} does not match {.arg data}.")
-    }
-    data <- map2(arg, data, \(x, y) data_frame0(arg = x, value = y))
-  }
-  dims <- map(data, dim)
-  if (any(lengths(dims) != 2) || any(map_int(dims, 2) != 2)) {
-    cli::cli_abort("{.arg data} cannot be formatted into dimension 2.")
-  }
-  if (!all(rapply(data, is.numeric))) {
-    cli::cli_abort("{.arg data} and {.arg arg} must all be numeric.")
-  }
-  n_evals <- map(dims, 1)
-  # unname: list names like "make.row.names" must not be matched to formals
-  # of rbind() (#322); ids are added separately below
-  tmp <- do.call(rbind, unname(data))
-  tmp <- cbind(
-    rep(unique_id(names(data)) %||% seq_along(data), times = n_evals),
-    tmp
+  raw <- canon_split_list(
+    data,
+    arg,
+    matrix_rules = TRUE,
+    na_arg_padding = TRUE
   )
-  # dispatch to data.frame method
-  tfb_spline(
-    tmp,
+  canon <- tf_canonicalize(
+    raw$arg,
+    raw$data,
     domain = domain,
+    duplicates = "allow",
+    shared = raw$shared,
+    ids = raw$ids,
+    cls = "tfb_spline"
+  )
+  tfb_spline_from_canon(
+    canon,
     penalized = penalized,
     global = global,
     verbose = verbose,
@@ -481,10 +468,16 @@ tfb_spline.fd <- function(
     )
   }
   # use (unpenalized) fit to *smoothed* data by default, not to data$y!
-  smoothed <- mat_2_df(t(fda::eval.basis(arg, data$basis) %*% data$coefs), arg)
-
-  new_tfb_spline(
-    smoothed,
+  smoothed <- t(fda::eval.basis(arg, data$basis) %*% data$coefs)
+  raw <- canon_split_matrix(smoothed, arg)
+  canon <- tf_canonicalize(
+    raw$arg,
+    raw$data,
+    domain = domain,
+    cls = "tfb_spline"
+  )
+  tfb_spline_from_canon(
+    canon,
     domain = domain,
     penalized = penalized,
     global = global,
@@ -531,17 +524,20 @@ tfb_spline.tfd <- function(
   verbose = TRUE,
   ...
 ) {
-  arg <- arg %||% tf_arg(data)
-  domain <- domain %||% tf_domain(data)
-
-  tmp <- tf_2_df(data, arg)
-  tfb_spline(
-    tmp,
-    domain = domain,
+  raw <- canon_split_tf(data, arg)
+  canon <- tf_canonicalize(
+    raw$arg,
+    raw$data,
+    domain = domain %||% tf_domain(data),
+    cls = "tfb_spline"
+  )
+  tfb_spline_from_canon(
+    canon,
     penalized = penalized,
     global = global,
     verbose = verbose,
-    ...
+    ...,
+    na_known = is.na(data)
   )
 }
 
@@ -556,40 +552,30 @@ tfb_spline.tfb <- function(
   verbose = TRUE,
   ...
 ) {
-  arg <- arg %||% tf_arg(data)
-  domain <- domain %||% tf_domain(data)
   dots <- list(...)
+  # re-use the spline spec of a tfb_spline (tfb_fpc have none)
   s_args <- modifyList(
-    attr(data, "basis_args"),
+    attr(data, "basis_args") %||% list(),
     dots[names(dots) %in% formalArgs(s)]
   )
-  names_data <- names(data)
-  if (vec_size(data) == 0) {
-    # data = rep(0, )
-    # maybe try to make an empty vector that won't break anything like matrix algebra?
-
-    new_tfb_spline(
-      data,
-      domain = domain,
-      penalized = penalized,
+  raw <- canon_split_tf(data, arg)
+  canon <- tf_canonicalize(
+    raw$arg,
+    raw$data,
+    domain = domain %||% tf_domain(data),
+    cls = "tfb_spline"
+  )
+  do.call(
+    tfb_spline_from_canon,
+    c(
+      list(canon),
       global = global,
+      penalized = penalized,
       s_args,
-      verbose = verbose
+      verbose = verbose,
+      list(na_known = unname(is.na(data)))
     )
-  } else {
-    data <- tf_2_df(data, arg = arg)
-    do.call(
-      tfb_spline,
-      c(
-        list(data),
-        domain = domain,
-        global = global,
-        penalized = penalized,
-        s_args,
-        verbose = verbose
-      )
-    )
-  }
+  )
 }
 
 #' @export
@@ -604,6 +590,23 @@ tfb_spline.default <- function(
   verbose = TRUE,
   ...
 ) {
+  if (!missing(data) && is.logical(data) && length(data) && allMissing(data)) {
+    # logical NA (e.g. `tfb_spline(NA)`): NA functions, as for tfd()
+    data <- if (is.matrix(data)) {
+      matrix(as.numeric(data), nrow(data), dimnames = dimnames(data))
+    } else {
+      as.numeric(data)
+    }
+    return(tfb_spline(
+      data,
+      arg = arg,
+      domain = domain,
+      penalized = penalized,
+      global = global,
+      verbose = verbose,
+      ...
+    ))
+  }
   cli::cli_warn(
     "Input {.arg data} not from a recognized class; returning prototype of length 0."
   )
@@ -615,4 +618,71 @@ tfb_spline.default <- function(
     global = global,
     ...
   )
+}
+
+# fit a tfb_spline to the observed functions of a canonical object (see
+# R/canonicalize.R) and put NA functions back in place; empty input gives a
+# length-0 prototype. Warns about NA functions created from the input, not
+# about those that were NA functions of `tf` input already (`na_known`, D2).
+tfb_spline_from_canon <- function(canon, domain = NULL, ..., na_known = NULL) {
+  if (!length(canon$entries)) {
+    return(new_tfb_spline(numeric(0)))
+  }
+  abort_nonfinite_values(canon$entries, canon$names, "tfb_spline")
+  is_na <- canon_is_na(canon)
+  warn_new_na_entries(is_na, na_known)
+  if (all(is_na)) {
+    return(tfb_spline_all_na(canon, domain = domain, ...))
+  }
+  fit <- new_tfb_spline(
+    canon_long(canon),
+    domain = domain %||% canon_domain(canon, "observed"),
+    ...,
+    domain_checked = TRUE
+  )
+  restore_na_entries(fit, is_na, canon$names)
+}
+
+# a vector of NA functions in a spline basis set up on the supplied grid (and
+# domain): aborts if no such basis can be set up.
+tfb_spline_all_na <- function(canon, domain = NULL, ...) {
+  domain <- domain %||% canon$domain %||% canon$supplied_range
+  grid <- canon$grid
+  dots <- list(...)
+  dots$verbose <- FALSE
+  # no smoothing parameter is estimated from the placeholder responses below
+  dots$global <- NULL
+  basis <- NULL
+  if (!anyNA(domain) && length(grid) > 1) {
+    basis <- tryCatch(
+      suppressWarnings(suppressMessages(do.call(
+        new_tfb_spline,
+        c(
+          list(
+            # (each grid point twice, so that unpenalized fits are not
+            # underdetermined: only the basis is used)
+            data_frame0(
+              id = factor(rep("1", 2 * length(grid))),
+              arg = rep(grid, each = 2),
+              value = rep(0, 2 * length(grid))
+            ),
+            domain = domain
+          ),
+          dots
+        )
+      ))),
+      error = function(e) NULL
+    )
+  }
+  if (is.null(basis)) {
+    cli::cli_abort(
+      c(
+        "Can't compute a {.cls tfb_spline} representation: {.arg data} contains no observed values.",
+        i = "All functions in {.arg data} are {.code NA} and no spline basis can be set up from the supplied {.arg arg} and {.arg domain}."
+      ),
+      class = "tf_error_no_observed_values"
+    )
+  }
+  n <- length(canon$entries)
+  restore_na_entries(basis[0], rep(TRUE, n), canon$names, ref_tfb = basis)
 }

@@ -4,6 +4,7 @@
 \alias{tfb_fpc}
 \alias{tfb_fpc.data.frame}
 \alias{tfb_fpc.matrix}
+\alias{tfb_fpc.list}
 \alias{tfb_fpc.numeric}
 \alias{tfb_fpc.tf}
 \alias{tfb_fpc.default}
@@ -23,9 +24,11 @@ tfb_fpc(data, ...)
 
 \method{tfb_fpc}{matrix}(data, arg = NULL, domain = NULL, method = fpc_wsvd, ...)
 
+\method{tfb_fpc}{list}(data, arg = NULL, domain = NULL, method = fpc_wsvd, ...)
+
 \method{tfb_fpc}{numeric}(data, arg = NULL, domain = NULL, method = fpc_wsvd, ...)
 
-\method{tfb_fpc}{tf}(data, arg = NULL, method = fpc_wsvd, ...)
+\method{tfb_fpc}{tf}(data, arg = NULL, method = fpc_wsvd, ..., domain = NULL)
 
 \method{tfb_fpc}{default}(data, arg = NULL, domain = NULL, method = fpc_wsvd, ...)
 }
@@ -79,8 +82,19 @@ For the FPC basis, any factorization method that accepts a \code{data.frame} wit
 columns \code{id}, \code{arg}, \code{value} containing the functional data and returns a
 list with eigenfunctions and FPC scores structured like the return object
 of \code{\link[=fpc_wsvd]{fpc_wsvd()}} can be used for the \code{method} argument, see example below.
+The \code{id} column of that data frame is a factor whose levels are the
+functions in order of first appearance in the input (their names, or their
+positions for unnamed input); \code{method} must return one row of \code{scores} per
+level, in the order of \code{levels(data$id)}.
 Note that the mean function, with a fixed "score" of 1 for all functions,
 is used as the first basis function for all FPC bases.
+
+The \code{domain} of a \code{tfb_fpc} is the range of the observed \code{arg} values:
+eigenfunctions can't be extrapolated. A supplied \code{domain} that is wider is
+reset to that range (with a warning), one that excludes observed \code{arg}
+values is an error. Infinite values abort (class
+\code{tf_error_nonfinite_values}). \strong{Lists} are read as described in the
+details of \code{\link[=tfd]{tfd()}}.
 }
 \section{Methods (by class)}{
 \itemize{

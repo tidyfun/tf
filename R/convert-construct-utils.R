@@ -137,39 +137,6 @@ assert_unambiguous_ids <- function(id, call = rlang::caller_env()) {
   )
 }
 
-#-------------------------------------------------------------------------------
-# input homogenizers for tfb_spline:
-
-df_2_df <- function(data, id = 1, arg = 2, value = 3) {
-  data <- na.omit(data[, c(id, arg, value)])
-  assert_data_frame(data, min.rows = 1)
-  assert_numeric(data[[arg]])
-  assert_numeric(data[[value]])
-  colnames(data) <- c("id", "arg", "value")
-  assert_unambiguous_ids(data$id, call = rlang::caller_env())
-  data
-}
-
-mat_2_df <- function(x, arg) {
-  assert_matrix(x)
-  assert_numeric(arg)
-  assert_true(length(arg) == ncol(x))
-
-  id <- unique_id(rownames(x)) %||% seq_len(nrow(x))
-  # use plain factor() rather than ordered() so id has the same class as the
-  # other coercion paths (tf_2_df also uses factor()); avoids silent
-  # ordered-factor surprises downstream.
-  id <- factor(id, levels = unique(id))
-  t_x <- t(x)
-  df_2_df(data_frame0(
-    # use t(x) here so that order of vector remains unchanged...
-    id = id[col(t_x)],
-    arg = arg[row(t_x)],
-    value = as.vector(t_x)
-  ))
-}
-
-#-------------------------------------------------------------------------------
 
 tf_2_fd <- function(x, ..., nbasis = NULL, lambda = 0) {
   rlang::check_installed("fda")

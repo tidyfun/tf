@@ -110,6 +110,11 @@ fitted basis with \code{\link[=tf_rebase]{tf_rebase()}}. Like the univariate FPC
 targets data observed on a common grid per component; re-scoring new data
 evaluates it on each component's estimation grid, so new curves must be
 observable there.
+
+Curves that are \code{NA} in \emph{any} component are left out of the estimation and
+are \code{NA} in \emph{all} components of the result (unlike for
+\code{tfb_mv(data, basis = "fpc")}, where every component keeps its own \code{NA}
+functions); at least 2 curves must be observed in all components.
 }
 \examples{
 set.seed(1)

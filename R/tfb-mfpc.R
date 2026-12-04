@@ -43,6 +43,11 @@ NULL
 #' evaluates it on each component's estimation grid, so new curves must be
 #' observable there.
 #'
+#' Curves that are `NA` in *any* component are left out of the estimation and
+#' are `NA` in *all* components of the result (unlike for
+#' `tfb_mv(data, basis = "fpc")`, where every component keeps its own `NA`
+#' functions); at least 2 curves must be observed in all components.
+#'
 #' @param data a [tfd_mv()] / `tfb_mv` object, a (named) `list` of univariate
 #'   `tf` vectors, or anything [tfd_mv()] accepts.
 #' @param weights component weighting scheme for the joint analysis. Either a
@@ -104,18 +109,24 @@ tfb_mfpc.tf_mv <- function(
   if (!tf_ncomp(data)) {
     cli::cli_abort("Can't compute MFPCA: {.arg data} has no components.")
   }
-  na_curves <- which(is.na(data))
-  if (length(na_curves)) {
-    cli::cli_abort(c(
-      "Can't compute MFPCA: {.arg data} contains {length(na_curves)}
-       completely missing curve{?s}.",
-      x = "Affected indices: {.val {unname(na_curves)}}.",
-      i = "Drop them first, e.g. {.code data[!is.na(data)]}.
-       (Partially missing evaluations are handled by soft-impute SVD.)"
-    ))
+  for (comp in tf_components(data)) {
+    abort_nonfinite_tf(comp, "tfb_mfpc")
   }
+  # the MFPCA is fitted on the curves observed in *all* components; curves
+  # that are NA in any component are NA in all components of the result (#321)
+  na_curves <- is.na(data)
+  if (sum(!na_curves) < 2) {
+    cli::cli_abort(
+      c(
+        "Can't compute MFPCA from fewer than 2 curves observed in all components.",
+        i = "{.arg data} contains {sum(!na_curves)} such curve{?s}."
+      ),
+      class = "tf_error_fpc_too_few"
+    )
+  }
+  names_out <- names(data)
   fit <- mfpc_fit(
-    data,
+    data[!na_curves],
     weights = weights,
     pve = pve,
     npc = npc,
@@ -123,8 +134,12 @@ tfb_mfpc.tf_mv <- function(
     method = method,
     ...
   )
-  new_tf_mv(
+  components <- map(
     fit$components,
+    \(comp) restore_na_entries(comp, na_curves, names_out)
+  )
+  new_tf_mv(
+    components,
     domain = tf_domain(data),
     mfpc = fit$mfpc
   )
@@ -166,7 +181,7 @@ mfpc_fit <- function(
   d <- length(comps)
   domain <- tf_domain(data)
   n <- vec_size(data)
-  ids <- names(data) %||% as.character(seq_len(n))
+  ids <- names(data)
   dots <- list(...)
 
   # 1. univariate FPCA per component (full spec incl. error_variance for SNR)
@@ -457,22 +472,34 @@ new_tfb_fpc_demoted <- function(component, uni) {
   mu_j <- uni$mu
   phi_j <- uni$efunctions
   scoring_function <- uni$scoring_function %||% .fpc_wsvd_scores
+  # NA functions (NULL coefficients) stay NA functions (#321)
+  na_entries <- map_lgl(unclass(component), is.null)
   # reconstruct evaluations on the univariate grid from the joint basis.
   joint_bm <- attr(component, "basis_matrix") # n_arg x (1 + M)
-  coefs_old <- bind_list(unclass(component)) # n x (1 + M)
-  data_matrix <- coefs_old %*% t(joint_bm) # n x n_arg
-  quad_w <- trapezoid_weights(arg)
-  scores <- as.matrix(scoring_function(data_matrix, phi_j, mu_j, quad_w))
-  suppressMessages(new_tfb_fpc_shared(
+  coefs_old <- bind_list(unclass(component)[!na_entries]) # n x (1 + M)
+  scores <- if (any(!na_entries)) {
+    data_matrix <- coefs_old %*% t(joint_bm) # n x n_arg
+    quad_w <- trapezoid_weights(arg)
+    as.matrix(scoring_function(data_matrix, phi_j, mu_j, quad_w))
+  } else {
+    matrix(numeric(), 0, ncol(phi_j))
+  }
+  demoted <- suppressMessages(new_tfb_fpc_shared(
     basis_matrix = unname(cbind(mu_j, phi_j)),
     scores = scores,
     arg = arg,
     domain = attr(component, "domain"),
     evalues = uni$evalues %||% rep(NA_real_, ncol(phi_j)),
-    ids = names(component),
+    ids = NULL,
     scoring_function = scoring_function,
     basis_label = paste0(ncol(phi_j), " FPCs")
   ))
+  restore_na_entries(
+    demoted,
+    na_entries,
+    names(component),
+    ref_tfb = demoted
+  )
 }
 
 # Rebuild a single shared-score MFPC component that is assigned as a
@@ -528,70 +555,94 @@ mfpc_rescore <- function(newdata, mfpc_obj, arg = NULL) {
     ))
   }
   check_compatible_mv(newdata, mfpc_obj)
+  for (comp in tf_components(newdata)) {
+    abort_nonfinite_tf(comp, "tfb_mfpc")
+  }
   if (!isTRUE(all.equal(tf_domain(newdata), tf_domain(mfpc_obj)))) {
     cli::cli_abort(
       "{.arg newdata} domain {.val {tf_domain(newdata)}} does not match the MFPCA basis domain {.val {tf_domain(mfpc_obj)}}."
     )
   }
-  new_comps <- tf_components(newdata)
-  n_new <- vec_size(newdata)
-  ids <- names(newdata) %||% as.character(seq_len(n_new))
-
-  # univariate scores of the new data on each component's eigenfunctions
-  xi_new <- map2(new_comps, spec$uni, function(comp, u) {
+  # completely missing curves stay NA functions; only the others are scored
+  # (an all-NA batch has nothing to score, #321)
+  na_curves <- is.na(newdata)
+  names_out <- names(newdata)
+  base_comps <- tf_components(mfpc_obj)
+  all_na <- function() {
+    out <- map(
+      base_comps,
+      \(b) restore_na_entries(b[0], na_curves, names_out, ref_tfb = b)
+    )
+    names(out) <- spec$comp_names
+    new_tf_mv(out, domain = tf_domain(mfpc_obj), mfpc = spec)
+  }
+  if (all(na_curves)) {
+    return(all_na())
+  }
+  # curves without any value on the estimation grid of some component can't
+  # be scored: they become NA functions (D8, D10; was: scores 0, i.e. the
+  # mean)
+  observed <- which(!na_curves)
+  unobserved <- Reduce(
+    `|`,
+    map2(tf_components(newdata[observed]), spec$uni, \(comp, u) {
+      map_lgl(tf_evaluate(comp, arg = u$arg), \(v) all(is.na(v)))
+    })
+  )
+  if (any(unobserved)) {
+    warn_na_entries_created(observed[unobserved])
+    na_curves[observed[unobserved]] <- TRUE
+    if (all(na_curves)) {
+      return(all_na())
+    }
+  }
+  # the new data on each component's estimation grid (unobserved grid
+  # points are NA columns)
+  new_comps <- tf_components(newdata[!na_curves])
+  mats <- map2(new_comps, spec$uni, function(comp, u) {
     if (is.null(u$scoring_function)) {
       cli::cli_abort(
         "The univariate FPCA {.arg method} did not provide a scoring function; can't re-score new data."
       )
     }
-    comp_df <- tf_2_df(comp, arg = u$arg)
-    mat <- df_2_mat(comp_df)
-    # align columns to the stored eigenfunction grid
-    idx <- match(u$arg, attr(mat, "arg"))
-    if (anyNA(idx)) {
-      cli::cli_abort(c(
-        "New data does not cover the training argument grid of every component.",
-        i = "Re-scoring requires each new curve to be observable on the component's eigenfunction grid."
-      ))
-    }
-    mat <- mat[, idx, drop = FALSE]
+    bind_list(unname(tf_evaluate(comp, arg = u$arg)))
+  })
+
+  # univariate scores of the new data on each component's eigenfunctions
+  xi_new <- Map(mats, spec$uni, f = function(mat, u) {
     quad_w <- trapezoid_weights(u$arg)
-    as.matrix(u$scoring_function(mat, u$efunctions, u$mu, quad_w))
+    xi <- as.matrix(u$scoring_function(mat, u$efunctions, u$mu, quad_w))
+    if (!identical(dim(xi), c(nrow(mat), NCOL(u$efunctions)))) {
+      cli::cli_abort(
+        c(
+          "The scoring function of the univariate FPCA must return one row per function and one column per eigenfunction.",
+          x = "Got a {nrow(xi)} x {ncol(xi)} matrix, expected {nrow(mat)} x {NCOL(u$efunctions)}."
+        ),
+        class = "tf_error_fpc_scores"
+      )
+    }
+    xi
   })
   xi_new <- bind_list(xi_new, "cbind")
   sqrt_w_cols <- rep(sqrt(spec$weights), spec$block_sizes)
   xi_w <- sweep(xi_new, 2, sqrt_w_cols, `*`)
   scores_new <- xi_w %*% spec$loadings # n_new x M
-  # completely missing curves must yield NA scores -- the scoring function
-  # zero-weights their (all-NA) rows, which would silently give 0-ish scores
-  na_curves <- which(is.na(newdata))
-  if (length(na_curves)) {
-    scores_new[na_curves, ] <- NA_real_
-  }
 
   # rebuild each component with the stored Psi basis + the new shared scores
-  base_comps <- tf_components(mfpc_obj)
   out <- map(seq_along(base_comps), function(j) {
     b <- base_comps[[j]]
-    new_tfb_fpc_shared(
+    comp <- new_tfb_fpc_shared(
       basis_matrix = attr(b, "basis_matrix"),
       scores = scores_new,
       arg = attr(b, "arg"),
       domain = attr(b, "domain"),
       evalues = attr(b, "score_variance"),
-      ids = ids,
+      ids = NULL,
       scoring_function = mfpc_component_scoring,
       basis_label = attr(b, "basis_label")
     )
+    restore_na_entries(comp, na_curves, names_out)
   })
-  if (length(na_curves)) {
-    # NA scores alone don't mark the entries as NA functions (the coef vector
-    # starts with a constant); set proper NA entries
-    out <- map(out, function(comp) {
-      suppressWarnings(comp[na_curves] <- NA)
-      comp
-    })
-  }
   names(out) <- spec$comp_names
   new_tf_mv(out, domain = tf_domain(mfpc_obj), mfpc = spec)
 }

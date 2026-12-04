@@ -131,7 +131,9 @@ restore_na_entries <- function(
     ret[!na_entries] <- unclass(tf_non_na)
   }
   ret[na_entries] <- list(NULL)
-  attributes(ret) <- attributes(ref_tfb)
+  attrs <- attributes(ref_tfb)
+  attrs$names <- NULL
+  attributes(ret) <- attrs
   names(ret) <- names_out
   ret
 }

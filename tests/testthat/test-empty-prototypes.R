@@ -70,7 +70,10 @@ test_that("tf_mfpc_scores works on length-0 tfb_mfpc", {
 })
 
 test_that("all-NA tfd construction and combination work (#241)", {
-  expect_warning(nafn <- tfd(list(NA_real_)), "index positions")
+  expect_warning(
+    expect_warning(nafn <- tfd(list(NA_real_)), "index positions"),
+    "1 `NA` entry"
+  )
   expect_length(nafn, 1L)
   expect_true(is.na(nafn))
 
