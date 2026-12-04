@@ -34,9 +34,9 @@ tfd_mv(data, ...)
 
 as.tfd_mv(data, ...)
 
-\method{as.tfd_mv}{default}(data, ...)
+\method{as.tfd_mv}{default}(data, ..., evaluator)
 
-\method{as.tfd_mv}{tf_mv}(data, ...)
+\method{as.tfd_mv}{tf_mv}(data, ..., evaluator)
 }
 \arguments{
 \item{data}{one of: a (named) \code{list} of univariate \code{tf} vectors (used

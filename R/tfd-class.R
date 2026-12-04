@@ -187,19 +187,38 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator, na_known = NULL) {
 #' that returns the functions' (approximated/interpolated) values at locations
 #' `x` based on the function `evaluations` available at locations `arg`.
 #' * *Forms*: a bare name (`evaluator = my_ev`), `pkg::fn`, a string naming a
-#'   function (`evaluator = "my_ev"`), any other expression that returns a
-#'   function (e.g. an anonymous function), or `NULL` for the default
-#'   (`tf_approx_linear`; for `tfd(<tfd>)`: keep the evaluator of the input).
+#'   function (`evaluator = "my_ev"`), or any other expression that returns a
+#'   function (e.g. an anonymous function). Its arguments must be `x`, `arg`
+#'   and `evaluations` (in any order), optionally plus `...`.
 #' * *Lookup*: the argument is evaluated once, where it is written, i.e. in the
 #'   environment of the call to the tf function (`tfd()`, [as.tfd()],
 #'   [tfd_mv()], [tf_interpolate()], [tf_warp()], [tf_rebase()], ...), so
 #'   evaluators defined inside a function work. A bare name or a string is
 #'   looked up as a *function* from there upwards, as for any function call in
-#'   R (so a local function masks a built-in of the same name), and finally in
-#'   \pkg{tf}'s namespace (so built-ins also work if \pkg{tf} is not
-#'   attached). A string is resolved where the tf function is called: if your
-#'   own wrapper passes on a *name* of a function defined in its caller, it is
-#'   not found -- pass the function itself instead.
+#'   R (so a local function masks a built-in of the same name, and objects of
+#'   that name that are not functions, including `NULL`, are skipped), and
+#'   finally in \pkg{tf}'s namespace (so built-ins also work if \pkg{tf} is
+#'   not attached). As before, a string may also name a variable that holds
+#'   the name of the function (one level of indirection). A string is
+#'   resolved where the tf function is called: if your own wrapper passes on a
+#'   *name* of a function defined in its caller, it is not found -- pass the
+#'   function itself instead. The functions that pass `evaluator` on to
+#'   `tfd()` ([as.tfd()], [as.tfd_mv()], [tf_interpolate()], [tf_warp()],
+#'   [tf_align()], [tf_rebase()], [tf_jiggle()], [tf_invert()]) take it as an
+#'   argument after `...`, so it must be written out in full there (an
+#'   abbreviation is an error).
+#' * *`NULL` and omission*: `evaluator = NULL` means `tf_approx_linear` for
+#'   raw data, and the evaluator of the input for `tfd(<tfd>)`, [as.tfd()],
+#'   [tf_interpolate()], [tfd_mv()] with `tfd` components, [tf_warp()],
+#'   [tf_align()] and [tf_jiggle()], i.e. the same as omitting it. For
+#'   [tf_rebase()] onto a `tfd`, omitting it keeps the evaluator of
+#'   `basis_from`, while `NULL` means `tf_approx_linear`.
+#' * *Computing vs. storing*: re-evaluating a `tfd` on new `arg` values
+#'   (`tfd(x, arg = )`, [tf_interpolate()], [tf_rebase()]) uses the explicitly
+#'   given evaluator, or else the stored one of the input (for [tf_rebase()]:
+#'   of `object`, not of `basis_from`, whose evaluator is only stored in the
+#'   result). [tf_warp()] and [tf_align()] compute as described in their
+#'   `evaluator` argument and store the evaluator of `x` (or the given one).
 #' * *Storage*: the function itself is stored in the object (see
 #'   [tf_evaluator()]) and used by the operations that re-build `tfd`s from
 #'   existing ones (arithmetic, summaries, [tf_derive()], [tf_integrate()],
@@ -209,14 +228,19 @@ new_tfd_from_canon <- function(canon, evaluator_f, evaluator, na_known = NULL) {
 #'   input (e.g. warping functions, registration templates, [tf_invert()],
 #'   and the norms, inner products and arc lengths of `tfd_mv`) use the default
 #'   evaluator unless another one is given. When inputs with different
-#'   evaluators are combined (arithmetic, [tf_combine()]), the evaluator of the
-#'   longer (or first) input is used, with a message; evaluators are compared
-#'   as functions.
+#'   evaluators are combined (arithmetic: the longer input, or the left one
+#'   if both are equally long; [tf_combine()]: the first `tfd` input; `c()`:
+#'   the first input), its evaluator is used, with a message for arithmetic
+#'   and [tf_combine()]; evaluators are compared as functions. Re-built
+#'   objects whose label names a built-in evaluator use the current built-in
+#'   of that name (objects saved with an older version of \pkg{tf} carry their
+#'   own copy, which they keep using until they are re-built).
 #' * *Label*: a short label for printing is stored as well: the name of the
 #'   built-in evaluator if the function is one of them (however it was
 #'   given), otherwise the string, bare name or `pkg::fn` that was given
-#'   (e.g. the argument name of a wrapper that passes it on), and
-#'   `"<anonymous>"` for all other expressions.
+#'   (e.g. the argument name of a wrapper that passes it on), with
+#'   `" (local)"` appended if that is the name of a built-in (a local function
+#'   masking it), and `"<anonymous>"` for all other expressions.
 #' * *Memory*: a function created inside another function keeps that
 #'   function's environment (with all objects in it) alive as long as the
 #'   `tfd` exists, and this environment is also written by
@@ -670,13 +694,18 @@ tfd.default <- function(
 as.tfd <- function(data, ...) UseMethod("as.tfd")
 
 #' @export
-as.tfd.default <- function(data, ...) {
-  if (!...length()) {
-    return(tfd(data))
+as.tfd.default <- function(data, ..., evaluator) {
+  check_evaluator_not_abbreviated(...)
+  if (missing(evaluator)) {
+    return(tfd(data, ...))
   }
-  # resolve an `evaluator` here, where the caller's environment is known (#323)
-  dots <- resolve_dots_evaluator(..., .env = caller_env())
-  do.call(tfd, c(list(data), dots))
+  # resolved here, where the caller's environment is known (#323)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
+  inject(tfd(data, ..., evaluator = !!evaluator))
 }
 
 #' @rdname tfd

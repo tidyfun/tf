@@ -712,3 +712,254 @@ test_that("stored evaluators: stale labels and outdated built-ins (#323)", {
     expect_identical(attr(res, "evaluator_name"), "tf_approx_spline")
   }
 })
+
+# council round 2 on #323 -----------------------------------------------------
+
+test_that("warping and alignment compute as before, store x's evaluator (#323)", {
+  w <- tfd(c(1, 1.4, 2.3, 3.8, 5))
+  x_lin <- tfd((1:5)^2)
+  for (ev in c("tf_approx_none", "tf_approx_spline", "tf_approx_locf")) {
+    x <- tfd((1:5)^2, evaluator = ev)
+    for (f in list(tf_warp, tf_align)) {
+      ret <- f(x, w)
+      expect_identical(tf_arg(ret), tf_arg(x_lin), info = ev)
+      # the values don't depend on the evaluator of `x` ...
+      expect_identical(tf_evaluations(ret), tf_evaluations(f(x_lin, w)))
+      # ... which is stored in the result
+      expect_identical(attr(ret, "evaluator"), attr(x, "evaluator"))
+      expect_identical(attr(ret, "evaluator_name"), ev)
+    }
+  }
+  # the values of tf_warp(): linear interpolation of the warped function
+  expect_equal(
+    tf_evaluations(tf_warp(tfd((1:5)^2, evaluator = "tf_approx_none"), w))[[1]],
+    approx(c(1, 1.4, 2.3, 3.8, 5), (1:5)^2, xout = 1:5)$y
+  )
+  # an explicit evaluator computes the re-evaluation and is stored
+  x <- tfd((1:5)^2, evaluator = "tf_approx_none")
+  ret <- tf_align(x, w, evaluator = "tf_approx_spline")
+  expected <- tf_align(x_lin, w, keep_new_arg = TRUE)
+  tf_evaluator(expected) <- tf_approx_spline
+  expect_equal(
+    tf_evaluations(ret),
+    tf_evaluations(tfd(expected, arg = tf_arg(x)))
+  )
+  expect_identical(attr(ret, "evaluator"), tf_approx_spline)
+  # evaluator = NULL is the same as omitting it
+  expect_identical(tf_align(x, w, evaluator = NULL), tf_align(x, w))
+  expect_identical(tf_warp(x, w, evaluator = NULL), tf_warp(x, w))
+})
+
+test_that("a string naming a local function masking a built-in (#323)", {
+  make <- function() {
+    tf_approx_spline <- function(x, arg, evaluations) rep(42, length(x))
+    z <- tfd(1:5, evaluator = "tf_approx_spline")
+    y <- tfd(1:5)
+    tf_evaluator(y) <- "tf_approx_spline"
+    my_alias <- "tf_approx_spline"
+    a <- tfd(1:5, evaluator = "my_alias")
+    list(z = z, y = y, a = a)
+  }
+  res <- make()
+  for (x in res) {
+    expect_identical(attr(x, "evaluator_name"), "tf_approx_spline (local)")
+    expect_identical(tf_evaluate(x, 2.5)[[1]], 42)
+    expect_identical(tf_evaluate(x + x, 2.5)[[1]], 42)
+  }
+})
+
+test_that("string aliases: one level of indirection, as before (#323)", {
+  a_323 <- "b_323"
+  b_323 <- "a_323"
+  expect_error(tfd(1:5, evaluator = "a_323"), "Can't find evaluator")
+})
+
+test_that("evaluator signatures may contain `...`, as before (#323)", {
+  ev <- function(x, arg, evaluations, ...) {
+    tf_approx_linear(x, arg, evaluations) + 1
+  }
+  x <- tfd(1:5, evaluator = ev)
+  expect_identical(tf_evaluate(x, 2.5)[[1]], 3.5)
+  expect_error(
+    tfd(1:5, evaluator = function(x, arg, evaluations, y) x),
+    "must be a function with"
+  )
+})
+
+test_that("re-based tfds use the current built-in evaluator (#323)", {
+  target <- tfd(1:5, evaluator = tf_approx_spline)
+  attr(target, "evaluator") <- make_offset_ev() # outdated copy
+  src <- tfd(c(2, 3, 4, 5, 6))
+  for (res in list(tf_rebase(src, target), vctrs::vec_cast(src, target))) {
+    expect_identical(attr(res, "evaluator"), tf_approx_spline)
+    expect_identical(attr(res, "evaluator_name"), "tf_approx_spline")
+  }
+  # an explicit evaluator re-evaluates on new `arg` values and is stored:
+  grid <- seq(0, 1, length.out = 11)
+  y <- tfd(grid^2, arg = grid)
+  new_arg <- sort(c(grid, 0.05))
+  nocb <- tf_rebase(y, y, arg = new_arg, evaluator = tf_approx_nocb)
+  expect_identical(tf_evaluate(nocb, 0.05)[[1]], 0.1^2)
+  expect_identical(attr(nocb, "evaluator"), tf_approx_nocb)
+  # without it, the stored evaluator of `object` computes, `basis_from`'s is
+  # stored:
+  none <- tf_rebase(y, tfd(y, evaluator = tf_approx_none), arg = new_arg)
+  expect_equal(tf_evaluations(none)[[1]][2], (0 + 0.1^2) / 2)
+  expect_identical(attr(none, "evaluator"), tf_approx_none)
+})
+
+test_that("bare evaluator names are looked up once, NULL falls through (#323)", {
+  make <- function() {
+    n <- 0
+    env <- environment()
+    makeActiveBinding(
+      "ev",
+      function() {
+        n <<- n + 1
+        tf_approx_spline
+      },
+      env
+    )
+    a <- as.tfd(1:5, evaluator = ev)
+    n_as <- n
+    b <- tfd(1:5, evaluator = ev)
+    list(n_as = n_as, n = n, a = a, b = b)
+  }
+  res <- make()
+  expect_identical(res$n_as, 1)
+  expect_identical(res$n, 2)
+  expect_identical(attr(res$b, "evaluator"), tf_approx_spline)
+  make_num <- function() {
+    n <- 0
+    makeActiveBinding(
+      "tf_approx_spline",
+      function() {
+        n <<- n + 1
+        3
+      },
+      environment()
+    )
+    x <- tfd(1:5, evaluator = tf_approx_spline)
+    list(n = n, x = x)
+  }
+  res <- make_num()
+  expect_identical(res$n, 1)
+  expect_identical(attr(res$x, "evaluator"), tf::tf_approx_spline)
+  # a name bound to NULL is skipped like other non-functions ...
+  make_null <- function() {
+    tf_approx_spline <- NULL
+    tfd(1:5, evaluator = tf_approx_spline)
+  }
+  expect_identical(attr(make_null(), "evaluator"), tf::tf_approx_spline)
+  # ... but a literal NULL requests the default
+  expect_identical(
+    attr(tfd(1:5, evaluator = NULL), "evaluator"),
+    tf_approx_linear
+  )
+})
+
+test_that("tf_jiggle() uses an explicit evaluator also for empty input (#323)", {
+  x <- tfd(1:5, evaluator = tf_approx_spline)
+  ret <- tf_jiggle(x[0], evaluator = "tf_approx_nocb")
+  expect_identical(attr(ret, "evaluator"), tf_approx_nocb)
+  expect_identical(attr(tf_jiggle(x[0]), "evaluator"), tf_approx_spline)
+  expect_error(
+    tf_jiggle(x[0], evaluator = function(x) x),
+    "must be a function"
+  )
+})
+
+test_that("forwarding functions leave the other `...` alone (#323)", {
+  x <- as.tfd(1:5, , c(1, 5), evaluator = "tf_approx_spline")
+  expect_identical(attr(x, "evaluator"), tf_approx_spline)
+  y <- tf_interpolate(tfd(1:5), 1:5, , evaluator = "tf_approx_spline")
+  expect_identical(attr(y, "evaluator"), tf_approx_spline)
+  # unused arguments are not evaluated, as before
+  expect_no_error(as.tfd(1:5, ignored = stop("unused")))
+  # positional evaluators reach tfd() and are looked up from there: built-ins
+  # work, local functions don't (as before)
+  z <- as.tfd(1:5, NULL, NULL, "tf_approx_spline")
+  expect_identical(attr(z, "evaluator"), tf_approx_spline)
+  make <- function() {
+    ev <- make_offset_ev()
+    as.tfd(1:5, NULL, NULL, "ev")
+  }
+  expect_error(make(), "Can't find evaluator")
+  # abbreviations of `evaluator` are rejected instead of ignored
+  w <- tfd(c(1, 1.4, 2.3, 3.8, 5))
+  expect_error(
+    tf_warp(z, w, eva = "tf_approx_spline"),
+    "can't be abbreviated"
+  )
+  expect_error(
+    as.tfd(1:5, evaluat = "tf_approx_spline"),
+    "can't be abbreviated"
+  )
+  expect_error(
+    tf_interpolate(z, 1:5, ev = "tf_approx_spline"),
+    "can't be abbreviated"
+  )
+})
+
+test_that("tf_warp()/tf_align() check their `...` normally (#323)", {
+  x <- tfd((1:5)^2)
+  w <- tfd(c(1, 1.4, 2.3, 3.8, 5))
+  expect_error(
+    tf_align(x, w, keep_new_arg = TRUE, typo = TRUE),
+    class = "rlib_error_dots_unused"
+  )
+  expect_error(
+    tf_warp(x, w, evaluator = "does_not_exist_323"),
+    "Can't find evaluator function"
+  )
+  # a built-in name works with tf not attached
+  env <- new.env(parent = emptyenv())
+  env$tf_warp <- tf_warp
+  env$x <- x
+  env$w <- w
+  ret <- eval(quote(tf_warp(x, w, evaluator = tf_approx_spline)), env)
+  expect_identical(attr(ret, "evaluator"), tf_approx_spline)
+})
+
+test_that("tf_mv methods resolve the evaluator before the loop (#323)", {
+  w <- tfd(c(1, 1.4, 2.3, 3.8, 5))
+  make <- function() {
+    ev <- make_offset_ev()
+    x <- tfd(c(1, 4, 9, 16, 25))
+    mv <- tfd_mv(list(a = x, b = x))
+    list(
+      ev = ev,
+      warp = tf_warp(mv, w, evaluator = "ev"),
+      align = tf_align(mv, w, evaluator = "ev"),
+      rebase = tf_rebase(mv, mv, evaluator = "ev")
+    )
+  }
+  res <- make()
+  for (nm in c("warp", "align", "rebase")) {
+    for (comp in tf_components(res[[nm]])) {
+      expect_identical(attr(comp, "evaluator"), res$ev, info = nm)
+      expect_identical(attr(comp, "evaluator_name"), "ev", info = nm)
+    }
+  }
+})
+
+test_that("explicit NULL evaluators and mixed tf_combine() inputs (#323)", {
+  m <- m3()
+  a <- tfd(m, evaluator = tf_approx_spline)
+  # tfd_mv() from tfds: NULL keeps the components' evaluators, like tfd(<tfd>)
+  mv <- tfd_mv(list(a = a, b = tfd(m)), evaluator = NULL)
+  expect_identical(attr(tf_components(mv)$a, "evaluator"), tf_approx_spline)
+  expect_identical(attr(tf_components(mv)$b, "evaluator"), tf_approx_linear)
+  expect_identical(
+    attr(tfd(a, evaluator = NULL), "evaluator"),
+    tf_approx_spline
+  )
+  # tf_combine(): the first *tfd* input's evaluator, also after a tfb
+  grid <- seq(0, 1, length.out = 21)
+  x <- tfd(rbind(sin(3 * grid), cos(3 * grid)), arg = grid)
+  b <- tfb(tfd(x, arg = grid[seq(2, 20, 2)]), k = 7, verbose = FALSE)
+  s <- tfd(x, arg = grid[seq(1, 21, 2)], evaluator = tf_approx_spline)
+  for (ret in list(tf_combine(s, b), tf_combine(b, s))) {
+    expect_identical(attr(ret, "evaluator"), tf_approx_spline)
+  }
+})

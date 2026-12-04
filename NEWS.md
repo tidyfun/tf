@@ -112,27 +112,35 @@
   See the `evaluator` section of `?tfd` for the lookup and label rules.
   In detail:
   * `evaluator` also accepts `pkg::fn`, anonymous functions and functions
-    passed on by wrappers or `do.call()`; `evaluator = NULL` selects the
-    default. Its signature (`x`, `arg`, `evaluations`) is checked before it
-    is stored or used.
+    passed on by wrappers or `do.call()`. `evaluator = NULL` selects the
+    default for raw data and keeps the evaluator of the input where there is
+    one (except for `tf_rebase()`, see below). Its signature (`x`, `arg`,
+    `evaluations`, optionally `...`) is checked before it is stored or used.
+  * `as.tfd()`, `as.tfd_mv()`, `tf_interpolate()`, `tf_warp()`,
+    `tf_align()`, `tf_rebase()`, `tf_jiggle()` and `tf_invert()` have an
+    explicit `evaluator` argument after `...`: it must be written out in
+    full (abbreviations such as `eva =` are an error instead of being passed
+    on to `tfd()`).
   * The printed label is the name of the built-in evaluator if the function
     is one of them, however it was given; otherwise the string, bare name or
-    `pkg::fn` that was given, or `"<anonymous>"`.
+    `pkg::fn` that was given (with `" (local)"` appended for a local function
+    masking a built-in), or `"<anonymous>"`.
   * Arithmetic compares evaluators as functions, not by their labels: the
     same function under two names gives no message, two different anonymous
     functions do. `tf_combine()` now keeps the evaluator of its first `tfd`
     input (with the same message if the inputs differ) instead of using
     `tf_approx_linear`.
-  * `tf_warp()` and `tf_align()` keep the evaluator of `x` (or use an
-    `evaluator` given in `...`), `tfd_mv()` applies an explicit `evaluator`
-    to a list of `tfd`s, and `tf_rebase()` stores an `evaluator` given in
-    `...` also for `tfd` targets (`evaluator = NULL` means the default);
-    `tf_jiggle()` uses an `evaluator` given in `...` instead of ignoring it.
+  * `tf_warp()` and `tf_align()` store the evaluator of `x` (or the given
+    one) in the result instead of `tf_approx_linear`; their values are
+    computed as before. `tfd_mv()` applies an explicit `evaluator` to a list
+    of `tfd`s, and `tf_rebase()` stores a given `evaluator` also for `tfd`
+    targets (there, `evaluator = NULL` means `tf_approx_linear`);
+    `tf_jiggle()` stores a given `evaluator` instead of ignoring it.
     `tf_rebase(<tfb>, <tfd>, evaluator = fn)` works (#261).
   * Objects whose stored label does not match their stored function keep
-    using the stored function, except that stored copies of built-in
-    evaluators (e.g. from objects saved with an older version) are replaced
-    by the current built-in of that name.
+    using the stored function, except that `tfd`s re-built from objects with
+    stored copies of built-in evaluators (e.g. saved with an older version)
+    use the current built-in of that name.
 
 ## Bug fixes
 
@@ -180,7 +188,8 @@
   returned; before, construction or later operations failed with "object
   not found" (#323).
 * Built-in evaluators given by name work with tf loaded but not attached also
-  in `tfd(<tf>)`, `tf_interpolate()` and `tf_rebase()` (#323).
+  in `tfd(<tf>)`, `tf_interpolate()`, `tf_rebase()`, `tf_warp()` and
+  `tf_align()` (#323).
 * `lines()` and `points()` of `tf` and `tf_mv` objects without any non-`NA`
   function are a silent no-op instead of warning (#323).
 

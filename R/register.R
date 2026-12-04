@@ -27,8 +27,16 @@
 #' @param x `tf` vector of functions. For `tf_warp()`, these should be
 #'   registered/aligned functions and unaligned functions for `tf_align()`.
 #' @param warp `tf` vector of warping functions used for transformation. See Details.
-#' @param ... additional arguments passed to [tfd()]. An `evaluator` given
-#'   here is used for the result instead of the one of `x`.
+#' @param ... additional arguments passed to [tfd()].
+#' @param evaluator for `tfd`: an evaluator (in the forms accepted by [tfd()])
+#'   for the result. The values are computed as before #323: `tf_warp()`
+#'   interpolates the warped functions with this evaluator, or with
+#'   `tf_approx_linear` if it is omitted; `tf_align()` re-evaluates on the
+#'   input grid (`keep_new_arg = FALSE`) with this evaluator, or else with the
+#'   evaluator of `x` for warps that are not domain-preserving and with
+#'   `tf_approx_linear` for domain-preserving ones. The result stores this
+#'   evaluator, or the one of `x` if it is omitted or `NULL`. Must be written
+#'   out in full.
 #' @param keep_new_arg keep new `arg` values after (un)warping or return
 #'   `tfd` vector on `arg` values of the input (default `FALSE` is the latter)? See Details.
 #' @returns
@@ -61,7 +69,8 @@
 #' @export
 #' @author Maximilian Muecke, Fabian Scheipl, Claude Opus 4.6
 #' @family registration functions
-tf_warp <- function(x, warp, ...) {
+tf_warp <- function(x, warp, ..., evaluator) {
+  check_evaluator_not_abbreviated(...)
   rlang::check_dots_used()
   warp <- coerce_warp_to_tfd(warp)
   assert_warp(warp, x)
@@ -71,25 +80,21 @@ tf_warp <- function(x, warp, ...) {
 # Re-evaluate a warped/aligned result on the input's grid, carrying the
 # INPUT's domain so results keep `tf_domain(x)` (#266). Shared by the
 # `keep_new_arg = FALSE` paths of tf_warp.tfd and tf_align.tfd.
-retfd_keep_domain <- function(ret, arg, domain, dots) {
-  dots$domain <- dots$domain %||% domain
-  do.call(tfd, c(list(ret, arg = arg), dots))
-}
-
-# the `...` of tf_warp()/tf_align(), with `evaluator` resolved once where the
-# user wrote it and defaulting to the stored evaluator of `x` (#323)
-warp_dots <- function(x, ..., .env, .call = caller_env()) {
-  dots <- resolve_dots_evaluator(..., .env = .env, .call = .call)
-  dots$evaluator <- dots$evaluator %||%
-    stored_evaluator(x) %||%
-    default_evaluator()
-  dots
+retfd_keep_domain <- function(ret, arg, domain, ...) {
+  if ("domain" %in% ...names()) {
+    return(tfd(ret, arg = arg, ...))
+  }
+  tfd(ret, arg = arg, domain = domain, ...)
 }
 
 #' @rdname tf_warp
 #' @export
-tf_warp.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
+tf_warp.tfd <- function(x, warp, ..., keep_new_arg = FALSE, evaluator) {
   assert_flag(keep_new_arg)
+  check_evaluator_not_abbreviated(...)
+  explicit <- if (!missing(evaluator)) {
+    resolve_evaluator(enquo(evaluator), \() evaluator, env = caller_env())
+  }
   arg <- tf_arg(x)
   domain <- tf_domain(x)
   warp <- tfd(warp, arg = arg)
@@ -97,22 +102,35 @@ tf_warp.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
     tf_evaluations(warp),
     \(vals) stabilize_warp_values(vals, domain)
   )
-  dots <- warp_dots(x, ..., .env = caller_env())
-  ret <- do.call(
-    tfd,
-    c(list(tf_evaluations(x), warp_evals, domain = domain), dots)
-  )
-
+  # computed as before #323 (with the explicit evaluator or linear
+  # interpolation); the result stores the evaluator of `x` unless one is given
+  ret <- inject(tfd(
+    tf_evaluations(x),
+    warp_evals,
+    domain = domain,
+    ...,
+    evaluator = !!(explicit %||% default_evaluator())
+  ))
   if (!keep_new_arg) {
-    ret <- retfd_keep_domain(ret, arg, domain, dots)
+    ret <- retfd_keep_domain(ret, arg, domain, ...)
   }
-  ret
+  set_stored_evaluator(
+    ret,
+    explicit %||% stored_evaluator(x) %||% default_evaluator()
+  )
 }
 
 #' @rdname tf_warp
 #' @export
-tf_warp.tfb <- function(x, warp, ...) {
-  dots <- resolve_dots_evaluator(..., .env = caller_env())
+tf_warp.tfb <- function(x, warp, ..., evaluator) {
+  dots <- list(...)
+  if (!missing(evaluator)) {
+    dots["evaluator"] <- list(resolve_evaluator(
+      enquo(evaluator),
+      \() evaluator,
+      env = caller_env()
+    ))
+  }
   apply_tfb_warp(tf_warp, x = x, warp = warp, dots = dots)
 }
 
@@ -134,7 +152,8 @@ tf_warp.tfb <- function(x, warp, ...) {
 #' aligned <- tf_align(x, warps)
 #' plot(aligned, col = 1:3)
 #' @export
-tf_align <- function(x, warp, ...) {
+tf_align <- function(x, warp, ..., evaluator) {
+  check_evaluator_not_abbreviated(...)
   rlang::check_dots_used()
   warp <- coerce_warp_to_tfd(warp)
   assert_warp(warp, x)
@@ -142,8 +161,12 @@ tf_align <- function(x, warp, ...) {
 }
 #' @rdname tf_align
 #' @export
-tf_align.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
+tf_align.tfd <- function(x, warp, ..., keep_new_arg = FALSE, evaluator) {
   assert_flag(keep_new_arg)
+  check_evaluator_not_abbreviated(...)
+  explicit <- if (!missing(evaluator)) {
+    resolve_evaluator(enquo(evaluator), \() evaluator, env = caller_env())
+  }
   if (length(x) != length(warp)) {
     cli::cli_abort("{.arg x} and {.arg warp} must have the same length.")
   }
@@ -167,7 +190,6 @@ tf_align.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
   #   - Expansion: warp values extend OUTSIDE domain (shift)
   #   - Shrinkage: warp values stay in PROPER SUBSET (scale with a < 1)
   is_non_domain_preserving <- is_non_domain_preserving_warp(warp_evals, domain)
-  dots <- warp_dots(x, ..., .env = caller_env())
 
   if (is_non_domain_preserving) {
     # For warps that go outside the domain (true affine warps), compute x(h(t))
@@ -178,7 +200,7 @@ tf_align.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
       x_evals = x_evals,
       warp_evals = warp_evals,
       domain = domain,
-      evaluator = dots$evaluator
+      evaluator = stored_evaluator(x) %||% default_evaluator()
     )
   } else {
     # Original approach for domain-preserving warps
@@ -186,20 +208,34 @@ tf_align.tfd <- function(x, warp, ..., keep_new_arg = FALSE) {
       x_evals = x_evals,
       warp_evals = warp_evals,
       arg_list = arg_list,
-      domain = domain,
-      evaluator = dots$evaluator
+      domain = domain
     )
   }
+  # computed as before #323 (see @param evaluator); the result stores the
+  # evaluator of `x` unless one is given
   if (!keep_new_arg) {
     # Re-evaluate on the input grid (evaluator returns NA outside valid range)
-    ret <- retfd_keep_domain(ret, arg, domain, dots)
+    if (!is.null(explicit)) {
+      ret <- set_stored_evaluator(ret, explicit)
+    }
+    ret <- retfd_keep_domain(ret, arg, domain, ...)
   }
-  ret
+  set_stored_evaluator(
+    ret,
+    explicit %||% stored_evaluator(x) %||% default_evaluator()
+  )
 }
 #' @rdname tf_align
 #' @export
-tf_align.tfb <- function(x, warp, ...) {
-  dots <- resolve_dots_evaluator(..., .env = caller_env())
+tf_align.tfb <- function(x, warp, ..., evaluator) {
+  dots <- list(...)
+  if (!missing(evaluator)) {
+    dots["evaluator"] <- list(resolve_evaluator(
+      enquo(evaluator),
+      \() evaluator,
+      env = caller_env()
+    ))
+  }
   apply_tfb_warp(tf_align, x = x, warp = warp, dots = dots)
 }
 

@@ -3,21 +3,25 @@
 # A tfd stores its evaluator as a function (`attr(x, "evaluator")`) plus a
 # short label for printing (`attr(x, "evaluator_name")`). The function is
 # resolved ONCE, where the user wrote the argument, by the tf function the
-# user called (a `tfd()` method, `tf_evaluator<-`, or an entry point that
-# forwards `...` to `tfd()`). Afterwards, the resolved (function, label) pair
-# travels as a `tf_resolved_evaluator` object through inner dispatch and
-# internal re-construction, so evaluators defined in a local scope keep
-# working.
+# user called: a `tfd()` / `tfd_mv()` method, `tf_evaluator<-`, or a tf
+# function with an explicit `evaluator` argument after `...` (e.g.
+# `as.tfd()`, `tf_interpolate()`, `tf_warp()`, `tf_rebase()`). Afterwards,
+# the resolved (function, label) pair travels as a `tf_resolved_evaluator`
+# object through inner dispatch and internal re-construction, so evaluators
+# defined in a local scope keep working.
 #
 # Lookup rules for a bare name or a string: what ordinary evaluation finds in
 # the caller's environment is used if it is a function; otherwise (not found,
-# or not a function, e.g. a data column) a *function* of that name is looked
-# up from there upwards (like `get(mode = "function")`), then in tf's
-# namespace (so built-ins work with tf loaded but not attached).
+# or not a function, e.g. a data column or `NULL`) a *function* of that name
+# is looked up from there upwards (like `get(mode = "function")`), then in
+# tf's namespace (so built-ins work with tf loaded but not attached). As
+# before #323, a string may name a variable holding the name of the function
+# (one level of indirection). Each binding is read at most once.
 #
 # Labels: a function identical to a built-in gets the built-in's name;
-# otherwise a string, bare name or `pkg::fn` gives that text; anything else
-# is "<anonymous>".
+# otherwise a string, bare name or `pkg::fn` gives that text (with " (local)"
+# appended if that text is a built-in's name); anything else is
+# "<anonymous>".
 
 builtin_evaluator_names <- function() {
   c(
@@ -69,6 +73,13 @@ stored_evaluator <- function(x) {
   new_resolved_evaluator(fun, name)
 }
 
+# set the stored evaluator of tfd `x` to the resolved pair `evaluator`
+set_stored_evaluator <- function(x, evaluator) {
+  attr(x, "evaluator") <- evaluator$fun
+  attr(x, "evaluator_name") <- evaluator$name
+  x
+}
+
 # the stored evaluator of the first tfd in the list `tfs` (the default if
 # there is none), with a message if the other tfds use different evaluator
 # functions (compared after built-in normalization, see stored_evaluator()).
@@ -98,24 +109,58 @@ pick_evaluator <- function(tfs) {
   ret
 }
 
-# find a function called `name`: what evaluation finds from `env`, if it is a
-# function; else the first function of that name from `env` upwards; else in
-# tf's namespace. Returns NULL if there is none.
-find_evaluator_function <- function(name, env) {
-  found <- get0(name, envir = env)
-  if (is.function(found)) {
-    return(found)
+# look up `name` from `env` upwards, reading each binding at most once.
+# Returns `found` (is there a binding?), `value` (what ordinary evaluation
+# gives) and `fun` (the first function of that name from `env` upwards, else
+# in tf's namespace, else NULL).
+lookup_evaluator_name <- function(name, env) {
+  found <- FALSE
+  value <- NULL
+  fun <- NULL
+  while (!identical(env, emptyenv())) {
+    if (exists(name, envir = env, inherits = FALSE)) {
+      v <- get(name, envir = env, inherits = FALSE)
+      if (!found) {
+        found <- TRUE
+        value <- v
+      }
+      if (is.function(v)) {
+        fun <- v
+        break
+      }
+    }
+    env <- parent.env(env)
   }
-  get0(name, envir = env, mode = "function") %||%
-    get0(name, envir = tf_namespace(), mode = "function")
+  fun <- fun %||% get0(name, envir = tf_namespace(), mode = "function")
+  list(found = found, value = value, fun = fun)
 }
 
+# label for the evaluator function `fun` given as `text` (a name, or NULL)
+evaluator_label <- function(fun, text = NULL) {
+  builtin <- builtin_evaluator_name(fun)
+  if (!is.null(builtin)) {
+    return(builtin)
+  }
+  if (is.null(text)) {
+    return("<anonymous>")
+  }
+  if (text %in% builtin_evaluator_names()) {
+    # a local function masking a built-in: don't let stored_evaluator() swap
+    # it for the built-in later
+    return(paste(text, "(local)"))
+  }
+  text
+}
+
+# the same check as before #323: exactly the arguments x, arg, evaluations
+# (in any order), plus optionally `...`
 check_evaluator_signature <- function(fun, arg, call) {
-  formals_ok <- setequal(
-    names(formals(args(fun)) %||% list()),
-    c("x", "arg", "evaluations")
+  ok <- checkmate::check_function(
+    fun,
+    args = c("x", "arg", "evaluations"),
+    nargs = 3
   )
-  if (!formals_ok) {
+  if (!isTRUE(ok)) {
     cli::cli_abort(
       c(
         "{.arg {arg}} must be a function with arguments {.arg x}, {.arg arg} and {.arg evaluations}.",
@@ -125,6 +170,32 @@ check_evaluator_signature <- function(fun, arg, call) {
     )
   }
   invisible(fun)
+}
+
+new_checked_evaluator <- function(fun, text, arg, call) {
+  label <- evaluator_label(fun, text)
+  if (!label %in% builtin_evaluator_names()) {
+    check_evaluator_signature(fun, arg, call)
+  }
+  new_resolved_evaluator(fun, label)
+}
+
+abort_evaluator_not_found <- function(name, call) {
+  cli::cli_abort("Can't find evaluator function {.val {name}}.", call = call)
+}
+
+# resolve the name `name` (a string) from `env`: a function of that name, or
+# (if `alias`) the function named by a string variable of that name
+resolve_evaluator_name <- function(name, env, arg, call, alias = TRUE) {
+  lk <- lookup_evaluator_name(name, env)
+  if (!is.null(lk$fun)) {
+    return(new_checked_evaluator(lk$fun, name, arg, call))
+  }
+  if (alias && is_string(lk$value)) {
+    # (as before #323: a string naming a variable that holds the name)
+    return(resolve_evaluator_name(lk$value, env, arg, call, alias = FALSE))
+  }
+  abort_evaluator_not_found(name, call)
 }
 
 # turn a value (function, string, resolved pair or NULL) into a resolved
@@ -141,23 +212,7 @@ as_resolved_evaluator <- function(
     return(value)
   }
   if (is_string(value)) {
-    fun <- find_evaluator_function(value, env)
-    if (is.null(fun)) {
-      # (as before #323: a string naming a variable that holds the name)
-      alias <- get0(value, envir = env)
-      if (is_string(alias) && !identical(alias, value)) {
-        return(as_resolved_evaluator(alias, alias, env, arg, call))
-      }
-      cli::cli_abort(
-        "Can't find evaluator function {.val {value}}.",
-        call = call
-      )
-    }
-    label <- builtin_evaluator_name(fun)
-    if (is.null(label)) {
-      check_evaluator_signature(fun, arg, call)
-    }
-    return(new_resolved_evaluator(fun, label %||% value))
+    return(resolve_evaluator_name(value, env, arg, call))
   }
   if (!is.function(value)) {
     cli::cli_abort(
@@ -168,27 +223,16 @@ as_resolved_evaluator <- function(
       call = call
     )
   }
-  label <- builtin_evaluator_name(value)
-  if (is.null(label)) {
-    check_evaluator_signature(value, arg, call)
-    label <- if (is_symbol(expr)) {
-      as_string(expr)
-    } else if (is_call(expr, c("::", ":::"))) {
-      paste(deparse(expr), collapse = "")
-    } else {
-      "<anonymous>"
-    }
-    if (label %in% builtin_evaluator_names()) {
-      # a local function masking a built-in: don't let stored_evaluator()
-      # swap it for the built-in later
-      label <- paste(label, "(local)")
-    }
+  text <- if (is_symbol(expr)) {
+    as_string(expr)
+  } else if (is_call(expr, c("::", ":::"))) {
+    paste(deparse(expr), collapse = "")
   }
-  new_resolved_evaluator(value, label)
+  new_checked_evaluator(value, text, arg, call)
 }
 
 # resolve a captured `evaluator` argument:
-# * `quo`: from `enquo()` (or `enquos()`), for the expression and its env,
+# * `quo`: from `enquo()`, for the expression and its env,
 # * `value`: a function forcing the argument's promise (so it is evaluated
 #   exactly once, with ordinary R semantics); if NULL, `quo` is evaluated,
 # * `env`: fallback for literal strings, i.e. the frame that called the
@@ -207,7 +251,7 @@ resolve_evaluator <- function(
     expr <- quo_get_expr(expr)
   }
   if (is_resolved_evaluator(expr)) {
-    # already resolved, e.g. passed on by do.call() in inner dispatch
+    # already resolved, e.g. passed on by inject() or do.call()
     return(expr)
   }
   if (identical(qenv, emptyenv())) {
@@ -215,25 +259,27 @@ resolve_evaluator <- function(
   }
   if (is_symbol(expr)) {
     # a bare name: like ordinary evaluation, but if that does not give a
-    # function (or a resolved pair / NULL), look for a function of that name
-    # (as `get(mode = "function")`), then use a string value as a name
+    # function (or a resolved pair), look for a function of that name (as
+    # `get(mode = "function")`); then a NULL value requests the default and a
+    # string value is used as the name of the function
     name <- as_string(expr)
-    not_found <- new.env(parent = emptyenv())
-    found <- get0(name, envir = qenv, ifnotfound = not_found)
-    if (is.function(found) || is_resolved_evaluator(found) || is.null(found)) {
-      return(as_resolved_evaluator(found, expr, qenv, arg, call))
+    lk <- lookup_evaluator_name(name, qenv)
+    if (is_resolved_evaluator(lk$value)) {
+      return(lk$value)
     }
-    fun <- find_evaluator_function(name, qenv)
-    if (!is.null(fun)) {
-      return(as_resolved_evaluator(fun, expr, qenv, arg, call))
+    if (is.function(lk$value)) {
+      return(new_checked_evaluator(lk$value, name, arg, call))
     }
-    if (is_string(found)) {
-      return(as_resolved_evaluator(found, expr, qenv, arg, call))
+    if (!is.null(lk$fun)) {
+      return(new_checked_evaluator(lk$fun, name, arg, call))
     }
-    cli::cli_abort(
-      "Can't find evaluator function {.val {name}}.",
-      call = call
-    )
+    if (lk$found && is.null(lk$value)) {
+      return(NULL)
+    }
+    if (is_string(lk$value)) {
+      return(resolve_evaluator_name(lk$value, qenv, arg, call, alias = FALSE))
+    }
+    abort_evaluator_not_found(name, call)
   }
   value <- if (!is_call(expr)) {
     # a value (literal string, NULL, or a function / resolved pair inlined
@@ -247,31 +293,28 @@ resolve_evaluator <- function(
   as_resolved_evaluator(value, expr, qenv, arg, call)
 }
 
-# evaluate `...` once and resolve an `evaluator` among them where the user
-# wrote it. For tf functions that forward `...` to `tfd()`. Returns a named
-# list of the values of `...` (with `evaluator` as a resolved pair, also if
-# it was NULL) -- `"evaluator" %in% names(.)` tells whether it was supplied.
-resolve_dots_evaluator <- function(..., .env, .call = caller_env()) {
-  n <- ...length()
-  nms <- ...names() %||% rep("", n)
-  nms[is.na(nms)] <- ""
-  i <- match("evaluator", nms)
-  vals <- vector("list", n)
-  for (j in seq_len(n)) {
-    if (is.na(i) || j != i) vals[j] <- list(...elt(j))
+# for tf functions with an `evaluator` argument after `...` (which therefore
+# can't be abbreviated): abort for abbreviations in `...`, which reached
+# `tfd()` before #323 and would now be ignored.
+check_evaluator_not_abbreviated <- function(..., call = caller_env()) {
+  nms <- ...names()
+  if (is.null(nms)) {
+    return(invisible())
   }
-  if (!is.na(i)) {
-    quos <- enquos(...)
-    vals[i] <- list(resolve_evaluator(
-      quos[[i]],
-      value = function() ...elt(i),
-      env = .env,
-      call = .call
-    ))
-    # mark the promise as used (for `check_dots_used()`): for names and
-    # literals, the resolver does not force it; a call is already forced
-    try(...elt(i), silent = TRUE)
+  abbrev <- nms[
+    !is.na(nms) &
+      nzchar(nms) &
+      nms != "evaluator" &
+      startsWith("evaluator", nms)
+  ]
+  if (length(abbrev)) {
+    cli::cli_abort(
+      c(
+        "Argument {.arg {abbrev[1]}} can't be abbreviated here.",
+        i = "Use {.code evaluator = } instead."
+      ),
+      call = call
+    )
   }
-  names(vals) <- nms
-  vals
+  invisible()
 }

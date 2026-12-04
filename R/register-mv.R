@@ -14,13 +14,36 @@ mv_registration_signal <- function(x, ref_component = 1L) {
 }
 
 #' @export
-tf_warp.tf_mv <- function(x, warp, ...) {
-  map_components(x, \(comp) tf_warp(comp, warp, ...))
+tf_warp.tf_mv <- function(x, warp, ..., evaluator) {
+  if (missing(evaluator)) {
+    return(map_components(x, \(comp) tf_warp(comp, warp, ...)))
+  }
+  # resolved once, before the loop over the components (#323)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
+  map_components(
+    x,
+    \(comp) inject(tf_warp(comp, warp, ..., evaluator = !!evaluator))
+  )
 }
 
 #' @export
-tf_align.tf_mv <- function(x, warp, ...) {
-  map_components(x, \(comp) tf_align(comp, warp, ...))
+tf_align.tf_mv <- function(x, warp, ..., evaluator) {
+  if (missing(evaluator)) {
+    return(map_components(x, \(comp) tf_align(comp, warp, ...)))
+  }
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
+  map_components(
+    x,
+    \(comp) inject(tf_align(comp, warp, ..., evaluator = !!evaluator))
+  )
 }
 
 #' @export

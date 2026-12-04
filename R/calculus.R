@@ -73,17 +73,25 @@ tf_invert <- function(x, ...) {
 }
 
 #' @export
-tf_invert.tfd <- function(x, ...) {
+tf_invert.tfd <- function(x, ..., evaluator) {
   assert_tfd(x)
   assert_monotonic(x)
+  check_evaluator_not_abbreviated(...)
 
   arg <- ensure_list(tf_arg(x))
   if (length(x) > 1 && length(arg) == 1) {
     arg <- rep(arg, length(x))
   }
-  # an `evaluator` in `...` is resolved where the user wrote it (#323)
-  dots <- resolve_dots_evaluator(..., .env = caller_env())
-  do.call(tfd, c(list(arg, arg = tf_evaluations(x)), dots))
+  if (missing(evaluator)) {
+    return(tfd(arg, arg = tf_evaluations(x), ...))
+  }
+  # resolved here, where the caller's environment is known (#323)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
+  inject(tfd(arg, arg = tf_evaluations(x), ..., evaluator = !!evaluator))
 }
 
 #' @export

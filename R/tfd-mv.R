@@ -420,19 +420,37 @@ as.tfd_mv <- function(data, ...) UseMethod("as.tfd_mv")
 
 #' @rdname tfd_mv
 #' @export
-as.tfd_mv.default <- function(data, ...) {
-  # resolve an `evaluator` here, where the caller's environment is known (#323)
-  dots <- resolve_dots_evaluator(..., .env = caller_env())
-  do.call(tfd_mv, c(list(data), dots))
+as.tfd_mv.default <- function(data, ..., evaluator) {
+  check_evaluator_not_abbreviated(...)
+  if (missing(evaluator)) {
+    return(tfd_mv(data, ...))
+  }
+  # resolved here, where the caller's environment is known (#323)
+  evaluator <- resolve_evaluator(
+    enquo(evaluator),
+    \() evaluator,
+    env = caller_env()
+  )
+  inject(tfd_mv(data, ..., evaluator = !!evaluator))
 }
 
 #' @rdname tfd_mv
 #' @export
-as.tfd_mv.tf_mv <- function(data, ...) {
-  dots <- resolve_dots_evaluator(..., .env = caller_env())
-  components <- map(
-    tf_components(data),
-    \(comp) do.call(as.tfd, c(list(comp), dots))
-  )
+as.tfd_mv.tf_mv <- function(data, ..., evaluator) {
+  check_evaluator_not_abbreviated(...)
+  components <- if (missing(evaluator)) {
+    map(tf_components(data), \(comp) as.tfd(comp, ...))
+  } else {
+    # resolved once, before the loop over the components (#323)
+    evaluator <- resolve_evaluator(
+      enquo(evaluator),
+      \() evaluator,
+      env = caller_env()
+    )
+    map(
+      tf_components(data),
+      \(comp) inject(as.tfd(comp, ..., evaluator = !!evaluator))
+    )
+  }
   new_tf_mv(components, domain = tf_domain(data))
 }

@@ -9,7 +9,7 @@
 \usage{
 tf_jiggle(f, amount = 0.4, ...)
 
-\method{tf_jiggle}{tf_mv}(f, amount = 0.4, same_arg = TRUE, ...)
+\method{tf_jiggle}{tf_mv}(f, amount = 0.4, same_arg = TRUE, ..., evaluator)
 
 tf_sparsify(f, dropout = 0.5, ...)
 
@@ -28,6 +28,10 @@ than 0.5.}
 \item{same_arg}{for \code{tf_mv} objects, should all components receive the same
 random argument-grid changes? Defaults to \code{TRUE}; use \code{FALSE} to jitter or
 sparsify each component independently.}
+
+\item{evaluator}{for \code{tf_jiggle}: the evaluator stored in the result, in
+the forms accepted by \code{\link[=tfd]{tfd()}}; if omitted or \code{NULL}, the one of \code{f}.
+Must be written out in full.}
 
 \item{dropout}{what proportion of values of \code{f} to drop, on average. Defaults to half.}
 }

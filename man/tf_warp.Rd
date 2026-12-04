@@ -6,11 +6,11 @@
 \alias{tf_warp.tfb}
 \title{Elastic Deformation: warp and align \code{tf} vectors}
 \usage{
-tf_warp(x, warp, ...)
+tf_warp(x, warp, ..., evaluator)
 
-\method{tf_warp}{tfd}(x, warp, ..., keep_new_arg = FALSE)
+\method{tf_warp}{tfd}(x, warp, ..., keep_new_arg = FALSE, evaluator)
 
-\method{tf_warp}{tfb}(x, warp, ...)
+\method{tf_warp}{tfb}(x, warp, ..., evaluator)
 }
 \arguments{
 \item{x}{\code{tf} vector of functions. For \code{tf_warp()}, these should be
@@ -18,8 +18,17 @@ registered/aligned functions and unaligned functions for \code{tf_align()}.}
 
 \item{warp}{\code{tf} vector of warping functions used for transformation. See Details.}
 
-\item{...}{additional arguments passed to \code{\link[=tfd]{tfd()}}. An \code{evaluator} given
-here is used for the result instead of the one of \code{x}.}
+\item{...}{additional arguments passed to \code{\link[=tfd]{tfd()}}.}
+
+\item{evaluator}{for \code{tfd}: an evaluator (in the forms accepted by \code{\link[=tfd]{tfd()}})
+for the result. The values are computed as before #323: \code{tf_warp()}
+interpolates the warped functions with this evaluator, or with
+\code{tf_approx_linear} if it is omitted; \code{tf_align()} re-evaluates on the
+input grid (\code{keep_new_arg = FALSE}) with this evaluator, or else with the
+evaluator of \code{x} for warps that are not domain-preserving and with
+\code{tf_approx_linear} for domain-preserving ones. The result stores this
+evaluator, or the one of \code{x} if it is omitted or \code{NULL}. Must be written
+out in full.}
 
 \item{keep_new_arg}{keep new \code{arg} values after (un)warping or return
 \code{tfd} vector on \code{arg} values of the input (default \code{FALSE} is the latter)? See Details.}
