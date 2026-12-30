@@ -200,6 +200,8 @@
   the basis, which gave wrong derivatives if `arg` was spaced differently or
   covered a different range than the original grid, and failed for `arg`s with
   fewer than `k` points (#328).
+* `tf_derive()` for `tfb_spline` (with identity link) with a new `arg` now keeps
+  the domain of the input instead of shrinking it to the range of `arg` (#328).
 * Curve, component and argument names that match formal arguments of
   `rbind()`, `cbind()`, `c()`, `rbind.data.frame()`, `vctrs::data_frame()`,
   `vctrs::vec_c()` or internal helpers (e.g. `"deparse.level"`,
