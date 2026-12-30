@@ -289,8 +289,7 @@ test_that("function-wise moments agree for equivalent forms of arg (#318)", {
     expect_equal(f(yb, rev(yb), arg = list(a)), ref)
     expect_equal(f(yb, rev(yb), arg = rep(list(a), 3)), ref)
   }
-  # also for an antiderivative basis, whose values depend on the evaluation
-  # grid (#328)
+  # also for an antiderivative basis (#328)
   g <- seq(0, 1, length.out = 11)
   x <- tfd(rbind(sin(2 * pi * g), cos(2 * pi * g), sin(3 * pi * g)), arg = g)
   z <- suppressMessages(

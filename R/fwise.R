@@ -174,8 +174,8 @@ tf_fmean <- function(x, arg = tf_arg(x)) {
 tf_fmean.default <- function(x, arg = tf_arg(x)) {
   assert_tf(x)
   assert_arg(arg = arg, x = x)
-  # tfd() instead of tf_interpolate(): the tfb-method of the latter only keeps
-  # the first of several per-function `arg`s (#327)
+  # tfd() instead of tf_interpolate(): the tfb-method of the latter does not
+  # accept different per-function `arg`s (#327)
   x_ <- tfd(x, arg = arg)
   arg <- ensure_list(arg)
   len <- map_dbl(arg, \(x) max(x) - min(x))

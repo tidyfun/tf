@@ -1,6 +1,6 @@
 smooth_spec_wrapper <- function(spec, deriv = 0, eps = 1e-6) {
-  assert_int(deriv, lower = -1, upper = 2)
-  assert_true(eps > 0)
+  assert_int(deriv, lower = 0, upper = 2)
+  if (deriv > 0) assert_true(eps > 0)
 
   if (deriv == 0) {
     function(arg) {
@@ -15,7 +15,8 @@ smooth_spec_wrapper <- function(spec, deriv = 0, eps = 1e-6) {
         object = spec,
         data = data_frame0(arg = c(arg + eps, arg - eps))
       )
-      (X[seq_along(arg), ] - X[-seq_along(arg), ]) / (2 * eps)
+      (X[seq_along(arg), , drop = FALSE] - X[-seq_along(arg), , drop = FALSE]) /
+        (2 * eps)
     }
   } else if (deriv == 2) {
     function(arg) {
@@ -24,27 +25,63 @@ smooth_spec_wrapper <- function(spec, deriv = 0, eps = 1e-6) {
         object = spec,
         data = data_frame0(arg = c(arg + eps, arg, arg - eps))
       )
-      (X[1:g, ] - (2 * X[(g + 1):(2 * g), ]) + X[-(1:(2 * g)), ]) / eps^2
-    }
-  } else {
-    function(arg) {
-      # make sure quadrature runs over entire range up to the new arg
-      # --> have to re-use original grid
-      arg_orig <- spec$Xu[spec$Xu <= max(arg)]
-      arg_interleave <- sort_unique(c(arg_orig, arg))
-      new_args <- which(arg_interleave %in% arg)
-      X <- Predict.matrix(
-        object = spec,
-        data = data_frame0(arg = arg_interleave)
-      )
-      apply(
-        X,
-        2,
-        function(arg, x) cumsum(quad_trapez(arg, x)),
-        arg = arg_interleave
-      )[new_args, ]
+      i <- seq_len(g)
+      (X[i, , drop = FALSE] -
+        2 * X[g + i, , drop = FALSE] +
+        X[2 * g + i, , drop = FALSE]) /
+        eps^2
     }
   }
+}
+
+# Integrals of the basis functions from origin to `arg`. The value at a
+# point must not depend on the other points in `arg` (#328), so integrate over a
+# fixed partition once and only add the integral from the closest break to the
+# left of each point. 3-point Gauss-Legendre quadrature is exact for polynomials
+# up to degree 5, i.e. for piecewise cubics with knots in `breaks`.
+antiderivative_basis <- function(spec, breaks, origin) {
+  breaks <- sort_unique(breaks)
+  nodes <- c(-1, 0, 1) * sqrt(3 / 5)
+  weights <- c(5, 8, 5) / 9
+  integrate_basis <- function(from, to) {
+    half <- (to - from) / 2
+    mid <- (to + from) / 2
+    X <- Predict.matrix(
+      object = spec,
+      data = data_frame0(arg = c(outer(half, nodes) + mid))
+    )
+    index <- seq_along(from)
+    n <- length(from)
+    half *
+      (weights[1] *
+        X[index, , drop = FALSE] +
+        weights[2] * X[n + index, , drop = FALSE] +
+        weights[3] * X[2 * n + index, , drop = FALSE])
+  }
+  increments <- integrate_basis(head(breaks, -1), breaks[-1])
+  at_breaks <- rbind(0, apply(increments, 2, cumsum))
+  if (origin != breaks[1]) {
+    at_breaks <- sweep(at_breaks, 2, at_breaks[match(origin, breaks), ], "-")
+  }
+  function(arg) {
+    left <- findInterval(arg, breaks)
+    unname(at_breaks[left, , drop = FALSE] + integrate_basis(breaks[left], arg))
+  }
+}
+
+# Partition of the range of `arg` for antiderivative_basis(): contains the knots
+# of the basis (as far as `spec` has them) and the data grid, which are the knots
+# of thin plate splines, and is never coarse, for bases that aren't piecewise
+# polynomials.
+quadrature_breaks <- function(spec, arg, arg_data) {
+  limits <- range(arg)
+  knots <- unlist(spec[c("xp", "knots")], use.names = FALSE)
+  if (!is.null(spec$Xu)) {
+    # mgcv centers the knots of thin plate splines
+    knots <- c(knots, spec$Xu + c(spec$shift))
+  }
+  breaks <- c(arg, arg_data, knots, seq(limits[1], limits[2], length.out = 101))
+  breaks[breaks >= limits[1] & breaks <= limits[2]]
 }
 
 # utility functions for unpenalized spline representation: least squares & GLM:

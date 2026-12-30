@@ -19,7 +19,9 @@
 #'
 #' @param object an object inheriting from `tf`.
 #' @param arg a vector of argument values on which to evaluate the functions in
-#'   `object`.
+#'   `object`, or a list of such vectors, one for each function. `tfb`-objects
+#'   have one common grid for all functions, so different `arg`s for each
+#'   function are an error for these: use `tfd(object, arg = arg)` instead.
 #' @param ...  additional arguments handed over to `tfd` or `tfb`, for the
 #'   construction of the returned object.
 #' @param evaluator for `tfd`: the evaluator used to compute the values on
@@ -59,6 +61,15 @@ tf_interpolate <- function(object, arg, ...) UseMethod("tf_interpolate")
 tf_interpolate.tfb <- function(object, arg, ...) {
   assert_arg(arg, object)
   if (is.list(arg)) {
+    # a tfb has a single common grid. Compared exactly, not up to tolerance:
+    # anything else would silently evaluate on the wrong grid (#327)
+    arg <- unique(map(arg, as.double))
+    if (length(arg) > 1L) {
+      cli::cli_abort(c(
+        "Can't use different {.arg arg} for each function in a {.cls tfb}.",
+        i = "Use {.code tfd(object, arg = arg)} instead."
+      ))
+    }
     arg <- arg[[1]]
   }
   attr(object, "arg") <- arg

@@ -19,7 +19,9 @@ tf_interpolate(object, arg, ...)
 \item{object}{an object inheriting from \code{tf}.}
 
 \item{arg}{a vector of argument values on which to evaluate the functions in
-\code{object}.}
+\code{object}, or a list of such vectors, one for each function. \code{tfb}-objects
+have one common grid for all functions, so different \code{arg}s for each
+function are an error for these: use \code{tfd(object, arg = arg)} instead.}
 
 \item{...}{additional arguments handed over to \code{tfd} or \code{tfb}, for the
 construction of the returned object.}

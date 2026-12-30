@@ -52,7 +52,8 @@ For \code{definite = TRUE}, the definite integrals of the functions in
 anti-derivatives
 }
 \description{
-Integrals of \code{tf}-objects are computed by simple quadrature (trapezoid rule).
+Integrals of \code{tf}-objects are computed by simple quadrature (trapezoid rule),
+except for anti-derivatives of \code{tfb_spline}-objects, see details.\cr
 By default the scalar definite integral
 \eqn{\int^{upper}_{lower}f(s)ds} is returned (option \code{definite = TRUE}),
 alternatively for \code{definite = FALSE} the \emph{anti-derivative} on
@@ -69,6 +70,11 @@ would silently NA-poison the trapezoidal sum, because the default linear
 evaluator does not extrapolate. Pass explicit \code{lower} / \code{upper} to integrate
 over a fixed sub-interval, or switch to an extrapolating evaluator
 (e.g. \code{\link[=tf_approx_fill_extend]{tf_approx_fill_extend()}}) to integrate over the full domain.
+
+Anti-derivatives of \code{tfb_spline}-objects (with identity link) integrate the
+basis functions by Gauss-Legendre quadrature between their knots. This is
+exact for cubic splines and does not depend on \code{arg}, which only defines the
+grid of the returned object.
 }
 \examples{
 arg <- seq(0, 1, length.out = 11)
