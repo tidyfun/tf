@@ -299,6 +299,7 @@ tf_derive.tfb_spline <- function(f, arg = tf_arg(f), order = 1, ...) {
   attr(f, "basis") <- basis_constructor
   attr(f, "basis_label") <- deparse1(s_call, width.cutoff = 60)
   attr(f, "basis_args") <- s_args
+  attr(f, "arg") <- arg
   attr(f, "basis_matrix") <- basis_constructor(arg)
   attr(f, "basis_deriv") <- order
   attr(f, "domain") <- range(arg)

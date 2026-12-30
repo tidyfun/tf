@@ -281,3 +281,32 @@ test_that("indefinite integrals of irregular tfd named like rbind() formals (#32
     unname(tf_evaluations(int_ref))
   )
 })
+
+test_that("tf_derive & tf_integrate for tfb_spline store the new arg", {
+  set.seed(327)
+  f <- tfb(tf_rgp(3), k = 10, verbose = FALSE)
+  grid <- seq(0, 1, length.out = 21)
+  results <- list(
+    tf_derive(f, arg = grid),
+    tf_derive(f, arg = grid, order = 2),
+    tf_integrate(f, arg = grid, definite = FALSE)
+  )
+  for (res in results) {
+    expect_identical(tf_arg(res), grid)
+    expect_identical(nrow(attr(res, "basis_matrix")), length(grid))
+    expect_identical(dim(as.matrix(res)), c(3L, length(grid)))
+  }
+  # same derivative as on the original (finer) grid
+  fine <- tf_derive(f, arg = seq(0, 1, length.out = 201))
+  expect_equal(
+    as.matrix(results[[1]]),
+    as.matrix(fine, arg = grid),
+    tolerance = 1e-2,
+    ignore_attr = TRUE
+  )
+
+  # integration limits inside the domain become part of the grid
+  int <- tf_integrate(f, lower = 0.205, upper = 0.795, definite = FALSE)
+  expect_identical(range(tf_arg(int)), c(0.205, 0.795))
+  expect_identical(ncol(as.matrix(int)), length(tf_arg(int)))
+})

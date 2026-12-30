@@ -180,6 +180,14 @@
 
 ## Bug fixes
 
+* `tf_interpolate()` for `tfb` now aborts if `arg` is a list of different grids
+  for each function, which a `tfb` cannot represent. Previously, all functions
+  were silently evaluated on the first one. Use `tfd(object, arg = arg)`
+  instead (#327).
+* `tf_derive()` and `tf_integrate(definite = FALSE)` for `tfb_spline` now store
+  the `arg` they were computed on in the result. Previously, `tf_arg()` of the
+  result still returned the `arg` of the input if these differed, and e.g.
+  `as.matrix()` failed.
 * Curve, component and argument names that match formal arguments of
   `rbind()`, `cbind()`, `c()`, `rbind.data.frame()`, `vctrs::data_frame()`,
   `vctrs::vec_c()` or internal helpers (e.g. `"deparse.level"`,
