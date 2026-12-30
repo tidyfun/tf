@@ -188,6 +188,18 @@
   the `arg` they were computed on in the result. Previously, `tf_arg()` of the
   result still returned the `arg` of the input if these differed, and e.g.
   `as.matrix()` failed.
+* Antiderivatives of `tfb_spline` (`tf_integrate(definite = FALSE)`) are now
+  correct everywhere, for all spline bases. Values at points that are not in
+  `tf_arg()` were wrong and depended on which other points were evaluated in the
+  same call; antiderivatives for thin plate bases (`bs = "tp"`, `"ts"`)
+  were wrong on all points because integration started at the wrong point; and
+  `lower` / `upper` inside the domain failed or gave wrong results. Basis
+  functions are now integrated exactly (for cubic splines) instead of by the
+  trapezoid rule on `arg`, so on-grid values change slightly as well (#328).
+* `tf_derive()` for `tfb_spline` with a new `arg` no longer moves the knots of
+  the basis, which gave wrong derivatives if `arg` was spaced differently or
+  covered a different range than the original grid, and failed for `arg`s with
+  fewer than `k` points (#328).
 * Curve, component and argument names that match formal arguments of
   `rbind()`, `cbind()`, `c()`, `rbind.data.frame()`, `vctrs::data_frame()`,
   `vctrs::vec_c()` or internal helpers (e.g. `"deparse.level"`,

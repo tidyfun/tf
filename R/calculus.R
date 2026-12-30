@@ -284,17 +284,15 @@ tf_derive.tfb_spline <- function(f, arg = tf_arg(f), order = 1, ...) {
   }
   s_args <- attr(f, "basis_args")
   s_call <- as.call(c(quote(s), quote(arg), s_args))
-  s_spec <- eval(s_call)
-  spec_object <- smooth.construct(
-    s_spec,
-    data = data_frame0(arg = arg),
-    knots = NULL
-  )
+  # use the basis the coefficients were estimated for: setting it up anew for
+  # `arg` would move its knots
+  spec_object <- environment(attr(f, "basis"))$spec
   eps <- min(diff(arg)) / 1000
   basis_constructor <- smooth_spec_wrapper(
     spec_object,
     deriv = order,
-    eps = eps
+    eps = eps,
+    breaks = if (order == -1) quadrature_breaks(spec_object, arg, tf_arg(f))
   )
   attr(f, "basis") <- basis_constructor
   attr(f, "basis_label") <- deparse1(s_call, width.cutoff = 60)
@@ -327,7 +325,8 @@ tf_derive.tfb_fpc <- function(f, arg = tf_arg(f), order = 1, ...) {
 
 #' Integrals and anti-derivatives of functional data
 #'
-#' Integrals of `tf`-objects are computed by simple quadrature (trapezoid rule).
+#' Integrals of `tf`-objects are computed by simple quadrature (trapezoid rule),
+#' except for anti-derivatives of `tfb_spline`-objects, see details.\cr
 #' By default the scalar definite integral
 #' \eqn{\int^{upper}_{lower}f(s)ds} is returned (option `definite = TRUE`),
 #' alternatively for `definite = FALSE` the *anti-derivative* on
@@ -355,6 +354,11 @@ tf_derive.tfb_fpc <- function(f, arg = tf_arg(f), order = 1, ...) {
 #' evaluator does not extrapolate. Pass explicit `lower` / `upper` to integrate
 #' over a fixed sub-interval, or switch to an extrapolating evaluator
 #' (e.g. [tf_approx_fill_extend()]) to integrate over the full domain.
+#'
+#' Anti-derivatives of `tfb_spline`-objects (with identity link) integrate the
+#' basis functions by Gauss-Legendre quadrature between their knots. This is
+#' exact for cubic splines and does not depend on `arg`, which only defines the
+#' grid of the returned object.
 #' @examples
 #' arg <- seq(0, 1, length.out = 11)
 #' x <- tfd(rbind(arg, arg^2), arg = arg)
@@ -496,6 +500,8 @@ tf_integrate.tfb <- function(
   if (nrow(limits) > 1) {
     .NotYetImplemented()
   } # needs vd-data
+  # no (almost-)duplicate grid points, see tf_integrate.tfd()
+  limits <- map_dbl(as.numeric(limits), snap_to_grid, grid = arg)
   arg <- c(
     limits[1],
     arg[arg > limits[1] & arg < limits[2]],
