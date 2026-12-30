@@ -460,3 +460,100 @@ test_that("integration limits snap to the grid far from 0", {
     }
   }
 })
+
+test_that("spline derivatives on subgrids retain the fitted domain", {
+  g <- seq(0, 1, length.out = 51)
+  f <- tfb(
+    tfd(g, arg = g),
+    bs = "cr",
+    k = 10,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  for (at in list(c(0.2, 0.8), 0.5)) {
+    for (order in 1:2) {
+      d <- tf_derive(f, arg = at, order = order)
+      expect_identical(tf_domain(d), tf_domain(f))
+      expect_equal(tf_evaluate(d, arg = 0.1)[[1]], 2 - order, tolerance = 1e-6)
+      expect_identical(tf_domain(tfd(d)), tf_domain(f))
+    }
+  }
+})
+
+test_that("singleton spline antiderivatives are zero at the requested point", {
+  g <- seq(0, 1, length.out = 51)
+  f <- tfb(
+    tfd(g, arg = g),
+    bs = "cr",
+    k = 10,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  at <- c(0, 0.25, 0.75, 1)
+  for (origin in c(0, 0.53, 1)) {
+    int <- tf_derive(f, arg = origin, order = -1)
+    expect_identical(tf_domain(tfd(int)), tf_domain(f))
+    expect_equal(tf_evaluations(int)[[1]], 0)
+    expect_equal(tf_evaluate(int, arg = at)[[1]], (at^2 - origin^2) / 2)
+  }
+})
+
+test_that("spline derivatives use representable steps on shifted domains", {
+  x <- seq(0, 1, length.out = 51)
+  for (offset in c(1e9, 1e11, -1e13)) {
+    g <- offset + x
+    f <- tfb(
+      tfd(g - offset, arg = g),
+      bs = "cr",
+      k = 10,
+      penalized = FALSE,
+      verbose = FALSE
+    )
+    d <- tf_derive(f)
+    expect_equal(tf_evaluations(d)[[1]], rep(1, length(g)), tolerance = 1e-6)
+  }
+})
+
+test_that("second differences resolve curvature far from zero", {
+  offset <- -1e13
+  g <- offset + seq(0, 1, length.out = 51)
+  f <- tfb(
+    tfd((g - offset)^2, arg = g),
+    bs = "bs",
+    k = 10,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  d <- tf_derive(f, arg = offset + 0.5, order = 2)
+  expect_equal(tf_evaluations(d)[[1]], 2, tolerance = 1e-6)
+})
+
+test_that("snapping preserves narrow integration intervals", {
+  g <- seq(0, 1, length.out = 51)
+  x <- tfd(g, arg = g)
+  f <- tfb(x, bs = "cr", k = 10, penalized = FALSE, verbose = FALSE)
+  limits <- 0.5 + c(-1e-9, 1e-9)
+  for (y in list(x, f)) {
+    int <- tf_integrate(
+      y,
+      lower = limits[1],
+      upper = limits[2],
+      definite = FALSE
+    )
+    expect_identical(tf_domain(int), limits)
+    expect_equal(tail(tf_evaluations(int)[[1]], 1) / diff(limits), 0.5)
+  }
+})
+
+test_that("response-scale integration uses snapped limits throughout", {
+  g <- seq(0, 1, length.out = 101)
+  x <- tfd(exp(sin(2 * pi * g)), arg = g)
+  f <- tfb(x, family = Gamma(link = "log"), k = 10, verbose = FALSE)
+  int <- suppressMessages(tf_integrate(
+    f,
+    lower = 0.5 - 1e-9,
+    upper = 0.51 + 1e-9,
+    definite = FALSE
+  ))
+  expect_identical(tf_arg(int), g[51:52])
+})

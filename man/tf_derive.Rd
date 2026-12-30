@@ -24,7 +24,10 @@ tf_derive(f, arg, order = 1, ...)
 \arguments{
 \item{f}{a \code{tf}-object}
 
-\item{arg}{grid to use for the finite differences.}
+\item{arg}{grid to use for the finite differences. For identity-link
+splines, derivatives retain the fitted domain. With \code{order = -1}, the
+antiderivative is zero at \code{min(arg)} and has domain \code{range(arg)}, or
+the fitted domain if only one point is supplied.}
 
 \item{order}{order of differentiation. Maximal value for \code{tfb_spline} is 2.
 For \code{tfb_spline}-objects, \code{order = -1} yields integrals (used internally).}

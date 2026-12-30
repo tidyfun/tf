@@ -172,7 +172,10 @@ restore_na_entries <- function(
 #' @param f a `tf`-object
 #' @param order order of differentiation. Maximal value for `tfb_spline` is 2.
 #' For `tfb_spline`-objects, `order = -1` yields integrals (used internally).
-#' @param arg grid to use for the finite differences.
+#' @param arg grid to use for the finite differences. For identity-link
+#'   splines, derivatives retain the fitted domain. With `order = -1`, the
+#'   antiderivative is zero at `min(arg)` and has domain `range(arg)`, or
+#'   the fitted domain if only one point is supplied.
 #' @param ... not used
 #' @returns a `tf` (with the same `arg` for `tfd`-inputs, possibly different
 #'   `basis` for `tfb`-inputs, see details).
@@ -287,24 +290,28 @@ tf_derive.tfb_spline <- function(f, arg = tf_arg(f), order = 1, ...) {
   # use the basis the coefficients were estimated for: setting it up anew for
   # `arg` would move its knots
   spec_object <- environment(attr(f, "basis"))$spec
-  # Balance central difference truncation (h^2) and roundoff (eps / h^order)
-  # on the fitted domain, independently of the requested evaluation points.
-  eps <- if (order > 0) {
-    diff(tf_domain(f)) * .Machine$double.eps^(1 / (order + 2))
+  domain <- tf_domain(f)
+  basis_constructor <- if (order == -1) {
+    # A singleton defines the integration origin but cannot define a domain.
+    if (length(arg) > 1L) domain <- range(arg)
+    breaks <- quadrature_breaks(spec_object, c(domain, arg), tf_arg(f))
+    antiderivative_basis(spec_object, breaks, min(arg))
+  } else {
+    # Balance truncation and roundoff, then round up to a multiple of the
+    # floating-point spacing at the largest coordinate. This keeps both
+    # offsets representable even on a narrow domain far from zero.
+    step <- diff(domain) * .Machine$double.eps^(1 / (order + 2))
+    spacing <- 2^floor(log2(max(abs(domain)))) * .Machine$double.eps
+    step <- ceiling(step / spacing) * spacing
+    smooth_spec_wrapper(spec_object, deriv = order, eps = step)
   }
-  basis_constructor <- smooth_spec_wrapper(
-    spec_object,
-    deriv = order,
-    eps = eps,
-    breaks = if (order == -1) quadrature_breaks(spec_object, arg, tf_arg(f))
-  )
   attr(f, "basis") <- basis_constructor
   attr(f, "basis_label") <- deparse1(s_call, width.cutoff = 60)
   attr(f, "basis_args") <- s_args
   attr(f, "arg") <- arg
   attr(f, "basis_matrix") <- basis_constructor(arg)
   attr(f, "basis_deriv") <- order
-  attr(f, "domain") <- range(arg)
+  attr(f, "domain") <- domain
   f
 }
 
@@ -385,6 +392,13 @@ snap_to_grid <- function(value, grid) {
   if (abs(nearest - value) <= arg_tolerance(grid)) nearest else value
 }
 
+# Two distinct limits can be within tolerance of the same grid point.
+snap_limits <- function(grid, limits) {
+  limits <- as.numeric(limits)
+  snapped <- map_dbl(limits, snap_to_grid, grid = grid)
+  if (snapped[1] == snapped[2]) limits else snapped
+}
+
 #' @rdname tf_integrate
 #' @export
 tf_integrate.default <- function(f, arg, lower, upper, ...) .NotYetImplemented()
@@ -430,11 +444,7 @@ tf_integrate.tfd <- function(
   # the limit instead of inserting an (almost-)duplicate arg value, which
   # would construct an invalid tfd that later aborts with
   # "(Almost) non-unique `arg` values detected".
-  limits <- map2(
-    arg,
-    ensure_list(limits),
-    \(x, y) map_dbl(as.numeric(y), snap_to_grid, grid = x)
-  )
+  limits <- map2(arg, ensure_list(limits), snap_limits)
   arg <- map2(
     arg,
     limits,
@@ -501,11 +511,11 @@ tf_integrate.tfb <- function(
     .NotYetImplemented()
   } # needs vd-data
   # no (almost-)duplicate grid points, see tf_integrate.tfd()
-  limits <- map_dbl(as.numeric(limits), snap_to_grid, grid = arg)
+  limits <- snap_limits(arg, limits)
   arg <- c(
     limits[1],
     arg[arg > limits[1] & arg < limits[2]],
     limits[2]
   )
-  tf_derive(f, order = -1, arg = arg, lower = lower, upper = upper)
+  tf_derive(f, order = -1, arg = arg, lower = limits[1], upper = limits[2])
 }

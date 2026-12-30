@@ -1,6 +1,5 @@
-# `breaks`: only for antiderivatives (deriv = -1), see antiderivative_basis()
-smooth_spec_wrapper <- function(spec, deriv = 0, eps = 1e-6, breaks = NULL) {
-  assert_int(deriv, lower = -1, upper = 2)
+smooth_spec_wrapper <- function(spec, deriv = 0, eps = 1e-6) {
+  assert_int(deriv, lower = 0, upper = 2)
   if (deriv > 0) assert_true(eps > 0)
 
   if (deriv == 0) {
@@ -32,17 +31,15 @@ smooth_spec_wrapper <- function(spec, deriv = 0, eps = 1e-6, breaks = NULL) {
         X[2 * g + i, , drop = FALSE]) /
         eps^2
     }
-  } else {
-    antiderivative_basis(spec, breaks)
   }
 }
 
-# Integrals of the basis functions from min(breaks) to `arg`. The value at a
+# Integrals of the basis functions from origin to `arg`. The value at a
 # point must not depend on the other points in `arg` (#328), so integrate over a
 # fixed partition once and only add the integral from the closest break to the
 # left of each point. 3-point Gauss-Legendre quadrature is exact for polynomials
 # up to degree 5, i.e. for piecewise cubics with knots in `breaks`.
-antiderivative_basis <- function(spec, breaks) {
+antiderivative_basis <- function(spec, breaks, origin) {
   breaks <- sort_unique(breaks)
   nodes <- c(-1, 0, 1) * sqrt(3 / 5)
   weights <- c(5, 8, 5) / 9
@@ -63,8 +60,11 @@ antiderivative_basis <- function(spec, breaks) {
   }
   increments <- integrate_basis(head(breaks, -1), breaks[-1])
   at_breaks <- rbind(0, apply(increments, 2, cumsum))
+  if (origin != breaks[1]) {
+    at_breaks <- sweep(at_breaks, 2, at_breaks[match(origin, breaks), ], "-")
+  }
   function(arg) {
-    left <- findInterval(arg, breaks, all.inside = TRUE)
+    left <- findInterval(arg, breaks)
     unname(at_breaks[left, , drop = FALSE] + integrate_basis(breaks[left], arg))
   }
 }
