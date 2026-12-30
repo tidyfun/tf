@@ -443,3 +443,20 @@ test_that("spline derivatives work on clustered and singleton grids", {
     }
   }
 })
+
+test_that("integration limits snap to the grid far from 0", {
+  for (offset in c(0, 10, 2000, 1e6)) {
+    grid <- offset + seq(0, 1, by = 0.1)
+    x <- tfd(rbind(sin(grid), cos(grid)), arg = grid)
+    f <- tfb(x, k = 6, verbose = FALSE)
+    # a few units in the last place below / above a grid point
+    noise <- 4 * 2^(floor(log2(grid[4])) - 52)
+    for (lower in grid[4] + c(-noise, noise)) {
+      expect_false(lower == grid[4])
+      for (y in list(x, f)) {
+        int <- tf_integrate(y, lower = lower, definite = FALSE)
+        expect_identical(tf_arg(int), grid[4:11])
+      }
+    }
+  }
+})

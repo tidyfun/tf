@@ -381,9 +381,8 @@ snap_to_grid <- function(value, grid) {
   if (length(grid) < 2) {
     return(value)
   }
-  tolerance <- 16 * .Machine$double.eps * diff(range(grid))
   nearest <- grid[which.min(abs(grid - value))]
-  if (abs(nearest - value) <= tolerance) nearest else value
+  if (abs(nearest - value) <= arg_tolerance(grid)) nearest else value
 }
 
 #' @rdname tf_integrate
