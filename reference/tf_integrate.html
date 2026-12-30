@@ -5,12 +5,14 @@
       fontURL: "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2"
     }
   };
-</script><script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Integrals and anti-derivatives of functional data — tf_integrate"><meta name="description" content="Integrals of tf-objects are computed by simple quadrature (trapezoid rule).
+</script><script src="../lightswitch.js"></script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Integrals and anti-derivatives of functional data — tf_integrate"><meta name="description" content="Integrals of tf-objects are computed by simple quadrature (trapezoid rule),
+except for anti-derivatives of tfb_spline-objects, see details.
 By default the scalar definite integral
 \(\int^{upper}_{lower}f(s)ds\) is returned (option definite = TRUE),
 alternatively for definite = FALSE the anti-derivative on
 [lower, upper], e.g. a tfd or tfb object representing \(F(t) \approx
-\int^{t}_{lower}f(s)ds\), for \(t \in\)[lower, upper], is returned."><meta property="og:description" content="Integrals of tf-objects are computed by simple quadrature (trapezoid rule).
+\int^{t}_{lower}f(s)ds\), for \(t \in\)[lower, upper], is returned."><meta property="og:description" content="Integrals of tf-objects are computed by simple quadrature (trapezoid rule),
+except for anti-derivatives of tfb_spline-objects, see details.
 By default the scalar definite integral
 \(\int^{upper}_{lower}f(s)ds\) is returned (option definite = TRUE),
 alternatively for definite = FALSE the anti-derivative on
@@ -56,7 +58,8 @@ alternatively for definite = FALSE the anti-derivative on
     </div>
 
     <div class="ref-description section level2">
-    <p>Integrals of <code>tf</code>-objects are computed by simple quadrature (trapezoid rule).
+    <p>Integrals of <code>tf</code>-objects are computed by simple quadrature (trapezoid rule),
+except for anti-derivatives of <code>tfb_spline</code>-objects, see details.<br>
 By default the scalar definite integral
 \(\int^{upper}_{lower}f(s)ds\) is returned (option <code>definite = TRUE</code>),
 alternatively for <code>definite = FALSE</code> the <em>anti-derivative</em> on
@@ -141,6 +144,10 @@ would silently NA-poison the trapezoidal sum, because the default linear
 evaluator does not extrapolate. Pass explicit <code>lower</code> / <code>upper</code> to integrate
 over a fixed sub-interval, or switch to an extrapolating evaluator
 (e.g. <code><a href="tf_approx.html">tf_approx_fill_extend()</a></code>) to integrate over the full domain.</p>
+<p>Anti-derivatives of <code>tfb_spline</code>-objects (with identity link) integrate the
+basis functions by Gauss-Legendre quadrature between their knots. This is
+exact for cubic splines and does not depend on <code>arg</code>, which only defines the
+grid of the returned object.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

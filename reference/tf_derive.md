@@ -32,7 +32,10 @@ tf_derive(f, arg = tf_arg(f), order = 1, ...)
 
 - arg:
 
-  grid to use for the finite differences.
+  grid to use for the finite differences. For identity-link splines,
+  derivatives retain the fitted domain. With `order = -1`, the
+  antiderivative is zero at `min(arg)` and has domain `range(arg)`, or
+  the fitted domain if only one point is supplied.
 
 - order:
 

@@ -313,6 +313,38 @@
 
 ### Bug fixes
 
+- [`tf_interpolate()`](https://tidyfun.github.io/tf/reference/tf_interpolate.md)
+  for `tfb` now aborts if `arg` is a list of different grids for each
+  function, which a `tfb` cannot represent. Previously, all functions
+  were silently evaluated on the first one. Use `tfd(object, arg = arg)`
+  instead ([\#327](https://github.com/tidyfun/tf/issues/327)).
+- [`tf_derive()`](https://tidyfun.github.io/tf/reference/tf_derive.md)
+  and `tf_integrate(definite = FALSE)` for `tfb_spline` now store the
+  `arg` they were computed on in the result. Previously,
+  [`tf_arg()`](https://tidyfun.github.io/tf/reference/tfmethods.md) of
+  the result still returned the `arg` of the input if these differed,
+  and e.g. [`as.matrix()`](https://rdrr.io/r/base/matrix.html) failed.
+- Antiderivatives of `tfb_spline` (`tf_integrate(definite = FALSE)`) are
+  now correct everywhere, for all spline bases. Values at points that
+  are not in
+  [`tf_arg()`](https://tidyfun.github.io/tf/reference/tfmethods.md) were
+  wrong and depended on which other points were evaluated in the same
+  call; antiderivatives for thin plate bases (`bs = "tp"`, `"ts"`) were
+  wrong on all points because integration started at the wrong point;
+  and `lower` / `upper` inside the domain failed or gave wrong results.
+  Basis functions are now integrated exactly (for cubic splines) instead
+  of by the trapezoid rule on `arg`, so on-grid values change slightly
+  as well ([\#328](https://github.com/tidyfun/tf/issues/328)).
+- [`tf_derive()`](https://tidyfun.github.io/tf/reference/tf_derive.md)
+  for `tfb_spline` with a new `arg` no longer moves the knots of the
+  basis, which gave wrong derivatives if `arg` was spaced differently or
+  covered a different range than the original grid, and failed for
+  `arg`s with fewer than `k` points
+  ([\#328](https://github.com/tidyfun/tf/issues/328)).
+- [`tf_derive()`](https://tidyfun.github.io/tf/reference/tf_derive.md)
+  for `tfb_spline` (with identity link) with a new `arg` now keeps the
+  domain of the input instead of shrinking it to the range of `arg`
+  ([\#328](https://github.com/tidyfun/tf/issues/328)).
 - Curve, component and argument names that match formal arguments of
   [`rbind()`](https://rdrr.io/r/base/cbind.html),
   [`cbind()`](https://rdrr.io/r/base/cbind.html),

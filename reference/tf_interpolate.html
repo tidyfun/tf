@@ -115,7 +115,9 @@ approaches in most cases.</strong></p>
 
 <dt id="arg-arg">arg<a class="anchor" aria-label="anchor" href="#arg-arg"></a></dt>
 <dd><p>a vector of argument values on which to evaluate the functions in
-<code>object</code>.</p></dd>
+<code>object</code>, or a list of such vectors, one for each function. <code>tfb</code>-objects
+have one common grid for all functions, so different <code>arg</code>s for each
+function are an error for these: use <code>tfd(object, arg = arg)</code> instead.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>

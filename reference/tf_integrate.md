@@ -1,12 +1,13 @@
 # Integrals and anti-derivatives of functional data
 
 Integrals of `tf`-objects are computed by simple quadrature (trapezoid
-rule). By default the scalar definite integral
-\\\int^{upper}\_{lower}f(s)ds\\ is returned (option `definite = TRUE`),
-alternatively for `definite = FALSE` the *anti-derivative* on
-`[lower, upper]`, e.g. a `tfd` or `tfb` object representing \\F(t)
-\approx \int^{t}\_{lower}f(s)ds\\, for \\t \in\\`[lower, upper]`, is
-returned.
+rule), except for anti-derivatives of `tfb_spline`-objects, see
+details.  
+By default the scalar definite integral \\\int^{upper}\_{lower}f(s)ds\\
+is returned (option `definite = TRUE`), alternatively for
+`definite = FALSE` the *anti-derivative* on `[lower, upper]`, e.g. a
+`tfd` or `tfb` object representing \\F(t) \approx
+\int^{t}\_{lower}f(s)ds\\, for \\t \in\\`[lower, upper]`, is returned.
 
 ## Usage
 
@@ -87,6 +88,11 @@ extrapolate. Pass explicit `lower` / `upper` to integrate over a fixed
 sub-interval, or switch to an extrapolating evaluator (e.g.
 [`tf_approx_fill_extend()`](https://tidyfun.github.io/tf/reference/tf_approx.md))
 to integrate over the full domain.
+
+Anti-derivatives of `tfb_spline`-objects (with identity link) integrate
+the basis functions by Gauss-Legendre quadrature between their knots.
+This is exact for cubic splines and does not depend on `arg`, which only
+defines the grid of the returned object.
 
 ## See also
 

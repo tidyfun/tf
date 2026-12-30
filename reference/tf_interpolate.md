@@ -44,7 +44,10 @@ tf_interpolate(object, arg, ..., evaluator)
 - arg:
 
   a vector of argument values on which to evaluate the functions in
-  `object`.
+  `object`, or a list of such vectors, one for each function.
+  `tfb`-objects have one common grid for all functions, so different
+  `arg`s for each function are an error for these: use
+  `tfd(object, arg = arg)` instead.
 
 - ...:
 
