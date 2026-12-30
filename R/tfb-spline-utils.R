@@ -1,7 +1,7 @@
 # `breaks`: only for antiderivatives (deriv = -1), see antiderivative_basis()
 smooth_spec_wrapper <- function(spec, deriv = 0, eps = 1e-6, breaks = NULL) {
   assert_int(deriv, lower = -1, upper = 2)
-  assert_true(eps > 0)
+  if (deriv > 0) assert_true(eps > 0)
 
   if (deriv == 0) {
     function(arg) {
@@ -16,7 +16,8 @@ smooth_spec_wrapper <- function(spec, deriv = 0, eps = 1e-6, breaks = NULL) {
         object = spec,
         data = data_frame0(arg = c(arg + eps, arg - eps))
       )
-      (X[seq_along(arg), ] - X[-seq_along(arg), ]) / (2 * eps)
+      (X[seq_along(arg), , drop = FALSE] - X[-seq_along(arg), , drop = FALSE]) /
+        (2 * eps)
     }
   } else if (deriv == 2) {
     function(arg) {
@@ -25,7 +26,11 @@ smooth_spec_wrapper <- function(spec, deriv = 0, eps = 1e-6, breaks = NULL) {
         object = spec,
         data = data_frame0(arg = c(arg + eps, arg, arg - eps))
       )
-      (X[1:g, ] - (2 * X[(g + 1):(2 * g), ]) + X[-(1:(2 * g)), ]) / eps^2
+      i <- seq_len(g)
+      (X[i, , drop = FALSE] -
+        2 * X[g + i, , drop = FALSE] +
+        X[2 * g + i, , drop = FALSE]) /
+        eps^2
     }
   } else {
     antiderivative_basis(spec, breaks)
@@ -51,7 +56,8 @@ antiderivative_basis <- function(spec, breaks) {
     index <- seq_along(from)
     n <- length(from)
     half *
-      (weights[1] * X[index, , drop = FALSE] +
+      (weights[1] *
+        X[index, , drop = FALSE] +
         weights[2] * X[n + index, , drop = FALSE] +
         weights[3] * X[2 * n + index, , drop = FALSE])
   }

@@ -287,7 +287,11 @@ tf_derive.tfb_spline <- function(f, arg = tf_arg(f), order = 1, ...) {
   # use the basis the coefficients were estimated for: setting it up anew for
   # `arg` would move its knots
   spec_object <- environment(attr(f, "basis"))$spec
-  eps <- min(diff(arg)) / 1000
+  # Balance central difference truncation (h^2) and roundoff (eps / h^order)
+  # on the fitted domain, independently of the requested evaluation points.
+  eps <- if (order > 0) {
+    diff(tf_domain(f)) * .Machine$double.eps^(1 / (order + 2))
+  }
   basis_constructor <- smooth_spec_wrapper(
     spec_object,
     deriv = order,
@@ -371,18 +375,15 @@ tf_integrate <- function(f, arg, lower, upper, ...) {
   UseMethod("tf_integrate")
 }
 
-# reuse a grid point that (almost) coincides with `value`: returns the nearest
-# point of `grid` if it is closer than the grid's resolution, else `value`
-# itself. Guards against float mismatches between user-supplied limits and
-# grid values (e.g. 0.3 vs seq()'s 0.30000000000000004) that would otherwise
-# introduce (almost-)duplicate arg values.
+# Only snap away floating-point noise (e.g. 0.3 vs seq()'s 0.30000000000000004).
+# A fraction of the grid spacing can move genuine limits on coarse grids.
 snap_to_grid <- function(value, grid) {
   if (length(grid) < 2) {
     return(value)
   }
-  resolution <- get_resolution(grid)
+  tolerance <- 16 * .Machine$double.eps * diff(range(grid))
   nearest <- grid[which.min(abs(grid - value))]
-  if (abs(nearest - value) < resolution) nearest else value
+  if (abs(nearest - value) <= tolerance) nearest else value
 }
 
 #' @rdname tf_integrate

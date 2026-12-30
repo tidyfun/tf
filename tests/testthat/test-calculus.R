@@ -400,3 +400,46 @@ test_that("tf_derive.tfb_spline keeps the knots for a new arg (#328)", {
     }
   }
 })
+
+test_that("coarse grids preserve distinct spline integration limits", {
+  g <- seq(0, 1, length.out = 51)
+  f <- tfb(
+    tfd(g, arg = g),
+    bs = "cr",
+    k = 10,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  for (upper in c(0.95, 0.075)) {
+    int <- tf_integrate(
+      f,
+      arg = c(0, 1),
+      lower = 0.05,
+      upper = upper,
+      definite = FALSE
+    )
+    expect_identical(tf_arg(int), c(0.05, upper))
+    expect_equal(tf_evaluate(int, arg = upper)[[1]], (upper^2 - 0.05^2) / 2)
+  }
+})
+
+test_that("spline derivatives work on clustered and singleton grids", {
+  g <- seq(0, 1, length.out = 51)
+  f <- tfb(
+    tfd(g, arg = g),
+    bs = "cr",
+    k = 10,
+    penalized = FALSE,
+    verbose = FALSE
+  )
+  for (at in list(c(0.49, 0.5, 0.50000001, 0.51), 0.5)) {
+    for (order in 1:2) {
+      d <- tf_derive(f, arg = at, order = order)
+      expect_equal(
+        tf_evaluations(d)[[1]],
+        rep(2 - order, length(at)),
+        tolerance = 1e-6
+      )
+    }
+  }
+})
