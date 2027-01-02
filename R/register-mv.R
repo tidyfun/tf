@@ -364,7 +364,7 @@ tf_register_srvf_mv <- function(
         dots
       )
     ))
-    gamma[, i] <- ret$gam
+    gamma[, i] <- fdasrvf::invertGamma(ret$gam)
   }
   warps <- srvf_mv_gamma_to_warps(gamma, arg, domain, curve_names)
   attr(warps, "template") <- template
