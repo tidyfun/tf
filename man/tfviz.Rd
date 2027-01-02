@@ -74,8 +74,9 @@ plot(f)
 plot(c(f, 2 * f), type = "lasagna")
 }
 \references{
-Swihart, J B, Caffo, Brian, James, D B, Strand, Matthew, Schwartz, S B, Punjabi, M N (2010).
+Swihart BJ, Caffo B, James BD, Strand M, Schwartz BS, Punjabi NM (2010).
 \dQuote{Lasagna plots: a saucy alternative to spaghetti plots.}
 \emph{Epidemiology (Cambridge, Mass.)}, \bold{21}(5), 621--625.
+\doi{10.1097/EDE.0b013e3181e5b06a}.
 }
 \concept{tidyfun visualization}

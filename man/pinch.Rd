@@ -22,19 +22,21 @@ Data is also included in the \CRANpkg{fda} package in another format.
 pinch
 }
 \references{
-Ramsay, O. J, Hooker, Giles, Graves, Spencer (2009).
+Ramsay JO, Hooker G, Graves S (2009).
 \emph{Functional Data Analysis with R and MATLAB},  series Use R!, 1 edition.
 Springer New York, New York.
 ISBN 978-0-387-98184-0.
 \doi{10.1007/978-0-387-98185-7}.
 
-Ramsay, O. J, Silverman, W. B (2005).
+Ramsay JO, Silverman BW (2005).
 \emph{Functional Data Analysis},  series Springer Series in Statistics, 2nd edition.
 Springer, New York.
 ISBN 978-0-387-40080-8.
+\doi{10.1007/b98888}.
 
-Ramsay, O. J, Silverman, W. B (2002).
+Ramsay JO, Silverman BW (2002).
 \emph{Applied Functional Data Analysis}.
 Springer.
+\doi{10.1007/b98886}.
 }
 \keyword{datasets}

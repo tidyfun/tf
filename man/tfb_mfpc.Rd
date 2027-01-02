@@ -129,9 +129,10 @@ g_new <- tfd_mv(list(hip = tf_rgp(3), knee = tf_rgp(3)))
 tf_rebase(g_new, m)
 }
 \references{
-Happ, Clara, Greven, Sonja (2018).
+Happ C, Greven S (2018).
 \dQuote{Multivariate functional principal component analysis for data observed on different (dimensional) domains.}
 \emph{Journal of the American Statistical Association}, \bold{113}(522), 649--659.
+\doi{10.1080/01621459.2016.1273115}.
 }
 \seealso{
 \code{\link[=tfb_mv]{tfb_mv()}} for independent per-component FPCA, \code{\link[=tfb_fpc]{tfb_fpc()}} /

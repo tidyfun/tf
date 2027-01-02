@@ -28,9 +28,10 @@ Data is also included in the \CRANpkg{fda} package in another format.
 head(gait)
 }
 \references{
-Olshen, A R, Biden, N E, Wyatt, P M, Sutherland, H D (1989).
+Olshen RA, Biden EN, Wyatt MP, Sutherland DH (1989).
 \dQuote{Gait Analysis and the Bootstrap.}
 \emph{The Annals of Statistics}, \bold{17}(4), 1419--1440.
+\doi{10.1214/aos/1176347372}.
 }
 \seealso{
 \link{gait_mv} for the same data as a single vector-valued curve per subject.
