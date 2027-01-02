@@ -77,6 +77,35 @@ test_that("srvf_mv supports explicit tf_mv templates", {
   expect_identical(tf_arg(warps), tf_arg(f))
 })
 
+test_that("srvf_mv with a template recovers known warps", {
+  skip_if_not_installed("fdasrvf")
+
+  t <- seq(0, 1, length.out = 101)
+  # also on a domain that isn't [0, 1]
+  arg <- 5 + 2 * t
+  warp <- rbind((exp(t) - 1) / (exp(1) - 1), t, log(1 + t) / log(2))
+  make_curves <- function(warp) {
+    tfd_mv(list(
+      x = tfd(dnorm(warp, 0.3, 0.08) + dnorm(warp, 0.7, 0.1), arg = arg),
+      y = tfd(4 * sin(2 * pi * warp), arg = arg)
+    ))
+  }
+  x <- make_curves(warp)
+  targets <- make_curves(rbind(t, t, t))
+
+  # one template for all curves, one template per curve
+  for (template in list(targets[1], targets)) {
+    reg <- tf_register(x, method = "srvf_mv", template = template)
+    inv_warps <- as.matrix(tf_inv_warps(reg))
+    expect_lt(max(abs(inv_warps - (5 + 2 * warp))), 0.05)
+    for (comp in c("x", "y")) {
+      aligned <- as.matrix(tf_component(tf_aligned(reg), comp))
+      target <- as.matrix(tf_component(targets, comp))
+      expect_lt(max(abs(aligned - target)), 0.5)
+    }
+  }
+})
+
 test_that("srvf_mv keeps shape options out of tf_register", {
   skip_if_not_installed("fdasrvf")
 

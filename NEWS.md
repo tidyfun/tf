@@ -180,6 +180,9 @@
 
 ## Bug fixes
 
+* `tf_register(method = "srvf_mv")` and `tf_estimate_warps(method = "srvf_mv")`
+  with a `template` no longer return the inverse of the estimated warps, which
+  moved curves away from the template instead of aligning them.
 * `tf_interpolate()` for `tfb` now aborts if `arg` is a list of different grids
   for each function, which a `tfb` cannot represent. Previously, all functions
   were silently evaluated on the first one. Use `tfd(object, arg = arg)`
