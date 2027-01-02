@@ -154,10 +154,11 @@ functions); at least 2 curves must be observed in all components.
 
 ## References
 
-Happ, Clara, Greven, Sonja (2018). “Multivariate functional principal
-component analysis for data observed on different (dimensional)
-domains.” *Journal of the American Statistical Association*,
-**113**(522), 649–659.
+Happ C, Greven S (2018). “Multivariate functional principal component
+analysis for data observed on different (dimensional) domains.” *Journal
+of the American Statistical Association*, **113**(522), 649–659.
+[doi:10.1080/01621459.2016.1273115](https://doi.org/10.1080/01621459.2016.1273115)
+.
 
 ## See also
 
@@ -199,7 +200,7 @@ m
 dim(tf_mfpc_scores(m))
 #> [1] 20  8
 tf_mfpc_efunctions(m)
-#> tfd_mv<d=2>[8] (hip, knee): [0, 1] -> [-1.658433, 1.351106] x [-1.564996, 1.729235]
+#> tfd_mv<d=2>[8] (hip, knee): [0, 1] -> [-1.658433, 1.351106] x [-1.729235, 1.564996]
 #> components based on 51 evaluations each, interpolation by tf_approx_linear
 #> [1]: ▄▄▄▄▃▃▃▃▃▃▂▂▂▂▂▂▂▂▁▁▁▁▁▁▂▂ | ▃▃▃▃▂▂▂▂▁▁▂▂▂▂▂▂▂▂▂▂▃▃▃▃▄▄
 #> [2]: ▇▇▇▇▇▆▆▆▆▆▅▅▅▅▄▄▄▃▃▂▂▂▁▁▂▂ | ▆▇▇▇▇▆▆▆▆▆▆▆▆▆▆▅▅▄▄▃▂▁▁▁▁▁

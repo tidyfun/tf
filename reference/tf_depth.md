@@ -94,28 +94,35 @@ vector of depth values
 
 ## References
 
-Sun, Ying, Genton, G M, Nychka, W D (2012). “Exact fast computation of
-band depth for large functional datasets: How quickly can one million
-curves be ranked?” *Stat*, **1**(1), 68–74.
+Sun Y, Genton MG, Nychka DW (2012). “Exact fast computation of band
+depth for large functional datasets: How quickly can one million curves
+be ranked?” *Stat*, **1**(1), 68–74.
+[doi:10.1002/sta4.8](https://doi.org/10.1002/sta4.8) .
 
-López-Pintado, Sara, Romo, Juan (2009). “On the concept of depth for
-functional data.” *Journal of the American Statistical Association*,
-**104**(486), 718–734.
+López-Pintado S, Romo J (2009). “On the concept of depth for functional
+data.” *Journal of the American Statistical Association*, **104**(486),
+718–734.
+[doi:10.1198/jasa.2009.0108](https://doi.org/10.1198/jasa.2009.0108) .
 
-López-Pintado, Sara, Romo, Juan (2011). “A half-region depth for
-functional data.” *Computational Statistics & Data Analysis*, **55**(4),
-1679–1695.
+López-Pintado S, Romo J (2011). “A half-region depth for functional
+data.” *Computational Statistics & Data Analysis*, **55**(4), 1679–1695.
+[doi:10.1016/j.csda.2010.10.024](https://doi.org/10.1016/j.csda.2010.10.024)
+.
 
-Fraiman, Ricardo, Muniz, Graciela (2001). “Trimmed means for functional
-data.” *Test*, **10**(2), 419–440.
+Fraiman R, Muniz G (2001). “Trimmed means for functional data.” *Test*,
+**10**(2), 419–440.
+[doi:10.1007/BF02595706](https://doi.org/10.1007/BF02595706) .
 
-Chakraborty, Anirvan, Chaudhuri, Probal (2014). “The spatial
-distribution in infinite dimensional spaces and related quantiles and
-depths.” *The Annals of Statistics*, **42**(3), 1203–1231.
+Chakraborty A, Chaudhuri P (2014). “The spatial distribution in infinite
+dimensional spaces and related quantiles and depths.” *The Annals of
+Statistics*, **42**(3), 1203–1231.
+[doi:10.1214/14-AOS1226](https://doi.org/10.1214/14-AOS1226) .
 
-Bočinec, Filip, Nagy, Stanislav, Yeon, Hyemin (2026). “Projection depth
-for functional data: Practical issues, computation and applications.”
-*arXiv preprint arXiv:2602.22877*.
+Bočinec F, Nagy S, Yeon H (2026). “Projection depth for functional data:
+Practical issues, computation and applications.” *arXiv preprint
+arXiv:2602.22877*.
+[doi:10.48550/arXiv.2602.22877](https://doi.org/10.48550/arXiv.2602.22877)
+.
 
 ## See also
 

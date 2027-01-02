@@ -27,9 +27,9 @@ A data frame with 39 rows and 2 variables:
 
 ## References
 
-Olshen, A R, Biden, N E, Wyatt, P M, Sutherland, H D (1989). “Gait
-Analysis and the Bootstrap.” *The Annals of Statistics*, **17**(4),
-1419–1440.
+Olshen RA, Biden EN, Wyatt MP, Sutherland DH (1989). “Gait Analysis and
+the Bootstrap.” *The Annals of Statistics*, **17**(4), 1419–1440.
+[doi:10.1214/aos/1176347372](https://doi.org/10.1214/aos/1176347372) .
 
 ## See also
 

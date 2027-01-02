@@ -68,9 +68,9 @@ common grid first or use more advanced FPCA approaches like
 ## References
 
 the soft-impute SVD algorithm for incomplete data is described in
-Mazumder, Rahul, Hastie, Trevor, Tibshirani, Robert (2010). “Spectral
-Regularization Algorithms for Learning Large Incomplete Matrices.” *The
-Journal of Machine Learning Research*, **11**, 2287–2322.
+Mazumder R, Hastie T, Tibshirani R (2010). “Spectral Regularization
+Algorithms for Learning Large Incomplete Matrices.” *The Journal of
+Machine Learning Research*, **11**, 2287–2322.
 
 ## See also
 

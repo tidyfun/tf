@@ -94,9 +94,11 @@ original data for `tfd`-objects without inter-/extrapolation, use
 
 ## References
 
-Swihart, J B, Caffo, Brian, James, D B, Strand, Matthew, Schwartz, S B,
-Punjabi, M N (2010). “Lasagna plots: a saucy alternative to spaghetti
-plots.” *Epidemiology (Cambridge, Mass.)*, **21**(5), 621–625.
+Swihart BJ, Caffo B, James BD, Strand M, Schwartz BS, Punjabi NM (2010).
+“Lasagna plots: a saucy alternative to spaghetti plots.” *Epidemiology
+(Cambridge, Mass.)*, **21**(5), 621–625.
+[doi:10.1097/EDE.0b013e3181e5b06a](https://doi.org/10.1097/EDE.0b013e3181e5b06a)
+.
 
 ## Examples
 
