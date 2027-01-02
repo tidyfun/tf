@@ -119,7 +119,7 @@ bibentries <- c(
   tuddenham1954physical = bibentry(
     "article",
     title = "Physical growth of California boys and girls from birth to eighteen years",
-    author = "Read D Tuddenham",
+    author = "Read D Tuddenham and Margaret M Snyder",
     journal = "University of California Publications in Child Development",
     volume = "1",
     pages = "183--364",

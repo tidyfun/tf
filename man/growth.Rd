@@ -41,7 +41,7 @@ Ramsay JO, Silverman BW (2002).
 \emph{Applied Functional Data Analysis}.
 Springer.
 
-Tuddenham RD (1954).
+Tuddenham RD, Snyder MM (1954).
 \dQuote{Physical growth of California boys and girls from birth to eighteen years.}
 \emph{University of California Publications in Child Development}, \bold{1}, 183--364.
 }
