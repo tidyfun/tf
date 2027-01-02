@@ -62,7 +62,7 @@ fpc$npc
 }
 \references{
 the soft-impute SVD algorithm for incomplete data is described in
-Mazumder, Rahul, Hastie, Trevor, Tibshirani, Robert (2010).
+Mazumder R, Hastie T, Tibshirani R (2010).
 \dQuote{Spectral Regularization Algorithms for Learning Large Incomplete Matrices.}
 \emph{The Journal of Machine Learning Research}, \bold{11}, 2287--2322.
 }

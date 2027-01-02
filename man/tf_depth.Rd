@@ -84,27 +84,27 @@ tf_depth(x, depth = "FM")
 tf_depth(x, depth = "FSD")
 }
 \references{
-Sun, Ying, Genton, G M, Nychka, W D (2012).
+Sun Y, Genton MG, Nychka DW (2012).
 \dQuote{Exact fast computation of band depth for large functional datasets: How quickly can one million curves be ranked?}
 \emph{Stat}, \bold{1}(1), 68--74.
 
-López-Pintado, Sara, Romo, Juan (2009).
+López-Pintado S, Romo J (2009).
 \dQuote{On the concept of depth for functional data.}
 \emph{Journal of the American Statistical Association}, \bold{104}(486), 718--734.
 
-López-Pintado, Sara, Romo, Juan (2011).
+López-Pintado S, Romo J (2011).
 \dQuote{A half-region depth for functional data.}
 \emph{Computational Statistics & Data Analysis}, \bold{55}(4), 1679--1695.
 
-Fraiman, Ricardo, Muniz, Graciela (2001).
+Fraiman R, Muniz G (2001).
 \dQuote{Trimmed means for functional data.}
 \emph{Test}, \bold{10}(2), 419--440.
 
-Chakraborty, Anirvan, Chaudhuri, Probal (2014).
+Chakraborty A, Chaudhuri P (2014).
 \dQuote{The spatial distribution in infinite dimensional spaces and related quantiles and depths.}
 \emph{The Annals of Statistics}, \bold{42}(3), 1203--1231.
 
-Bočinec, Filip, Nagy, Stanislav, Yeon, Hyemin (2026).
+Bočinec F, Nagy S, Yeon H (2026).
 \dQuote{Projection depth for functional data: Practical issues, computation and applications.}
 \emph{arXiv preprint arXiv:2602.22877}.
 }

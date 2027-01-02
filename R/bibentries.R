@@ -2,7 +2,7 @@ bibentries <- c(
   happ2018 = bibentry(
     "article",
     title = "Multivariate functional principal component analysis for data observed on different (dimensional) domains",
-    author = "Happ, Clara and Greven, Sonja",
+    author = "Clara Happ and Sonja Greven",
     journal = "Journal of the American Statistical Association",
     volume = "113",
     number = "522",
@@ -13,7 +13,7 @@ bibentries <- c(
   sun2012exact = bibentry(
     "article",
     title = "Exact fast computation of band depth for large functional datasets: How quickly can one million curves be ranked?",
-    author = "Sun, Ying and Genton, Marc G and Nychka, Douglas W",
+    author = "Ying Sun and Marc G Genton and Douglas W Nychka",
     journal = "Stat",
     volume = "1",
     number = "1",
@@ -24,7 +24,7 @@ bibentries <- c(
   lopez2009concept = bibentry(
     "article",
     title = "On the concept of depth for functional data",
-    author = "L\u00f3pez-Pintado, Sara and Romo, Juan",
+    author = "Sara L\u00f3pez-Pintado and Juan Romo",
     journal = "Journal of the American Statistical Association",
     volume = "104",
     number = "486",
@@ -35,7 +35,7 @@ bibentries <- c(
   lopez2011half = bibentry(
     "article",
     title = "A half-region depth for functional data",
-    author = "L\u00f3pez-Pintado, Sara and Romo, Juan",
+    author = "Sara L\u00f3pez-Pintado and Juan Romo",
     journal = "Computational Statistics & Data Analysis",
     volume = "55",
     number = "4",
@@ -46,7 +46,7 @@ bibentries <- c(
   mazumder2010 = bibentry(
     "article",
     title = "Spectral Regularization Algorithms for Learning Large Incomplete Matrices",
-    author = "Mazumder, Rahul and Hastie, Trevor and Tibshirani, Robert",
+    author = "Rahul Mazumder and Trevor Hastie and Robert Tibshirani",
     journal = "The Journal of Machine Learning Research",
     volume = "11",
     pages = "2287--2322",
@@ -55,7 +55,7 @@ bibentries <- c(
   swihart2010lasagna = bibentry(
     "article",
     title = "Lasagna plots: a saucy alternative to spaghetti plots",
-    author = "Swihart, Bruce J and Caffo, Brian and James, Bryan D and Strand, Matthew and Schwartz, Brian S and Punjabi, Naresh M",
+    author = "Bruce J Swihart and Brian Caffo and Bryan D James and Matthew Strand and Brian S Schwartz and Naresh M Punjabi",
     journal = "Epidemiology (Cambridge, Mass.)",
     volume = "21",
     number = "5",
@@ -88,7 +88,7 @@ bibentries <- c(
   ramsay2009functional = bibentry(
     "book",
     title = "Functional Data Analysis with R and MATLAB",
-    author = "Ramsay, James O. and Hooker, Giles and Graves, Spencer",
+    author = "James O. Ramsay and Giles Hooker and Spencer Graves",
     year = "2009",
     edition = "1",
     publisher = "Springer New York",
@@ -101,7 +101,7 @@ bibentries <- c(
   ramsay2005functional = bibentry(
     "book",
     title = "Functional Data Analysis",
-    author = "Ramsay, James O. and Silverman, Bernard W.",
+    author = "James O. Ramsay and Bernard W. Silverman",
     year = "2005",
     edition = "2nd",
     publisher = "Springer",
@@ -112,14 +112,14 @@ bibentries <- c(
   ramsay2002applied = bibentry(
     "book",
     title = "Applied Functional Data Analysis",
-    author = "Ramsay, James O. and Silverman, Bernard W.",
+    author = "James O. Ramsay and Bernard W. Silverman",
     year = "2002",
     publisher = "Springer"
   ),
   tuddenham1954physical = bibentry(
     "article",
     title = "Physical growth of California boys and girls from birth to eighteen years",
-    author = "Tuddenham, Read D",
+    author = "Read D Tuddenham",
     journal = "University of California Publications in Child Development",
     volume = "1",
     pages = "183--364",
@@ -128,7 +128,7 @@ bibentries <- c(
   olshen1989gait = bibentry(
     "article",
     title = "Gait Analysis and the Bootstrap",
-    author = "Olshen, Richard A and Biden, Edmund N and Wyatt, Marilynn P and Sutherland, David H",
+    author = "Richard A Olshen and Edmund N Biden and Marilynn P Wyatt and David H Sutherland",
     journal = "The Annals of Statistics",
     volume = "17",
     number = "4",
@@ -139,7 +139,7 @@ bibentries <- c(
   fornberg1988generation = bibentry(
     "article",
     title = "Generation of Finite Difference Formulas on Arbitrarily Spaced Grids",
-    author = "Fornberg, Bengt",
+    author = "Bengt Fornberg",
     journal = "Mathematics of Computation",
     volume = "51",
     number = "184",
@@ -150,7 +150,7 @@ bibentries <- c(
   fraiman2001trimmed = bibentry(
     "article",
     title = "Trimmed means for functional data",
-    author = "Fraiman, Ricardo and Muniz, Graciela",
+    author = "Ricardo Fraiman and Graciela Muniz",
     journal = "Test",
     volume = "10",
     number = "2",
@@ -161,7 +161,7 @@ bibentries <- c(
   chakraborty2014spatial = bibentry(
     "article",
     title = "The spatial distribution in infinite dimensional spaces and related quantiles and depths",
-    author = "Chakraborty, Anirvan and Chaudhuri, Probal",
+    author = "Anirvan Chakraborty and Probal Chaudhuri",
     journal = "The Annals of Statistics",
     volume = "42",
     number = "3",
@@ -172,7 +172,7 @@ bibentries <- c(
   bocinec2026rpd = bibentry(
     "article",
     title = "Projection depth for functional data: Practical issues, computation and applications",
-    author = "Bo\\v{c}inec, Filip and Nagy, Stanislav and Yeon, Hyemin",
+    author = "Filip Bo\u010dinec and Stanislav Nagy and Hyemin Yeon",
     journal = "arXiv preprint arXiv:2602.22877",
     year = "2026"
   )
