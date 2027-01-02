@@ -8,7 +8,8 @@ bibentries <- c(
     number = "522",
     pages = "649--659",
     year = "2018",
-    publisher = "Taylor & Francis"
+    publisher = "Taylor & Francis",
+    doi = "10.1080/01621459.2016.1273115"
   ),
   sun2012exact = bibentry(
     "article",
@@ -19,7 +20,8 @@ bibentries <- c(
     number = "1",
     pages = "68--74",
     year = "2012",
-    publisher = "Wiley Online Library"
+    publisher = "Wiley Online Library",
+    doi = "10.1002/sta4.8"
   ),
   lopez2009concept = bibentry(
     "article",
@@ -30,7 +32,8 @@ bibentries <- c(
     number = "486",
     pages = "718--734",
     year = "2009",
-    publisher = "Taylor & Francis"
+    publisher = "Taylor & Francis",
+    doi = "10.1198/jasa.2009.0108"
   ),
   lopez2011half = bibentry(
     "article",
@@ -41,7 +44,8 @@ bibentries <- c(
     number = "4",
     pages = "1679--1695",
     year = "2011",
-    publisher = "Elsevier"
+    publisher = "Elsevier",
+    doi = "10.1016/j.csda.2010.10.024"
   ),
   mazumder2010 = bibentry(
     "article",
@@ -61,7 +65,8 @@ bibentries <- c(
     number = "5",
     pages = "621--625",
     year = "2010",
-    publisher = "NIH Public Access"
+    publisher = "NIH Public Access",
+    doi = "10.1097/EDE.0b013e3181e5b06a"
   ),
   tucker2013generative = bibentry(
     "article",
@@ -108,13 +113,15 @@ bibentries <- c(
     address = "New York",
     series = "Springer Series in Statistics",
     isbn = "978-0-387-40080-8",
+    doi = "10.1007/b98888"
   ),
   ramsay2002applied = bibentry(
     "book",
     title = "Applied Functional Data Analysis",
     author = "James O. Ramsay and Bernard W. Silverman",
     year = "2002",
-    publisher = "Springer"
+    publisher = "Springer",
+    doi = "10.1007/b98886"
   ),
   tuddenham1954physical = bibentry(
     "article",
@@ -134,7 +141,8 @@ bibentries <- c(
     number = "4",
     pages = "1419--1440",
     year = "1989",
-    publisher = "Institute of Mathematical Statistics"
+    publisher = "Institute of Mathematical Statistics",
+    doi = "10.1214/aos/1176347372"
   ),
   fornberg1988generation = bibentry(
     "article",
@@ -145,7 +153,8 @@ bibentries <- c(
     number = "184",
     pages = "699--706",
     year = "1988",
-    publisher = "American Mathematical Society"
+    publisher = "American Mathematical Society",
+    doi = "10.1090/S0025-5718-1988-0935077-0"
   ),
   fraiman2001trimmed = bibentry(
     "article",
@@ -156,7 +165,8 @@ bibentries <- c(
     number = "2",
     pages = "419--440",
     year = "2001",
-    publisher = "Springer"
+    publisher = "Springer",
+    doi = "10.1007/BF02595706"
   ),
   chakraborty2014spatial = bibentry(
     "article",
@@ -167,13 +177,15 @@ bibentries <- c(
     number = "3",
     pages = "1203--1231",
     year = "2014",
-    publisher = "Institute of Mathematical Statistics"
+    publisher = "Institute of Mathematical Statistics",
+    doi = "10.1214/14-AOS1226"
   ),
   bocinec2026rpd = bibentry(
     "article",
     title = "Projection depth for functional data: Practical issues, computation and applications",
     author = "Filip Bo\u010dinec and Stanislav Nagy and Hyemin Yeon",
     journal = "arXiv preprint arXiv:2602.22877",
-    year = "2026"
+    year = "2026",
+    doi = "10.48550/arXiv.2602.22877"
   )
 )

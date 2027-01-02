@@ -85,6 +85,7 @@ tf_arg(dx)
 Fornberg B (1988).
 \dQuote{Generation of Finite Difference Formulas on Arbitrarily Spaced Grids.}
 \emph{Mathematics of Computation}, \bold{51}(184), 699--706.
+\doi{10.1090/S0025-5718-1988-0935077-0}.
 }
 \seealso{
 Other tidyfun calculus functions:

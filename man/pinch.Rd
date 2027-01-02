@@ -32,9 +32,11 @@ Ramsay JO, Silverman BW (2005).
 \emph{Functional Data Analysis},  series Springer Series in Statistics, 2nd edition.
 Springer, New York.
 ISBN 978-0-387-40080-8.
+\doi{10.1007/b98888}.
 
 Ramsay JO, Silverman BW (2002).
 \emph{Applied Functional Data Analysis}.
 Springer.
+\doi{10.1007/b98886}.
 }
 \keyword{datasets}

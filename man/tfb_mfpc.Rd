@@ -132,6 +132,7 @@ tf_rebase(g_new, m)
 Happ C, Greven S (2018).
 \dQuote{Multivariate functional principal component analysis for data observed on different (dimensional) domains.}
 \emph{Journal of the American Statistical Association}, \bold{113}(522), 649--659.
+\doi{10.1080/01621459.2016.1273115}.
 }
 \seealso{
 \code{\link[=tfb_mv]{tfb_mv()}} for independent per-component FPCA, \code{\link[=tfb_fpc]{tfb_fpc()}} /
